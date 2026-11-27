@@ -11,6 +11,7 @@ services:
     depends_on:
       - frontend
       - auth-api
+      - ats-api
 
   frontend:
     build: ./src/frontend
@@ -53,23 +54,42 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY}
+      ATS_SCHEMA_PATH: /ats-schema/schema.prisma
     volumes:
       - ./src/ats-service:/app
+      - ./src/postgres/ats-db/prisma:/ats-schema:ro
       - /app/node_modules
+    tmpfs:
+      - /app/prisma
+      - /app/src/generated
+    command: ["sh", "-c", "npm run prisma:generate && npm run prisma:migrate:deploy && exec npm run dev"]
     depends_on:
       ats_db:
         condition: service_healthy
         restart: true
 
-  # ai-worker:
-  #   build: ./src/ai-worker
-  #   container_name: ai-worker
-  #   networks: 
-  #     - backend_net
-  #   depends_on:
-  #     ats_db:
-  #       condition: service_healthy
-  #       restart: true
+  ai-worker:
+    build: ./src/ai-worker
+    container_name: ai-worker
+    restart: always
+    # TEMPORARY: expose locally for ai.rest testing (remove before production/PR)
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Live reload: edits in ./src/ai-worker reflect immediately inside container
+      - ./src/ai-worker:/app
+      # ------------------------------------------------------------------------
+      # [FULL INTEGRATION STEP 1 - SHARED RESUME STORAGE]:
+      # When ats-api saves uploaded PDFs, mount the shared volume so ai-worker can read them:
+      # - resume_uploads:/app/uploads
+      # ------------------------------------------------------------------------
+    networks:
+      - backend_net
+    env_file:
+      - .env
+    # depends_on:
+    #   - ollama
+
 
 
   ats_db:
@@ -93,22 +113,22 @@ services:
 
 
   auth_db:
-    image: postgres:18-alpine
+    image: mongo:8
     restart: always
     container_name: auth_db
     networks:
       - backend_net
     environment:
-      POSTGRES_DB: ${AUTH_DB_NAME}
-      POSTGRES_USER: ${AUTH_DB_USER}
-      POSTGRES_PASSWORD: ${AUTH_DB_PASS}
+      MONGO_INITDB_DATABASE: ${AUTH_DB_NAME}
+      MONGO_INITDB_ROOT_USERNAME: ${AUTH_DB_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${AUTH_DB_PASS}
     volumes:
-      - auth_data:/var/lib/postgresql
+      - auth_data:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
       retries: 5
-      start_period: 30s
+      start_period: 20s
       timeout: 10s
 
 
@@ -128,6 +148,24 @@ services:
         condition: service_healthy
         restart: true
 
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   container_name: ollama
+  #   restart: always
+  #   volumes:
+  #     - ollama_data:/root/.ollama
+  #   networks:
+  #     - backend_net
+  #   entrypoint: ["/bin/sh", "-c"]
+  #   command:
+  #     - |
+  #       /bin/ollama serve &
+  #       pid=$$!
+  #       sleep 5
+  #       echo "🔴 Verifying / pulling llama3.2:1b..."
+  #       ollama pull llama3.2:1b
+  #       wait $$pid
+
 networks:
   frontend_net:
     driver: bridge     
@@ -137,8 +175,6 @@ networks:
 volumes:
   auth_data:
   ats_data:
+  # ollama_data:
 
-
-# models:
-#   llm:
 
