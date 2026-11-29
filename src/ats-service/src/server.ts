@@ -1,8 +1,10 @@
 import 'dotenv/config';
+import { createServer } from 'node:http';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import cors from "cors";
 import { verifyToken, AuthRequest } from './middleware/verifyToken.js';
 import { jobsRouter } from './jobs.js';
+import { closeWebSocket, initWebSocket } from './websocket/index.js';
 const app = express();
 
 app.use(express.json());
@@ -40,7 +42,22 @@ const handleError: ErrorRequestHandler = (error, _req, res, next) => {
 
 app.use(handleError);
 
+const httpServer = createServer(app);
+initWebSocket(httpServer);
+
 const PORT = Number(process.env.PORT ?? 3000);
-app.listen(PORT, () => {
+httpServer.listen(PORT, () => {
     console.log(`ATS Core API listening on port ${PORT}`);
 });
+
+/** Closes WebSocket connections and the HTTP server gracefully on termination signals. */
+async function shutdown(): Promise<void> {
+    await closeWebSocket();
+    if (httpServer.listening) {
+        await new Promise<void>(resolve => httpServer.close(() => resolve()));
+    }
+    process.exit(0);
+}
+
+process.on('SIGTERM', () => void shutdown());
+process.on('SIGINT', () => void shutdown());
