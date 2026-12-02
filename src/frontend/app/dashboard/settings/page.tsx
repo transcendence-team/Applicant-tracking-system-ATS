@@ -1,5 +1,7 @@
-
+import PageHeader from "@/components/dashboard/PageHeader";
 
 export default function Settings() {
-    return ;
+    return (
+        <PageHeader title="Settings"/>
+    );
 }
