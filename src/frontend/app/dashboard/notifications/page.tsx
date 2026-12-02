@@ -1,5 +1,7 @@
-
+import PageHeader from "@/components/dashboard/PageHeader";
 
 export default function Notifications() {
-    return ;
+    return (
+        <PageHeader title="Notifications"/>
+    );
 }

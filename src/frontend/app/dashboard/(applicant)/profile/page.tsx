@@ -1,5 +1,7 @@
-
+import PageHeader from "@/components/dashboard/PageHeader";
 
 export default function Profile() {
-    return ;
+	return (
+		<PageHeader title="Profile"/>
+	);
 }
