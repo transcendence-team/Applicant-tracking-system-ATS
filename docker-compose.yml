@@ -44,8 +44,6 @@ services:
       MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      FT_CLIENT_ID: ${FT_CLIENT_ID:-}
-      FT_CLIENT_SECRET: ${FT_CLIENT_SECRET:-}
     networks:
       - frontend_net
       - backend_net
@@ -185,10 +183,3 @@ volumes:
   auth_data:
   ats_data:
   # ollama_data:
-
-
-oauth:
-  ft:
-    client-id: ${FT_CLIENT_ID:}
-    client-secret: ${FT_CLIENT_SECRET:}
-    redirect-uri: ${FT_REDIRECT_URI:https://localhost/api/auth/oauth/42/callback}
