@@ -37,6 +37,13 @@ services:
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-7200000}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      FT_CLIENT_ID: ${FT_CLIENT_ID:-}
+      FT_CLIENT_SECRET: ${FT_CLIENT_SECRET:-}
+      FT_REDIRECT_URI: ${FT_REDIRECT_URI:-https://localhost/login}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
     networks:
       - frontend_net
       - backend_net
@@ -176,5 +183,3 @@ volumes:
   auth_data:
   ats_data:
   # ollama_data:
-
-
