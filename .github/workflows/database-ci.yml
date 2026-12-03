@@ -2,38 +2,37 @@ name: ATS Core Service CI
 
 on:
   pull_request:
-    branches: [ "dev", "master" ]
-    # Adjust this path filter to match your exact ATS service directory (e.g., src/ats-core/**)
+    branches: [ "dev", "main" ]
     paths:
-      - '**'
+      - 'src/ats-service/**'
+      - 'src/postgres/ats-db/**'
+      - '.github/workflows/database-ci.yml'
 
 jobs:
   test-ats-db:
     runs-on: ubuntu-latest
-    
-    # ADD THIS BLOCK: Tell GitHub which folder contains your package.json
+
     defaults:
       run:
         working-directory: src/ats-service
 
     services:
-      postgres_db:
-        image: postgres:15-alpine
+      ats_db:
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: ats_admin
           POSTGRES_PASSWORD: test_password
-          POSTGRES_DB: ats_db
+          POSTGRES_DB: ats_core_db
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U ats_admin -d ats_core_db"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
 
-    # 2. Inject environment variables required by the ATS service
     env:
-      DATABASE_URL: postgresql://ats_admin:test_password@localhost:5432/ats_db
+      DATABASE_URL: postgresql://ats_admin:test_password@localhost:5432/ats_core_db
       JWT_PUBLIC_KEY: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp5t2TxH8KTTQNSmFbgmlayox4CMJwCdR62bmlv+WkhEIddQVifkRz5YuyuEV7zU12OcOO09NJ+qpl31RrpWxKmu6nmkIzdKW7ANWCoEKmcRxCuHmds4y4fcVIpA43s56osDoqHA69KcuXCh1kSt2RL6Yt10JPIRkpIE/LYGs4zSXkkyjbeaDOWz3oi1SC7anp8AUU26BS6AmKLIAI55eLUUvrKgTduE3zrzikhMnS/juWrk305T018qgj7ydCmrUm6YOP99ZLPg1OakEpYLaxTcGZ+C8w+JOg7rwXq3QYLxOqtEp+OL5+rHUEJtzl0pBEdmZb1BhQuHZuwxPEc0W7wIDAQAB
 
     steps:
@@ -44,20 +43,23 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'src/ats-service/package-lock.json'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      # 3. Prisma Workflow Execution
-      - name: Generate Custom Prisma Client
-        run: npx prisma generate --schema=../../src/postgres/ats-db/prisma/schema.prisma
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
 
-      - name: Apply Migrations to ats_db
-        run: npx prisma db push --schema=../postgres/ats-db/prisma/schema.prisma
+      - name: Apply Migrations to ats_core_db
+        run: npm run prisma:migrate:deploy
 
       - name: Seed Reference Data (Statuses & Skills)
-        run: |
-          npm install dotenv @prisma/adapter-pg pg @prisma/client --prefix ../postgres/ats-db
-          npx tsx ../postgres/ats-db/prisma/seed.ts
+        run: npm run prisma:seed
+
+      - name: Typecheck ATS Service
+        run: npm run typecheck
+
       - name: Run ATS API Tests
         run: npm test
