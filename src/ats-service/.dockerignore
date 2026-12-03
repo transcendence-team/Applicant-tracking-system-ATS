@@ -3,6 +3,7 @@ dist
 .env
 .env.*
 prisma/schema.prisma
+prisma/seed.ts
 src/generated
 
 uploads
