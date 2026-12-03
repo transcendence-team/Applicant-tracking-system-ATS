@@ -6,6 +6,12 @@ import PageHeader from "@/components/dashboard/PageHeader";
 import FilterBar from "@/components/dashboard/Filterbar";
 import JobGrid from "@/components/dashboard/JobGrid";
 
+function parseSalaryParam(raw: string | null): number | null {
+	if (raw === null || raw.trim() === "") return null;
+	const num = Number(raw);
+	return Number.isFinite(num) && num >= 0 ? num : null;
+}
+
 export default function BrowseJobs() {
 	const searchParams = useSearchParams();
 	const [jobs, setJobs] = useState<Job[]>([]);
@@ -27,15 +33,24 @@ export default function BrowseJobs() {
 
 	const city = searchParams.get("city");
 	const type = searchParams.get("type");
-	const min = searchParams.get("min");
-	const max = searchParams.get("max");
+	const minSalary = parseSalaryParam(searchParams.get("min"));
+	const maxSalary = parseSalaryParam(searchParams.get("max"));
+	const invalidSalaryRange = minSalary !== null && maxSalary !== null && minSalary > maxSalary;
 
-	const filtered = jobs.filter((job) =>
-		(!city || job.location === city) &&
-		(!type || job.employmentType === type) &&
-		(!min || (job.salaryMax ?? job.salaryMin ?? -1) >= Number(min)) &&
-		(!max || (job.salaryMin ?? job.salaryMax ?? Infinity) <= Number(max))
-	);
+	const filtered = invalidSalaryRange
+		? []
+		: jobs.filter((job) => {
+			if (city && job.location !== city) return false;
+			if (type && job.employmentType !== type) return false;
+			if (minSalary !== null || maxSalary !== null) {
+				if (job.salaryMin === null && job.salaryMax === null) return false;
+				const jobMax = job.salaryMax ?? job.salaryMin!;
+				const jobMin = job.salaryMin ?? job.salaryMax!;
+				if (minSalary !== null && jobMax < minSalary) return false;
+				if (maxSalary !== null && jobMin > maxSalary) return false;
+			}
+			return true;
+		});
 
 	const cities = [...new Set(jobs.map((j) => j.location).filter((l): l is string => l !== null))];
 	const types = [...new Set(jobs.map((j) => j.employmentType).filter((t): t is string => t !== null))];
@@ -54,6 +69,8 @@ export default function BrowseJobs() {
 					<p className="text-[#1A1A1A]/70">Loading jobs...</p>
 				) : error ? (
 					<p className="text-red-600">{error}</p>
+				) : invalidSalaryRange ? (
+					<p className="text-[#1A1A1A]/70">Min salary cannot exceed max salary.</p>
 				) : filtered.length === 0 ? (
 					<p className="text-[#1A1A1A]/70">No jobs found.</p>
 				) : (
