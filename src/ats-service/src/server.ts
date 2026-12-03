@@ -5,6 +5,7 @@ import cors from "cors";
 import { verifyToken, AuthRequest } from './middleware/verifyToken.js';
 import { jobsRouter } from './jobs.js';
 import { applicationsRouter, resumesRouter } from './applications.js';
+import { prisma } from './prisma.js';
 import { initWebSocket } from './websocket/index.js';
 
 const app = express();
@@ -14,6 +15,13 @@ app.use(cors());
 app.use('/api/ats/jobs', jobsRouter);
 app.use('/api/ats/resumes', resumesRouter);
 app.use('/api/ats/applications', applicationsRouter);
+
+app.get('/api/ats/statuses', async (_req, res) => {
+    const statuses = await prisma.applicationStatus.findMany({
+        orderBy: [{ position: 'asc' }, { id: 'asc' }],
+    });
+    res.json(statuses);
+});
 
 // Public Route: Health Check
 app.get('/api/ats/health', (req: Request, res: Response) => {
