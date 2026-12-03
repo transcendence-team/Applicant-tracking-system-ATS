@@ -10,6 +10,17 @@ spring:
       uri: mongodb://${AUTH_DB_USER}:${AUTH_DB_PASS}@${AUTH_DB_HOST:auth_db}:27017/${AUTH_DB_NAME}?authSource=admin
       auto-index-creation: true
       uuid-representation: standard
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
 
 jwt:
   private-key: ${JWT_PRIVATE_KEY}
@@ -19,3 +30,9 @@ jwt:
 admin:
   email: ${ADMIN_EMAIL}
   password: ${ADMIN_PASSWORD}
+
+oauth:
+  ft:
+    client-id: ${FT_CLIENT_ID:}
+    client-secret: ${FT_CLIENT_SECRET:}
+    redirect-uri: ${FT_REDIRECT_URI:https://localhost/login}
