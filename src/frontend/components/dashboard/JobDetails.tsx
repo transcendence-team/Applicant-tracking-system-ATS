@@ -31,8 +31,18 @@ export default function JobDetails({
 }) {
 	const { user, isStaff } = useAuth();
 	const [applyingOpen, setApplyingOpen] = useState(false);
-	const [resumes, setResumes] = useState<UploadedResume[]>([]);
-	const [selectedResumeId, setSelectedResumeId] = useState<number | "new">("new");
+	const [cachedResumes] = useState<UploadedResume[]>(() =>
+		user ? getCachedResumes(user.id) : []
+	);
+	const mergedResumesMap = new Map<number, UploadedResume>();
+	for (const r of [...cachedResumes, ...(knownResumes ?? [])]) {
+		mergedResumesMap.set(r.id, r);
+	}
+	const resumes = [...mergedResumesMap.values()];
+	const [selectedResumeId, setSelectedResumeId] = useState<number | "new">(() =>
+		resumes.length > 0 ? resumes[0].id : "new"
+	);
+	const [now] = useState(() => Date.now());
 	const [pdfFile, setPdfFile] = useState<File | null>(null);
 	const [coverLetter, setCoverLetter] = useState("");
 	const [submitting, setSubmitting] = useState(false);
@@ -47,20 +57,8 @@ export default function JobDetails({
 		return () => document.removeEventListener("keydown", onKeyDown);
 	}, [onClose]);
 
-	useEffect(() => {
-		if (!user) return;
-		const cached = getCachedResumes(user.id);
-		const mergedMap = new Map<number, UploadedResume>();
-		for (const r of [...cached, ...(knownResumes ?? [])]) {
-			mergedMap.set(r.id, r);
-		}
-		const list = [...mergedMap.values()];
-		setResumes(list);
-		setSelectedResumeId(list.length > 0 ? list[0].id : "new");
-	}, [user, knownResumes]);
-
 	const activeApplication = justApplied ?? existingApplication;
-	const deadlinePassed = job.deadline ? new Date(job.deadline).getTime() <= Date.now() : false;
+	const deadlinePassed = job.deadline ? new Date(job.deadline).getTime() <= now : false;
 
 	async function handleApplySubmit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();

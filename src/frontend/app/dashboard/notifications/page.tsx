@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
@@ -75,34 +75,36 @@ export default function NotificationsPage() {
 	const [markingId, setMarkingId] = useState<number | null>(null);
 	const [markingAll, setMarkingAll] = useState(false);
 
-	const loadNotifications = useCallback(
-		async (targetPage: number) => {
-			setLoading(true);
-			try {
-				const data = await apiFetch<NotificationsResponse>(
-					`/api/ats/notifications?page=${targetPage}&limit=${PAGE_LIMIT}`
-				);
+	useEffect(() => {
+		if (!user) return;
+		let cancelled = false;
+
+		apiFetch<NotificationsResponse>(
+			`/api/ats/notifications?page=${page}&limit=${PAGE_LIMIT}`
+		)
+			.then((data) => {
+				if (cancelled) return;
 				setItems(data.items);
 				setTotal(data.total);
 				setUnreadCount(data.unreadCount);
 				setError("");
-			} catch (err) {
+			})
+			.catch((err) => {
+				if (cancelled) return;
 				setError(
 					err instanceof ApiError
 						? err.message
 						: "Could not load notifications."
 				);
-			} finally {
-				setLoading(false);
-			}
-		},
-		[setUnreadCount]
-	);
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false);
+			});
 
-	useEffect(() => {
-		if (!user) return;
-		void loadNotifications(page);
-	}, [user, page, loadNotifications]);
+		return () => {
+			cancelled = true;
+		};
+	}, [user, page, setUnreadCount]);
 
 	useEffect(() => {
 		const offNew = onSocketEvent("notification:new", (payload) => {

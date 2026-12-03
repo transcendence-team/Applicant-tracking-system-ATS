@@ -110,11 +110,10 @@ function KanbanPipelineContent() {
 	const { connected, onSocketEvent, subscribeJob, unsubscribeJob } = useSocket();
 
 	const jobIdParam = searchParams.get("jobId");
-	const parsedJobId =
+	const selectedJobId =
 		jobIdParam && /^\d+$/.test(jobIdParam) ? Number(jobIdParam) : null;
 
 	const [jobs, setJobs] = useState<Job[]>([]);
-	const [selectedJobId, setSelectedJobId] = useState<number | null>(parsedJobId);
 	const [statuses, setStatuses] = useState<ApplicationStatusItem[]>([]);
 	const [applications, setApplications] = useState<ApplicationItem[]>([]);
 	const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
@@ -135,10 +134,6 @@ function KanbanPipelineContent() {
 	const [drawerLoading, setDrawerLoading] = useState(false);
 	const [drawerTargetStatusId, setDrawerTargetStatusId] = useState<number | "">("");
 	const [drawerComment, setDrawerComment] = useState("");
-
-	useEffect(() => {
-		setSelectedJobId(parsedJobId);
-	}, [parsedJobId]);
 
 	const ensureProfiles = useCallback((userIds: string[]) => {
 		const missing = [...new Set(userIds)].filter(
@@ -187,8 +182,37 @@ function KanbanPipelineContent() {
 
 	useEffect(() => {
 		if (authLoading || !isStaff) return;
-		void loadBoard(selectedJobId);
-	}, [authLoading, isStaff, selectedJobId, loadBoard]);
+		let cancelled = false;
+
+		Promise.all([
+			fetchStatuses(),
+			getJobs({ auth: true }),
+			fetchAllApplications(selectedJobId ? { jobId: selectedJobId } : undefined),
+		])
+			.then(([statusList, jobList, apps]) => {
+				if (cancelled) return;
+				setStatuses(statusList);
+				setJobs(jobList);
+				setApplications(apps);
+				ensureProfiles(apps.map((a) => a.userId));
+				setError("");
+			})
+			.catch((err) => {
+				if (cancelled) return;
+				setError(
+					err instanceof ApiError
+						? err.message
+						: "Could not load applications pipeline."
+				);
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false);
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [authLoading, isStaff, selectedJobId, ensureProfiles]);
 
 	const subscribedJobIds = selectedJobId
 		? [selectedJobId]
@@ -351,12 +375,9 @@ function KanbanPipelineContent() {
 
 	function handleSelectJob(next: string) {
 		if (!next) {
-			setSelectedJobId(null);
 			router.replace("/dashboard/applications");
 		} else {
-			const id = Number(next);
-			setSelectedJobId(id);
-			router.replace(`/dashboard/applications?jobId=${id}`);
+			router.replace(`/dashboard/applications?jobId=${Number(next)}`);
 		}
 	}
 

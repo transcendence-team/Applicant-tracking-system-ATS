@@ -184,7 +184,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 			const set = listenersRef.current.get(event);
 			if (!set) return;
 			for (const fn of set) {
-				(fn as (...a: Parameters<ServerToClientEvents[E]>) => void)(...args);
+				(fn as unknown as (...a: Parameters<ServerToClientEvents[E]>) => void)(...args);
 			}
 		};
 

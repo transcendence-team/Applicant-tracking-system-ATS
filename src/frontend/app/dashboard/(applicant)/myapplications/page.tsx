@@ -57,8 +57,31 @@ export default function MyApplications() {
 
 	useEffect(() => {
 		if (!user) return;
-		void loadData();
-	}, [user, loadData]);
+		let cancelled = false;
+
+		Promise.all([fetchAllApplications(), fetchStatuses()])
+			.then(([apps, statusList]) => {
+				if (cancelled) return;
+				setApplications(apps);
+				setStatuses(statusList);
+				setError("");
+			})
+			.catch((err) => {
+				if (cancelled) return;
+				setError(
+					err instanceof ApiError
+						? err.message
+						: "Could not load your applications."
+				);
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false);
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [user]);
 
 	const openDetail = useCallback(async (id: number) => {
 		setDetailLoading(true);
