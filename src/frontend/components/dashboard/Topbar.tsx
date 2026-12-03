@@ -1,67 +1,49 @@
-"use client"
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-
-type CurrentUser = {
-	email: string;
-	firstName?: string | null;
-	lastName?: string | null;
-};
-
-function getToken(): string | null {
-	const cookie = document.cookie
-		.split(";")
-		.map((c) => c.trim())
-		.find((c) => c.startsWith("token="));
-	return cookie ? decodeURIComponent(cookie.slice("token=".length)) : null;
-}
+"use client";
+import Link from "next/link";
+import { formatRoleLabel, userDisplayName, userInitials } from "@/utils/api";
+import { useAuth } from "@/hooks/useAuth";
+import { useSocket } from "@/hooks/useSocket";
 
 export default function TopBar() {
-	const router = useRouter();
-	const [user, setUser] = useState<CurrentUser | null>(null);
+	const { user } = useAuth();
+	const { connected } = useSocket();
 
-	useEffect(() => {
-		let cancelled = false;
-		const token = getToken();
-
-		if (!token) {
-			router.replace("/login");
-			return;
-		}
-
-		fetch("/api/auth/me", {
-			headers: { Authorization: `Bearer ${token}` },
-		})
-			.then(async (res) => {
-				if (res.status === 401 || res.status === 404) {
-					document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
-					if (!cancelled) router.replace("/login");
-					return;
-				}
-				if (!res.ok) return;
-				const data: CurrentUser = await res.json();
-				if (!cancelled) setUser(data);
-			})
-			.catch(() => {});
-
-		return () => { cancelled = true; };
-	}, [router]);
-
-	const initials = user
-		? ((user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? "")).toUpperCase() ||
-			(user.email[0]?.toUpperCase() ?? "")
-		: "";
+	const initials = userInitials(user);
+	const displayName = userDisplayName(user);
 
 	return (
-		<header className="h-[60px] pl-6 pr-12 flex items-center justify-between absolute inset-x-0 top-12 z-10 pointer-events-none">
-			<p className="text-2xl text-white pointer-events-auto">LOGO</p>
+		<header className="h-20 px-6 flex items-center justify-between shrink-0">
+			<Link href="/dashboard" className="flex items-center gap-3">
+				<span className="text-2xl font-bold tracking-tight text-white">ATS</span>
+				<span
+					title={connected ? "Real-time updates connected" : "Reconnecting real-time updates"}
+					className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] text-white/80"
+				>
+					<span
+						className={`w-2 h-2 rounded-full ${
+							connected ? "bg-emerald-400" : "bg-amber-400"
+						}`}
+					/>
+					{connected ? "Live" : "Offline"}
+				</span>
+			</Link>
 
-			<div className="h-[60px] px-4 rounded-[10px] bg-[#EDEDED] flex items-center gap-3 pointer-events-auto">
-				{user?.email && <span className="hidden md:block text-sm text-black">{user.email}</span>}
-				<div className="w-10 h-10 rounded-full bg-[#1A1A1A] text-white text-sm flex items-center justify-center font-semibold">
+			<Link
+				href="/dashboard/profile"
+				className="h-13 px-4 rounded-[14px] bg-[#EDEDED] hover:bg-[#E2E2E2] transition-colors flex items-center gap-3"
+			>
+				{user && (
+					<div className="hidden md:flex flex-col items-end leading-tight">
+						<span className="text-sm font-semibold text-[#1A1A1A]">{displayName}</span>
+						<span className="text-[11px] text-[#1A1A1A]/65">
+							{formatRoleLabel(user.role)} · {user.email}
+						</span>
+					</div>
+				)}
+				<div className="w-9 h-9 rounded-full bg-[#1A1A1A] text-white text-xs flex items-center justify-center font-semibold">
 					{initials}
 				</div>
-			</div>
+			</Link>
 		</header>
 	);
 }
