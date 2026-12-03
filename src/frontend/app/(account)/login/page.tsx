@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { setToken } from "@/utils/api";
 
 export default function Login() {
 	const [email, setEmail] = useState("");
@@ -45,7 +46,7 @@ export default function Login() {
 					setLoading(false);
 					return;
 				}
-				document.cookie = `token=${data.accessToken}; path=/; max-age=${data.expiresIn ?? 7200}; SameSite=Lax; Secure`;
+				setToken(data.accessToken, data.expiresIn ?? 7200);
 				router.push("/dashboard");
 			})
 			.catch(() => {
@@ -54,7 +55,7 @@ export default function Login() {
 			});
 	}, [router]);
 
-	async function HandleSubmit(e: SubmitEvent<HTMLFormElement>) {
+	async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
 		e.preventDefault();
 		setLoading(true);
 		setError("");
@@ -74,7 +75,7 @@ export default function Login() {
 			}
 
 			const data = await res.json();
-			document.cookie = `token=${data.accessToken}; path=/; max-age=${data.expiresIn ?? 7200}; SameSite=Lax; Secure`;
+			setToken(data.accessToken, data.expiresIn ?? 7200);
 
 			router.push("/dashboard");
 		} catch {
@@ -83,7 +84,7 @@ export default function Login() {
 		}
 	}
 
-	async function Handle42Login() {
+	async function handle42Login() {
 		setLoading(true);
 		setError("");
 
@@ -106,12 +107,13 @@ export default function Login() {
 
 	return (
 		<div className="w-full max-w-[440px]">
-			<form className="flex flex-col gap-6" onSubmit={HandleSubmit}>
+			<form className="flex flex-col gap-6" onSubmit={handleSubmit}>
 				<h1 className="text-4xl text-center font-bold">Welcome Back!</h1>
 				<input
 					className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
 					placeholder="Email"
 					type="email"
+					required
 					value={email}
 					onChange={(e) => setEmail(e.target.value)}
 				/>
@@ -119,12 +121,10 @@ export default function Login() {
 					className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
 					placeholder="Password"
 					type="password"
+					required
 					value={password}
 					onChange={(e) => setPassword(e.target.value)}
 				/>
-				<Link className="text-right text-sm" href="/forgot-password">
-					Forget Password?
-				</Link>
 				<button
 					className="w-full h-14 rounded-[20px] bg-[#1A1A1A] text-white font-semibold text-xl cursor-pointer hover:bg-black disabled:opacity-50"
 					type="submit"
@@ -143,7 +143,7 @@ export default function Login() {
 
 			<button
 				type="button"
-				onClick={Handle42Login}
+				onClick={handle42Login}
 				disabled={loading}
 				className="w-full h-14 rounded-[20px] border-2 border-[#1A1A1A] bg-white text-[#1A1A1A] font-semibold text-xl cursor-pointer hover:bg-[#F5F5F5] disabled:opacity-50 flex items-center justify-center gap-3"
 			>
