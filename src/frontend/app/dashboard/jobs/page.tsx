@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
@@ -100,24 +100,30 @@ export default function ManageJobsPage() {
 		text: string;
 	} | null>(null);
 
-	const loadJobs = useCallback(async () => {
-		try {
-			const data = await getJobs({ auth: true });
-			setJobs(data);
-			setError("");
-		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load job postings."
-			);
-		} finally {
-			setLoading(false);
-		}
-	}, []);
-
 	useEffect(() => {
 		if (authLoading || !isStaff) return;
-		void loadJobs();
-	}, [authLoading, isStaff, loadJobs]);
+		let cancelled = false;
+
+		getJobs({ auth: true })
+			.then((data) => {
+				if (cancelled) return;
+				setJobs(data);
+				setError("");
+			})
+			.catch((err) => {
+				if (cancelled) return;
+				setError(
+					err instanceof ApiError ? err.message : "Could not load job postings."
+				);
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false);
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [authLoading, isStaff]);
 
 	useEffect(() => {
 		if (!isStaff) return;

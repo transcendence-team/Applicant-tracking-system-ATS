@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -17,33 +17,37 @@ const inputClass =
 export default function ProfilePage() {
 	const { user, loading, setUser } = useAuth();
 
-	const [firstName, setFirstName] = useState("");
-	const [lastName, setLastName] = useState("");
-	const [phone, setPhone] = useState("");
-	const [location, setLocation] = useState("");
-	const [jobTitle, setJobTitle] = useState("");
-	const [department, setDepartment] = useState("");
-	const [linkedinUrl, setLinkedinUrl] = useState("");
-	const [githubUrl, setGithubUrl] = useState("");
-	const [portfolioUrl, setPortfolioUrl] = useState("");
-	const [bio, setBio] = useState("");
+	if (loading || !user) {
+		return (
+			<div>
+				<PageHeader title="Profile" subtitle="Loading your profile..." />
+			</div>
+		);
+	}
+
+	return <ProfileContent key={user.id} user={user} setUser={setUser} />;
+}
+
+function ProfileContent({
+	user,
+	setUser,
+}: {
+	user: UserProfile;
+	setUser: (user: UserProfile | null) => void;
+}) {
+	const [firstName, setFirstName] = useState(user.firstName ?? "");
+	const [lastName, setLastName] = useState(user.lastName ?? "");
+	const [phone, setPhone] = useState(user.phone ?? "");
+	const [location, setLocation] = useState(user.location ?? "");
+	const [jobTitle, setJobTitle] = useState(user.jobTitle ?? "");
+	const [department, setDepartment] = useState(user.department ?? "");
+	const [linkedinUrl, setLinkedinUrl] = useState(user.linkedinUrl ?? "");
+	const [githubUrl, setGithubUrl] = useState(user.githubUrl ?? "");
+	const [portfolioUrl, setPortfolioUrl] = useState(user.portfolioUrl ?? "");
+	const [bio, setBio] = useState(user.bio ?? "");
 
 	const [saving, setSaving] = useState(false);
 	const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-
-	useEffect(() => {
-		if (!user) return;
-		setFirstName(user.firstName ?? "");
-		setLastName(user.lastName ?? "");
-		setPhone(user.phone ?? "");
-		setLocation(user.location ?? "");
-		setJobTitle(user.jobTitle ?? "");
-		setDepartment(user.department ?? "");
-		setLinkedinUrl(user.linkedinUrl ?? "");
-		setGithubUrl(user.githubUrl ?? "");
-		setPortfolioUrl(user.portfolioUrl ?? "");
-		setBio(user.bio ?? "");
-	}, [user]);
 
 	async function handleSave(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
@@ -76,14 +80,6 @@ export default function ProfilePage() {
 		} finally {
 			setSaving(false);
 		}
-	}
-
-	if (loading && !user) {
-		return (
-			<div>
-				<PageHeader title="Profile" subtitle="Loading your profile..." />
-			</div>
-		);
 	}
 
 	return (

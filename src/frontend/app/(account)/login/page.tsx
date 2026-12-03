@@ -23,7 +23,9 @@ export default function Login() {
 		if (oauthError) {
 			oauthHandled.current = true;
 			window.history.replaceState({}, "", "/login");
-			setError("42 authentication was cancelled or denied.");
+			void Promise.resolve().then(() => {
+				setError("42 authentication was cancelled or denied.");
+			});
 			return;
 		}
 
@@ -31,16 +33,22 @@ export default function Login() {
 
 		oauthHandled.current = true;
 		window.history.replaceState({}, "", "/login");
-		setLoading(true);
-		setError("");
 
-		fetch("/api/auth/oauth/42", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ code }),
-		})
-			.then(async (res) => {
+		let cancelled = false;
+		void (async () => {
+			await Promise.resolve();
+			if (cancelled) return;
+			setLoading(true);
+			setError("");
+
+			try {
+				const res = await fetch("/api/auth/oauth/42", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ code }),
+				});
 				const data = await res.json();
+				if (cancelled) return;
 				if (!res.ok) {
 					setError(data?.message ?? "42 login failed");
 					setLoading(false);
@@ -48,11 +56,17 @@ export default function Login() {
 				}
 				setToken(data.accessToken, data.expiresIn ?? 7200);
 				router.push("/dashboard");
-			})
-			.catch(() => {
-				setError("Something went wrong with 42 login. Please try again.");
-				setLoading(false);
-			});
+			} catch {
+				if (!cancelled) {
+					setError("Something went wrong with 42 login. Please try again.");
+					setLoading(false);
+				}
+			}
+		})();
+
+		return () => {
+			cancelled = true;
+		};
 	}, [router]);
 
 	async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {

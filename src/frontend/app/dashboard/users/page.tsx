@@ -83,8 +83,30 @@ export default function AdminUsersPage() {
 
 	useEffect(() => {
 		if (authLoading || !isAdmin) return;
-		void loadUsers();
-	}, [authLoading, isAdmin, loadUsers]);
+		let cancelled = false;
+
+		apiFetch<UserProfile[]>("/api/auth/users")
+			.then((data) => {
+				if (cancelled) return;
+				setUsers(data);
+				setError("");
+			})
+			.catch((err) => {
+				if (cancelled) return;
+				setError(
+					err instanceof ApiError
+						? err.message
+						: "Could not load user accounts."
+				);
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false);
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [authLoading, isAdmin]);
 
 	useEffect(() => {
 		if (!createOpen && !editingUser) return;
