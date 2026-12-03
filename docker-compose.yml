@@ -37,6 +37,11 @@ services:
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-7200000}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      FT_CLIENT_ID: ${FT_CLIENT_ID:-}
+      FT_CLIENT_SECRET: ${FT_CLIENT_SECRET:-}
+      FT_REDIRECT_URI: ${FT_REDIRECT_URI:-https://localhost/login}
+      FT_CLIENT_ID: ${FT_CLIENT_ID:-}
+      FT_CLIENT_SECRET: ${FT_CLIENT_SECRET:-}
     networks:
       - frontend_net
       - backend_net
@@ -178,3 +183,8 @@ volumes:
   # ollama_data:
 
 
+oauth:
+  ft:
+    client-id: ${FT_CLIENT_ID:}
+    client-secret: ${FT_CLIENT_SECRET:}
+    redirect-uri: ${FT_REDIRECT_URI:https://localhost/api/auth/oauth/42/callback}

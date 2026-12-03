@@ -19,3 +19,9 @@ jwt:
 admin:
   email: ${ADMIN_EMAIL}
   password: ${ADMIN_PASSWORD}
+
+oauth:
+  ft:
+    client-id: ${FT_CLIENT_ID:}
+    client-secret: ${FT_CLIENT_SECRET:}
+    redirect-uri: ${FT_REDIRECT_URI:https://localhost/login}
