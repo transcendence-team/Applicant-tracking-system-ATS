@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler, type Request, type Response } from '
 import cors from "cors";
 import { verifyToken, AuthRequest } from './middleware/verifyToken.js';
 import { jobsRouter } from './jobs.js';
+import { notificationsRouter } from './notifications.js';
 import { applicationsRouter, resumesRouter } from './applications.js';
 import { prisma } from './prisma.js';
 import { initWebSocket } from './websocket/index.js';
@@ -15,6 +16,7 @@ app.use(cors());
 app.use('/api/ats/jobs', jobsRouter);
 app.use('/api/ats/resumes', resumesRouter);
 app.use('/api/ats/applications', applicationsRouter);
+app.use('/api/ats/notifications', notificationsRouter);
 
 app.get('/api/ats/statuses', async (_req, res) => {
     const statuses = await prisma.applicationStatus.findMany({
