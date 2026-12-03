@@ -1,13 +1,19 @@
 import 'dotenv/config';
+import { createServer } from 'node:http';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import cors from "cors";
 import { verifyToken, AuthRequest } from './middleware/verifyToken.js';
 import { jobsRouter } from './jobs.js';
+import { applicationsRouter, resumesRouter } from './applications.js';
+import { initWebSocket } from './websocket/index.js';
+
 const app = express();
 
 app.use(express.json());
 app.use(cors());
 app.use('/api/ats/jobs', jobsRouter);
+app.use('/api/ats/resumes', resumesRouter);
+app.use('/api/ats/applications', applicationsRouter);
 
 // Public Route: Health Check
 app.get('/api/ats/health', (req: Request, res: Response) => {
@@ -41,6 +47,8 @@ const handleError: ErrorRequestHandler = (error, _req, res, next) => {
 app.use(handleError);
 
 const PORT = Number(process.env.PORT ?? 3000);
-app.listen(PORT, () => {
+const server = createServer(app);
+initWebSocket(server);
+server.listen(PORT, () => {
     console.log(`ATS Core API listening on port ${PORT}`);
 });

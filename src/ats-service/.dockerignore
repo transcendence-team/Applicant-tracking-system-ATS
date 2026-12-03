@@ -4,3 +4,5 @@ dist
 .env.*
 prisma/schema.prisma
 src/generated
+
+uploads
