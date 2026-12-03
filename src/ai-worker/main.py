@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import os
+from pathlib import Path
 import traceback
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -39,7 +40,15 @@ class ParseRequest(BaseModel):
 @app.post("/parse")
 async def parse_resume(data: ParseRequest):
     try:
-        extracted_text = await asyncio.to_thread(extractPdf, data.file_path)
+        file_path = Path(data.file_path).resolve()
+        upload_dir = os.getenv("RESUME_UPLOAD_DIR")
+        if upload_dir and not file_path.is_relative_to(Path(upload_dir).resolve()):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_RESUME_PATH", "message": "Resume must be in shared storage."},
+            )
+
+        extracted_text = await asyncio.to_thread(extractPdf, str(file_path))
 
         if not extracted_text or not extracted_text.strip():
             return JSONResponse(
@@ -63,6 +72,7 @@ async def parse_resume(data: ParseRequest):
             "application_id": data.application_id,
             "resume_id": data.resume_id,
             "job_title": data.job_title,
+            "extracted_text": extracted_text.replace("\x00", ""),
             "evaluation": evaluation,
         }
 
