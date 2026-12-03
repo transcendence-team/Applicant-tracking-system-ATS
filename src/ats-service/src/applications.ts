@@ -149,12 +149,41 @@ function applicationNotFound(): never {
     throw new SubmissionError(404, 'APPLICATION_NOT_FOUND', 'Application not found.');
 }
 
+const staffAiAnalysisInclude = {
+    aiAnalyses: {
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 1,
+        select: {
+            id: true,
+            applicationId: true,
+            analysisStatus: true,
+            matchScore: true,
+            recommendation: true,
+            summary: true,
+            completedAt: true,
+            skillMatches: {
+                select: {
+                    id: true,
+                    skillId: true,
+                    matchType: true,
+                    skill: { select: { id: true, name: true } },
+                },
+            },
+        },
+    },
+} satisfies Prisma.ApplicationInclude;
+
+function applicationInclude(staff: boolean): Prisma.ApplicationInclude {
+    return staff ? { ...applicationRelations, ...staffAiAnalysisInclude } : applicationRelations;
+}
+
 export const applicationsRouter = Router();
 applicationsRouter.use(verifyToken);
 
 applicationsRouter.get('/', async (req: AuthRequest, res) => {
     const page = positiveInt(req.query.page ?? '1', 'page', 100_000);
     const limit = positiveInt(req.query.limit ?? '20', 'limit', 100);
+    const staff = isStaffRole(req.user!.role);
     const where: Prisma.ApplicationWhereInput = {
         ...visibleApplications(req.user!),
         ...(req.query.jobId === undefined ? {} : { jobId: positiveInt(req.query.jobId, 'jobId') }),
@@ -162,7 +191,7 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
     };
     const [items, total] = await prisma.$transaction([
         prisma.application.findMany({
-            where, include: applicationRelations, orderBy: { id: 'desc' },
+            where, include: applicationInclude(staff), orderBy: { id: 'desc' },
             skip: (page - 1) * limit, take: limit,
         }),
         prisma.application.count({ where }),
@@ -176,7 +205,7 @@ applicationsRouter.get('/:id', async (req: AuthRequest, res) => {
     const application = await prisma.application.findFirst({
         where: { id, ...visibleApplications(req.user!) },
         include: {
-            ...applicationRelations,
+            ...applicationInclude(staff),
             history: {
                 orderBy: [{ changedAt: 'asc' }, { id: 'asc' }],
                 select: {
