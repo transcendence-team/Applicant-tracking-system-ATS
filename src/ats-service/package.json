@@ -9,7 +9,8 @@
     "prisma:migrate:deploy": "node scripts/prepare-schema.mjs && prisma migrate deploy",
     "prisma:seed": "prisma db seed",
     "prisma:studio": "node scripts/prepare-schema.mjs && prisma studio",
-    "test": "echo 'No tests implemented yet' && exit 0",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/ats.test.ts",
     "predev": "npm run prisma:seed",
     "dev": "tsx src/server.ts"
   },
