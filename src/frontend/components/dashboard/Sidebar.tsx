@@ -6,8 +6,7 @@ const applicantMenu = [
 	{label: "Browse jobs", href: "/dashboard"},
 	{label: "My applications", href: "/dashboard/myapplications"},
 	{label: "Profile", href: "/dashboard/profile"},
-	{label: "Notifications", href: "/dashboard/notifications", count: 11},
-	{label: "Messages", href: "/dashboard/messages", count: 7}
+	{label: "Notifications", href: "/dashboard/notifications", count: 11}
 ];
 
 export default function Sidebar() {
