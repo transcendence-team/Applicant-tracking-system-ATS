@@ -184,5 +184,3 @@ volumes:
   ats_data:
   resume_uploads:
   # ollama_data:
-
-
