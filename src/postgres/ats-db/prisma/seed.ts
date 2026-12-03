@@ -23,31 +23,20 @@ const SKILLS = [
 ];
 
 async function main() {
-  for (const s of STATUSES) {
-    await prisma.applicationStatus.upsert({
-      where: { name: s.name },
-      update: { position: s.position, isTerminal: s.isTerminal },
-      create: s,
-    });
-  }
-  for (const name of SKILLS) {
-    await prisma.skill.upsert({ where: { name }, update: {}, create: { name } });
-  }
+  await prisma.$transaction([
+    ...STATUSES.map((status) => prisma.applicationStatus.upsert({
+      where: { name: status.name },
+      update: { position: status.position, isTerminal: status.isTerminal },
+      create: status,
+    })),
+    prisma.skill.createMany({ data: SKILLS.map((name) => ({ name })), skipDuplicates: true }),
+  ]);
   console.log(`Seeded ${STATUSES.length} statuses and ${SKILLS.length} skills.`);
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());
-
-/*Create migration for the schema:
-    docker compose run --rm ats-api npx prisma migrate dev --name init 
-  
-  Shows database tables:
-    docker compose exec postgres_db \
-  psql -U user -d ats_db -c '\dt'
-
-*/

@@ -1,0 +1,83 @@
+import type { Server as HttpServer } from 'node:http';
+import { Server } from 'socket.io';
+import { authenticateSocket, registerSocketHandlers } from './handlers.js';
+import type {
+    ClientToServerEvents,
+    InterServerEvents,
+    ServerToClientEvents,
+    SocketData,
+} from './types.js';
+
+/** Typed Socket.io server instance used across ats-api. */
+export type AtsServer = Server<
+    ClientToServerEvents,
+    ServerToClientEvents,
+    InterServerEvents,
+    SocketData
+>;
+
+let io: AtsServer | null = null;
+
+/**
+ * Resolves allowed CORS origins from CORS_ORIGIN (comma-separated) or allows all in dev.
+ */
+function resolveCorsOrigin(): string | string[] {
+    const raw = process.env.CORS_ORIGIN?.trim();
+    if (!raw) return '*';
+    const origins = raw.split(',').map(origin => origin.trim()).filter(Boolean);
+    return origins.length === 1 ? origins[0] : origins;
+}
+
+/**
+ * Attaches a Socket.io server at /api/ats/ws to the given HTTP server
+ * and wires RS256 handshake auth plus room handlers.
+ */
+export function initWebSocket(httpServer: HttpServer): AtsServer {
+    if (io) return io;
+
+    io = new Server<
+        ClientToServerEvents,
+        ServerToClientEvents,
+        InterServerEvents,
+        SocketData
+    >(httpServer, {
+        path: '/api/ats/ws',
+        cors: {
+            origin: resolveCorsOrigin(),
+            methods: ['GET', 'POST'],
+        },
+    });
+
+    io.use(authenticateSocket);
+    io.on('connection', registerSocketHandlers);
+
+    return io;
+}
+
+/**
+ * Returns the active Socket.io server, or null when WebSockets are not initialized.
+ */
+export function getWebSocketServer(): AtsServer | null {
+    return io;
+}
+
+/**
+ * Disconnects active sockets and closes the Socket.io server cleanly for shutdown or tests.
+ */
+export async function closeWebSocket(): Promise<void> {
+    if (!io) return;
+
+    const server = io;
+    io = null;
+    server.disconnectSockets(true);
+
+    await new Promise<void>((resolve, reject) => {
+        server.close(err => {
+            if (err && (err as NodeJS.ErrnoException).code !== 'ERR_SERVER_NOT_RUNNING') {
+                reject(err);
+                return;
+            }
+            resolve();
+        });
+    });
+}
