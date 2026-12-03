@@ -17,8 +17,7 @@ export default function BrowseJobs() {
 
 		getJobs()
 			.then((data) => { if (!cancelled) setJobs(data); })
-			.catch((e) => {
-				console.error(e);
+			.catch(() => {
 				if (!cancelled) setError("Could not load jobs. Please try again later.");
 			})
 			.finally(() => { if (!cancelled) setLoading(false); });
