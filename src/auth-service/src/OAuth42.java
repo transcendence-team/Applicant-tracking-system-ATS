@@ -7,14 +7,10 @@ import io.jsonwebtoken.Jwts;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -27,20 +23,18 @@ import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Date;
-import java.util.concurrent.CompletableFuture;
 
 @RestController
 @RequiredArgsConstructor
 public class OAuth42 {
 
-    private static final Logger log = LoggerFactory.getLogger(OAuth42.class);
     private static final String PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final PrivateKey jwtPrivateKey;
-    private final JavaMailSender mailSender;
+    private final EmailService emailService;
     private final RestClient restClient = RestClient.create();
 
     @Value("${oauth.ft.client-id}")
@@ -54,9 +48,6 @@ public class OAuth42 {
 
     @Value("${jwt.expiration-ms}")
     private long expirationMs;
-
-    @Value("${spring.mail.username:}")
-    private String mailUsername;
 
     public record OAuth42Request(
             @NotBlank(message = "Authorization code is required")
@@ -102,7 +93,7 @@ public class OAuth42 {
             String hash = passwordEncoder.encode(tempPassword);
             user = new User(email, hash, "ROLE_APPLICANT", profile.firstName(), profile.lastName());
             user.setEmailVerified(true);
-            sendWelcomeEmail(email, profile.firstName(), tempPassword);
+            emailService.sendRandomPasswordForOAuth(email, profile.firstName(), tempPassword);
         } else if (!user.isActive()) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
@@ -175,28 +166,5 @@ public class OAuth42 {
             sb.append(PASSWORD_CHARS.charAt(SECURE_RANDOM.nextInt(PASSWORD_CHARS.length())));
         }
         return sb.toString();
-    }
-
-    private void sendWelcomeEmail(String toEmail, String firstName, String tempPassword) {
-        if (mailUsername == null || mailUsername.isBlank()) {
-            log.warn("MAIL_USERNAME not configured; skipping welcome email for {}", toEmail);
-            return;
-        }
-        CompletableFuture.runAsync(() -> {
-            try {
-                SimpleMailMessage msg = new SimpleMailMessage();
-                msg.setFrom(mailUsername);
-                msg.setTo(toEmail);
-                msg.setSubject("Welcome to ATS — Your Temporary Password");
-                msg.setText("Hi " + firstName + ",\n\n"
-                        + "Your ATS account was created via 42 Intra.\n"
-                        + "Temporary password: " + tempPassword + "\n\n"
-                        + "You can sign in anytime using 42 Intra, or sign in with your email (" + toEmail + ") "
-                        + "and this password — and change it whenever you like in your account settings.");
-                mailSender.send(msg);
-            } catch (Exception ex) {
-                log.error("Failed to send welcome email to {}: {}", toEmail, ex.getMessage());
-            }
-        });
     }
 }
