@@ -101,6 +101,7 @@ public class OAuth42 {
             String tempPassword = generateRandomPassword(12);
             String hash = passwordEncoder.encode(tempPassword);
             user = new User(email, hash, "ROLE_APPLICANT", profile.firstName(), profile.lastName());
+            user.setEmailVerified(true);
             sendWelcomeEmail(email, profile.firstName(), tempPassword);
         } else if (!user.isActive()) {
             throw new ApiException(
