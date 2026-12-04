@@ -1,5 +1,7 @@
 package com.ats.auth;
 
+import com.ats.auth.document.User;
+import com.ats.auth.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -85,7 +87,9 @@ public class AuthServiceApplication {
             String email = adminEmail.trim().toLowerCase();
             if (!userRepository.existsByEmail(email)) {
                 String hash = passwordEncoder.encode(adminPassword);
-                userRepository.save(new User(email, hash, "ROLE_ADMIN", "System", "Admin"));
+                User admin = new User(email, hash, "ROLE_ADMIN", "System", "Admin");
+                admin.setEmailVerified(true);
+                userRepository.save(admin);
             }
         };
     }
