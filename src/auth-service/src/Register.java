@@ -13,12 +13,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
+
 @RestController
 @RequiredArgsConstructor
 public class Register {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TokenService tokenService;
+    private final EmailService emailService;
 
     public record RegisterRequest(
             @NotBlank(message = "First name is required")
@@ -53,7 +57,14 @@ public class Register {
         String hash = passwordEncoder.encode(req.password());
         String firstName = req.firstName().trim();
         String lastName = req.lastName().trim();
-        userRepository.save(new User(email, hash, "ROLE_APPLICANT", firstName, lastName));
+        User user = userRepository.save(new User(email, hash, "ROLE_APPLICANT", firstName, lastName));
+
+        String rawToken = tokenService.createToken(
+                user.getId(),
+                AuthToken.TokenType.EMAIL_VERIFICATION,
+                Duration.ofHours(24)
+        );
+        emailService.sendVerificationEmail(email, firstName, rawToken);
 
         return "User registered successfully";
     }
