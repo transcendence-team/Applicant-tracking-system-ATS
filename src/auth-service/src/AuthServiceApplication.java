@@ -1,5 +1,7 @@
 package com.ats.auth;
 
+import com.ats.auth.document.User;
+import com.ats.auth.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;

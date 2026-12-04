@@ -1,6 +1,9 @@
-package com.ats.auth;
+package com.ats.auth.api;
 
 import com.ats.auth.AuthServiceApplication.ApiException;
+import com.ats.auth.document.User;
+import com.ats.auth.repository.UserRepository;
+import com.ats.auth.service.EmailService;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.jsonwebtoken.Jwts;

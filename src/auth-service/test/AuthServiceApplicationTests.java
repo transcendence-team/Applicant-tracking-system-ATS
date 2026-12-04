@@ -1,5 +1,10 @@
 package com.ats.auth;
 
+import com.ats.auth.document.AuthToken;
+import com.ats.auth.document.User;
+import com.ats.auth.repository.AuthTokenRepository;
+import com.ats.auth.repository.UserRepository;
+import com.ats.auth.service.TokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;

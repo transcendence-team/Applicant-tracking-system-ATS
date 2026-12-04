@@ -1,30 +1,31 @@
-package com.ats.auth;
+package com.ats.auth.api;
 
+import com.ats.auth.AuthServiceApplication;
 import com.ats.auth.AuthServiceApplication.ApiException;
+import com.ats.auth.document.User;
+import com.ats.auth.repository.UserRepository;
+import io.jsonwebtoken.Claims;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
-import java.time.Duration;
+import java.security.PublicKey;
 
 @RestController
 @RequiredArgsConstructor
-public class Register {
+public class CreateUser {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final TokenService tokenService;
-    private final EmailService emailService;
+    private final PublicKey jwtPublicKey;
 
-    public record RegisterRequest(
+    public record CreateUserRequest(
             @NotBlank(message = "First name is required")
             @Size(max = 100, message = "First name must be at most 100 characters")
             String firstName,
@@ -39,12 +40,33 @@ public class Register {
 
             @NotBlank(message = "Password is required")
             @Size(min = 6, message = "Password must be at least 6 characters")
-            String password
+            String password,
+
+            @NotBlank(message = "Role is required")
+            @Pattern(
+                regexp = "ROLE_APPLICANT|ROLE_HR|ROLE_ADMIN",
+                message = "Role must be ROLE_APPLICANT, ROLE_HR, or ROLE_ADMIN"
+            )
+            String role
     ) {}
 
-    @PostMapping("/api/auth/register")
+    @PostMapping("/api/auth/create-user")
     @ResponseStatus(HttpStatus.CREATED)
-    public String register(@Valid @RequestBody RegisterRequest req) {
+    public String createUser(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @Valid @RequestBody CreateUserRequest req) {
+
+        Claims claims = AuthServiceApplication.verifyToken(authHeader, jwtPublicKey);
+
+        String callerRole = claims.get("role", String.class);
+        if (!"ROLE_ADMIN".equals(callerRole)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "FORBIDDEN",
+                    "Only admins can create users with specific roles"
+            );
+        }
+
         String email = req.email().trim().toLowerCase();
         if (userRepository.existsByEmail(email)) {
             throw new ApiException(
@@ -57,15 +79,10 @@ public class Register {
         String hash = passwordEncoder.encode(req.password());
         String firstName = req.firstName().trim();
         String lastName = req.lastName().trim();
-        User user = userRepository.save(new User(email, hash, "ROLE_APPLICANT", firstName, lastName));
+        User user = new User(email, hash, req.role(), firstName, lastName);
+        user.setEmailVerified(true);
+        userRepository.save(user);
 
-        String rawToken = tokenService.createToken(
-                user.getId(),
-                AuthToken.TokenType.EMAIL_VERIFICATION,
-                Duration.ofHours(24)
-        );
-        emailService.sendVerificationEmail(email, firstName, rawToken);
-
-        return "User registered successfully";
+        return "User created successfully with role: " + req.role();
     }
 }

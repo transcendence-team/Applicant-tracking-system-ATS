@@ -1,4 +1,4 @@
-package com.ats.auth;
+package com.ats.auth.document;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;

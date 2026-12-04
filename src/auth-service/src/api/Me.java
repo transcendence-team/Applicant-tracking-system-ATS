@@ -1,6 +1,9 @@
-package com.ats.auth;
+package com.ats.auth.api;
 
+import com.ats.auth.AuthServiceApplication;
 import com.ats.auth.AuthServiceApplication.ApiException;
+import com.ats.auth.document.User;
+import com.ats.auth.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;

@@ -1,5 +1,6 @@
-package com.ats.auth;
+package com.ats.auth.repository;
 
+import com.ats.auth.document.AuthToken;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.UUID;
