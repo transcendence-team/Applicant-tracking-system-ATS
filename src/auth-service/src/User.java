@@ -35,6 +35,8 @@ public class User implements Persistable<UUID> {
 
     private String lastName;
 
+    private boolean emailVerified;
+
     // Optional profile fields (populated later via PATCH /api/auth/me before applying)
     private String phone;
 

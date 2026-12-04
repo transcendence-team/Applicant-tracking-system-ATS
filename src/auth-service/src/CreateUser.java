@@ -76,7 +76,9 @@ public class CreateUser {
         String hash = passwordEncoder.encode(req.password());
         String firstName = req.firstName().trim();
         String lastName = req.lastName().trim();
-        userRepository.save(new User(email, hash, req.role(), firstName, lastName));
+        User user = new User(email, hash, req.role(), firstName, lastName);
+        user.setEmailVerified(true);
+        userRepository.save(user);
 
         return "User created successfully with role: " + req.role();
     }
