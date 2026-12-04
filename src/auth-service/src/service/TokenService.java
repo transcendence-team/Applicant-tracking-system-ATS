@@ -1,6 +1,8 @@
-package com.ats.auth;
+package com.ats.auth.service;
 
 import com.ats.auth.AuthServiceApplication.ApiException;
+import com.ats.auth.document.AuthToken;
+import com.ats.auth.repository.AuthTokenRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

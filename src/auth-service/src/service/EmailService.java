@@ -1,4 +1,4 @@
-package com.ats.auth;
+package com.ats.auth.service;
 
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
