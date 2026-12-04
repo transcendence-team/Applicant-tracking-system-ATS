@@ -29,7 +29,7 @@ export default function Register() {
 				setLoading(false);
 				return; }
 
-			router.push("/login");
+			router.push("/login?registered=true");
 
 		} catch {
 			setError("Something went wrong. Please try again.");
@@ -129,7 +129,7 @@ export default function Register() {
 // 				setLoading(false);
 // 				return; }
 
-// 			router.push("/login");
+// 			router.push("/login?registered=true");
 
 // 		} catch {
 // 			setError("Something went wrong. Please try again.");

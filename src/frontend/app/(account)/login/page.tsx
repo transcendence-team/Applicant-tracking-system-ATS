@@ -7,20 +7,69 @@ export default function Login() {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState("");
+	const [message, setMessage] = useState("");
+	const [unverified, setUnverified] = useState(false);
+	const [resending, setResending] = useState(false);
 	const [loading, setLoading] = useState(false);
 
 	const router = useRouter();
-	const oauthHandled = useRef(false);
+	const paramsHandled = useRef(false);
 
 	useEffect(() => {
-		if (oauthHandled.current) return;
+		if (paramsHandled.current) return;
 
 		const params = new URLSearchParams(window.location.search);
+		const verifyToken = params.get("verifyToken");
+		const reset = params.get("reset");
+		const registered = params.get("registered");
 		const code = params.get("code");
 		const oauthError = params.get("error");
 
+		if (verifyToken) {
+			paramsHandled.current = true;
+			window.history.replaceState({}, "", "/login");
+			setLoading(true);
+			setError("");
+			setMessage("");
+
+			fetch("/api/auth/verify-email", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ token: verifyToken }),
+			})
+				.then(async (res) => {
+					if (!res.ok) {
+						const data = await res.json();
+						setError(data?.message ?? "Verification link is invalid or expired.");
+						setUnverified(true);
+					} else {
+						setMessage("Email confirmed! You can now log in.");
+					}
+					setLoading(false);
+				})
+				.catch(() => {
+					setError("Could not verify email. Please try again.");
+					setLoading(false);
+				});
+			return;
+		}
+
+		if (reset === "success") {
+			paramsHandled.current = true;
+			window.history.replaceState({}, "", "/login");
+			setMessage("Password reset successfully! You can now log in.");
+			return;
+		}
+
+		if (registered === "true") {
+			paramsHandled.current = true;
+			window.history.replaceState({}, "", "/login");
+			setMessage("Account created! Please check your email to confirm your account.");
+			return;
+		}
+
 		if (oauthError) {
-			oauthHandled.current = true;
+			paramsHandled.current = true;
 			window.history.replaceState({}, "", "/login");
 			setError("42 authentication was cancelled or denied.");
 			return;
@@ -28,7 +77,7 @@ export default function Login() {
 
 		if (!code) return;
 
-		oauthHandled.current = true;
+		paramsHandled.current = true;
 		window.history.replaceState({}, "", "/login");
 		setLoading(true);
 		setError("");
@@ -58,6 +107,8 @@ export default function Login() {
 		e.preventDefault();
 		setLoading(true);
 		setError("");
+		setMessage("");
+		setUnverified(false);
 
 		try {
 			const res = await fetch("/api/auth/login", {
@@ -69,6 +120,9 @@ export default function Login() {
 			if (!res.ok) {
 				const data = await res.json();
 				setError(data?.message ?? "Login failed");
+				if (data?.error === "EMAIL_NOT_VERIFIED") {
+					setUnverified(true);
+				}
 				setLoading(false);
 				return;
 			}
@@ -80,6 +134,36 @@ export default function Login() {
 		} catch {
 			setError("Something went wrong. Please try again.");
 			setLoading(false);
+		}
+	}
+
+	async function HandleResendVerification() {
+		if (!email.trim()) {
+			setError("Please enter your email address above to resend the confirmation link.");
+			return;
+		}
+		setResending(true);
+		setError("");
+		setMessage("");
+
+		try {
+			const res = await fetch("/api/auth/resend-verification", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ email }),
+			});
+
+			if (!res.ok) {
+				const data = await res.json();
+				setError(data?.message ?? "Could not resend verification email.");
+			} else {
+				setMessage("Verification email sent! Please check your inbox.");
+				setUnverified(false);
+			}
+		} catch {
+			setError("Something went wrong. Please try again.");
+		} finally {
+			setResending(false);
 		}
 	}
 
@@ -132,7 +216,18 @@ export default function Login() {
 				>
 					{loading ? "Signing in..." : "Login"}
 				</button>
+				{message && <p className="text-green-600 text-center">{message}</p>}
 				{error && <p className="text-red-600 text-center">{error}</p>}
+				{unverified && (
+					<button
+						type="button"
+						onClick={HandleResendVerification}
+						disabled={resending}
+						className="text-sm font-semibold underline text-center cursor-pointer disabled:opacity-50"
+					>
+						{resending ? "Sending..." : "Resend verification email"}
+					</button>
+				)}
 			</form>
 
 			<div className="flex items-center gap-4 my-5">
