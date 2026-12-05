@@ -65,7 +65,7 @@ function notificationTypeMeta(type: NotificationType): {
 
 export default function NotificationsPage() {
 	const { user, isStaff } = useAuth();
-	const { unreadCount, setUnreadCount, onSocketEvent } = useSocket();
+	const { connected, unreadCount, setUnreadCount, onSocketEvent } = useSocket();
 	const [items, setItems] = useState<NotificationItem[]>([]);
 	const [total, setTotal] = useState(0);
 	const [page, setPage] = useState(1);
@@ -146,6 +146,7 @@ export default function NotificationsPage() {
 	}, [onSocketEvent, page]);
 
 	async function handleMarkRead(id: number) {
+		const wasUnread = items.some((n) => n.id === id && !n.isRead);
 		setMarkingId(id);
 		try {
 			const updated = await apiFetch<NotificationItem>(
@@ -155,6 +156,9 @@ export default function NotificationsPage() {
 			setItems((prev) =>
 				prev.map((n) => (n.id === id ? { ...n, ...updated, isRead: true } : n))
 			);
+			if (wasUnread && !connected) {
+				setUnreadCount((prev) => Math.max(0, prev - 1));
+			}
 			setError("");
 		} catch (err) {
 			setError(
@@ -245,7 +249,10 @@ export default function NotificationsPage() {
 						<button
 							type="button"
 							disabled={page <= 1 || loading}
-							onClick={() => setPage((p) => Math.max(1, p - 1))}
+							onClick={() => {
+								setLoading(true);
+								setPage((p) => Math.max(1, p - 1));
+							}}
 							className="px-3 py-1.5 rounded-[10px] bg-white border border-[#E5E5E5] font-semibold disabled:opacity-40 cursor-pointer"
 						>
 							← Prev
@@ -256,7 +263,10 @@ export default function NotificationsPage() {
 						<button
 							type="button"
 							disabled={page >= totalPages || loading}
-							onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+							onClick={() => {
+								setLoading(true);
+								setPage((p) => Math.min(totalPages, p + 1));
+							}}
 							className="px-3 py-1.5 rounded-[10px] bg-white border border-[#E5E5E5] font-semibold disabled:opacity-40 cursor-pointer"
 						>
 							Next →
@@ -292,8 +302,8 @@ export default function NotificationsPage() {
 							const targetHref =
 								notification.applicationId !== null
 									? isStaff
-										? "/dashboard/applications"
-										: "/dashboard/myapplications"
+										? `/dashboard/applications?applicationId=${notification.applicationId}`
+										: `/dashboard/myapplications?applicationId=${notification.applicationId}`
 									: null;
 
 							return (

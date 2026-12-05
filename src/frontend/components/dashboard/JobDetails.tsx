@@ -6,6 +6,7 @@ import Tag from "@/components/dashboard/Tag";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/utils/api";
 import {
+	fetchMyResumes,
 	getCachedResumes,
 	rememberUploadedResume,
 	statusBadgeStyle,
@@ -34,14 +35,32 @@ export default function JobDetails({
 	const [cachedResumes] = useState<UploadedResume[]>(() =>
 		user ? getCachedResumes(user.id) : []
 	);
+	const [serverResumes, setServerResumes] = useState<UploadedResume[]>([]);
 	const mergedResumesMap = new Map<number, UploadedResume>();
-	for (const r of [...cachedResumes, ...(knownResumes ?? [])]) {
+	for (const r of [...serverResumes, ...cachedResumes, ...(knownResumes ?? [])]) {
 		mergedResumesMap.set(r.id, r);
 	}
 	const resumes = [...mergedResumesMap.values()];
 	const [selectedResumeId, setSelectedResumeId] = useState<number | "new">(() =>
 		resumes.length > 0 ? resumes[0].id : "new"
 	);
+
+	useEffect(() => {
+		if (!user || isStaff) return;
+		let cancelled = false;
+		fetchMyResumes()
+			.then((items) => {
+				if (cancelled || items.length === 0) return;
+				setServerResumes(items);
+				setSelectedResumeId((prev) => (prev === "new" ? items[0].id : prev));
+			})
+			.catch(() => {
+				// Fall back to cached resumes silently
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [user, isStaff]);
 	const [now] = useState(() => Date.now());
 	const [pdfFile, setPdfFile] = useState<File | null>(null);
 	const [coverLetter, setCoverLetter] = useState("");

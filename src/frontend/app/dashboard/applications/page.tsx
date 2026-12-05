@@ -30,6 +30,8 @@ import {
 	fetchApplicationById,
 	fetchStatuses,
 	moveApplicationStatus,
+	openOrDownloadResume,
+	reanalyzeApplication,
 	statusBadgeStyle,
 	type AiAnalysisItem,
 	type ApplicationDetail,
@@ -134,6 +136,8 @@ function KanbanPipelineContent() {
 	const [drawerLoading, setDrawerLoading] = useState(false);
 	const [drawerTargetStatusId, setDrawerTargetStatusId] = useState<number | "">("");
 	const [drawerComment, setDrawerComment] = useState("");
+	const [reanalyzingId, setReanalyzingId] = useState<number | null>(null);
+	const deepLinkHandledRef = useRef(false);
 
 	const ensureProfiles = useCallback((userIds: string[]) => {
 		const missing = [...new Set(userIds)].filter(
@@ -261,6 +265,19 @@ function KanbanPipelineContent() {
 		},
 		[ensureProfiles]
 	);
+
+	useEffect(() => {
+		if (authLoading || !isStaff || deepLinkHandledRef.current) return;
+		const appIdParam = searchParams.get("applicationId");
+		if (appIdParam && /^\d+$/.test(appIdParam)) {
+			deepLinkHandledRef.current = true;
+			const nextParams = new URLSearchParams(searchParams.toString());
+			nextParams.delete("applicationId");
+			const qs = nextParams.toString();
+			router.replace(qs ? `/dashboard/applications?${qs}` : "/dashboard/applications");
+			void openDrawer(Number(appIdParam));
+		}
+	}, [authLoading, isStaff, searchParams, router, openDrawer]);
 
 	useEffect(() => {
 		if (!isStaff) return;
@@ -868,9 +885,54 @@ function KanbanPipelineContent() {
 
 							{/* AI Evaluation */}
 							<section className="p-5 rounded-[18px] bg-[#F6F6F6] border border-[#EAEAEA] space-y-3">
-								<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
-									AI Resume Evaluation
-								</h3>
+								<div className="flex items-center justify-between gap-2">
+									<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
+										AI Resume Evaluation
+									</h3>
+									{(!drawerDetail.aiAnalyses?.[0] ||
+										drawerDetail.aiAnalyses[0].analysisStatus === "FAILED") && (
+										<button
+											type="button"
+											disabled={reanalyzingId === drawerDetail.id}
+											onClick={() => {
+												const appId = drawerDetail.id;
+												setReanalyzingId(appId);
+												void reanalyzeApplication(appId)
+													.then((analysis) => {
+														setDrawerDetail((prev) =>
+															prev && prev.id === appId
+																? { ...prev, aiAnalyses: [analysis] }
+																: prev
+														);
+														setApplications((prev) =>
+															prev.map((a) =>
+																a.id === appId ? { ...a, aiAnalyses: [analysis] } : a
+															)
+														);
+														setFeedback({
+															type: "success",
+															text: "AI resume analysis queued.",
+														});
+													})
+													.catch((err) => {
+														setFeedback({
+															type: "error",
+															text:
+																err instanceof ApiError
+																	? err.message
+																	: "Could not start AI analysis.",
+														});
+													})
+													.finally(() => setReanalyzingId(null));
+											}}
+											className="px-3 py-1 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+										>
+											{reanalyzingId === drawerDetail.id
+												? "Starting..."
+												: "Retry AI analysis"}
+										</button>
+									)}
+								</div>
 								{(() => {
 									const ai = drawerDetail.aiAnalyses?.[0];
 									if (!ai) {
@@ -964,17 +1026,65 @@ function KanbanPipelineContent() {
 							{/* Resume & Cover Letter */}
 							<section className="space-y-3">
 								{drawerDetail.resume && (
-									<div className="p-4 rounded-[16px] bg-[#F6F6F6]">
-										<p className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
-											Resume
-										</p>
-										<p className="text-sm font-medium text-[#1A1A1A] mt-1">
-											{drawerDetail.resume.originalFilename}
-										</p>
-										<p className="text-xs text-[#1A1A1A]/55">
-											Uploaded{" "}
-											{new Date(drawerDetail.resume.uploadedAt).toLocaleString()}
-										</p>
+									<div className="p-4 rounded-[16px] bg-[#F6F6F6] flex flex-wrap items-center justify-between gap-3">
+										<div className="min-w-0">
+											<p className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
+												Resume
+											</p>
+											<p className="text-sm font-medium text-[#1A1A1A] mt-1 break-all">
+												{drawerDetail.resume.originalFilename}
+											</p>
+											<p className="text-xs text-[#1A1A1A]/55">
+												Uploaded{" "}
+												{new Date(drawerDetail.resume.uploadedAt).toLocaleString()}
+											</p>
+										</div>
+										<div className="flex items-center gap-2 shrink-0">
+											<button
+												type="button"
+												onClick={() => {
+													if (!drawerDetail.resume) return;
+													void openOrDownloadResume(
+														drawerDetail.resume.id,
+														drawerDetail.resume.originalFilename,
+														false
+													).catch((err) =>
+														setFeedback({
+															type: "error",
+															text:
+																err instanceof ApiError
+																	? err.message
+																	: "Could not open resume PDF.",
+														})
+													);
+												}}
+												className="px-3 py-1.5 rounded-[10px] bg-white border border-[#DEDEDE] hover:bg-[#EDEDED] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
+											>
+												View PDF
+											</button>
+											<button
+												type="button"
+												onClick={() => {
+													if (!drawerDetail.resume) return;
+													void openOrDownloadResume(
+														drawerDetail.resume.id,
+														drawerDetail.resume.originalFilename,
+														true
+													).catch((err) =>
+														setFeedback({
+															type: "error",
+															text:
+																err instanceof ApiError
+																	? err.message
+																	: "Could not download resume PDF.",
+														})
+													);
+												}}
+												className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold cursor-pointer"
+											>
+												Download
+											</button>
+										</div>
 									</div>
 								)}
 

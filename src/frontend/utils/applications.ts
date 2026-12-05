@@ -1,4 +1,4 @@
-import { apiFetch } from "@/utils/api";
+import { ApiError, apiFetch, getToken } from "@/utils/api";
 import type {
 	AnalysisStatus,
 	JobStatus,
@@ -118,6 +118,53 @@ export async function uploadResumePdf(file: File): Promise<UploadedResume> {
 		body: form,
 	});
 	return res.resume;
+}
+
+export async function fetchMyResumes(): Promise<UploadedResume[]> {
+	const res = await apiFetch<{ items: UploadedResume[] }>("/api/ats/resumes");
+	return res.items;
+}
+
+export async function openOrDownloadResume(
+	resumeId: number,
+	filename: string,
+	download = false
+): Promise<void> {
+	const token = getToken();
+	const res = await fetch(
+		`/api/ats/resumes/${resumeId}/download${download ? "?download=1" : ""}`,
+		{
+			headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+		}
+	);
+	if (!res.ok) {
+		const data = await res.json().catch(() => null);
+		throw new ApiError(
+			res.status,
+			data?.error ?? "DOWNLOAD_FAILED",
+			data?.message ?? "Could not load resume PDF."
+		);
+	}
+	const blob = await res.blob();
+	const url = URL.createObjectURL(blob);
+	if (download) {
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = filename || `resume-${resumeId}.pdf`;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	} else {
+		window.open(url, "_blank", "noopener,noreferrer");
+		setTimeout(() => URL.revokeObjectURL(url), 60_000);
+	}
+}
+
+export async function reanalyzeApplication(applicationId: number): Promise<AiAnalysisItem> {
+	return apiFetch<AiAnalysisItem>(`/api/ats/applications/${applicationId}/reanalyze`, {
+		method: "POST",
+	});
 }
 
 export async function fetchStatuses(): Promise<ApplicationStatusItem[]> {
