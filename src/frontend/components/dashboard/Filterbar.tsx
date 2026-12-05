@@ -62,13 +62,13 @@ export default function FilterBar({ cities, types }: { cities: string[]; types: 
 	];
 
 	return (
-		<div className="p-3 rounded-[20px] bg-[#EDEDED] flex flex-wrap items-center gap-3">
+		<div className="p-3 rounded-[20px] bg-[#EDEDED] grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2.5 sm:gap-3">
 			{selects.map((s) => (
 				<select
 					key={s.key}
 					value={searchParams.get(s.key) ?? ""}
 					onChange={(e) => setParam(s.key, e.target.value)}
-					className={field}
+					className={`${field} w-full lg:w-auto`}
 				>
 					<option value="">{s.label}</option>
 					{s.options.map((o) => (
@@ -90,14 +90,14 @@ export default function FilterBar({ cities, types }: { cities: string[]; types: 
 					onKeyDown={(e) => {
 						if (e.key === "Enter") commitSalary(input.key, e.currentTarget.value);
 					}}
-					className={`${field} w-32`}
+					className={`${field} w-full lg:w-32`}
 				/>
 			))}
 
 			<button
 				type="button"
 				onClick={handleReset}
-				className="ml-auto h-10 px-4 rounded-[12px] bg-[#1A1A1A] text-white text-sm cursor-pointer hover:bg-black"
+				className="sm:col-span-2 lg:col-span-1 lg:ml-auto h-10 px-4 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-medium cursor-pointer hover:bg-black"
 			>
 				Reset
 			</button>

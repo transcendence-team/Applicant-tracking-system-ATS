@@ -527,12 +527,12 @@ function KanbanPipelineContent() {
 							}`
 				}
 				action={
-					<div className="flex flex-wrap items-center gap-2">
+					<div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
 						<select
 							value={selectedJobId === null ? "" : String(selectedJobId)}
 							onChange={(e) => handleSelectJob(e.target.value)}
 							aria-label="Filter by job posting"
-							className="h-10 rounded-[12px] bg-white border border-[#DEDEDE] px-3 text-sm font-medium outline-none focus:border-[#1A1A1A] max-w-xs"
+							className="h-10 rounded-[12px] bg-white border border-[#DEDEDE] px-3 text-sm font-medium outline-none focus:border-[#1A1A1A] w-full sm:w-auto sm:max-w-xs"
 						>
 							<option value="">All job postings ({jobs.length})</option>
 							{jobs.map((job) => (
@@ -601,7 +601,7 @@ function KanbanPipelineContent() {
 										}
 									}}
 									onDrop={(e) => handleColumnDrop(e, column)}
-									className={`w-80 shrink-0 rounded-[22px] p-3.5 flex flex-col min-h-0 border transition-colors ${
+									className={`w-[82vw] sm:w-80 shrink-0 rounded-[22px] p-3.5 flex flex-col min-h-0 border transition-colors ${
 										isDropTarget
 											? "bg-[#EDEDED] border-[#1A1A1A]"
 											: "bg-[#F5F5F5] border-[#E8E8E8]"
@@ -765,7 +765,7 @@ function KanbanPipelineContent() {
 							role="dialog"
 							aria-modal="true"
 							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-xl h-full bg-white shadow-2xl overflow-y-auto p-7 flex flex-col gap-6"
+							className="relative w-full max-w-xl h-full bg-white shadow-2xl overflow-y-auto p-5 sm:p-7 flex flex-col gap-6"
 						>
 							<div className="flex items-start justify-between gap-4">
 								<div className="min-w-0">

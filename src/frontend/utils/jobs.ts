@@ -95,7 +95,12 @@ export function formatEmploymentType(type: string): string {
 }
 
 export function formatSalary(min: number | null, max: number | null): string {
-	const k = (n: number) => `${n / 1000}k`;
+	const k = (n: number) => {
+		if (n === 0) return "0";
+		if (n < 1000) return `${n}`;
+		const val = Math.round((n / 1000) * 10) / 10;
+		return `${val}k`;
+	};
 	if (min != null && max != null) return `${k(min)}-${k(max)} MAD`;
 	if (min != null) return `From ${k(min)} MAD`;
 	if (max != null) return `Up to ${k(max)} MAD`;
