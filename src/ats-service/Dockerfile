@@ -16,7 +16,7 @@ COPY scripts ./scripts
 COPY src ./src
 
 ENV ATS_SCHEMA_PATH=/ats-schema/schema.prisma
-RUN npm run prisma:generate \
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npm run prisma:generate \
     && cp /ats-schema/seed.ts prisma/seed.ts \
     && npx tsc -p tsconfig.build.json
 
