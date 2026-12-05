@@ -1,9 +1,16 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   nginx:
     build: ./src/nginx
-    restart: always 
+    restart: always
     container_name: nginx
+    logging: *default-logging
     ports:
       - "443:443"
     networks:
@@ -12,22 +19,34 @@ services:
       - frontend
       - auth-api
       - ats-api
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.25"
 
   frontend:
     build: ./src/frontend
     restart: always
     container_name: frontend
+    logging: *default-logging
     environment:
       AUTH_API_URL: ${AUTH_API_URL:-http://auth-api:8080}
     networks:
       - frontend_net
     depends_on:
       - auth-api
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
 
   auth-api:
     build: ./src/auth-service
     container_name: auth-api
     restart: always
+    logging: *default-logging
     environment:
       AUTH_DB_HOST: ${AUTH_DB_HOST:-auth_db}
       AUTH_DB_PORT: ${AUTH_DB_PORT:-27017}
@@ -54,11 +73,20 @@ services:
       auth_db:
         condition: service_healthy
         restart: true
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+          cpus: "0.75"
 
   ats-api:
-    build: ./src/ats-service
+    build:
+      context: ./src/ats-service
+      additional_contexts:
+        ats_schema: ./src/postgres/ats-db/prisma
     container_name: ats-api
     restart: always
+    logging: *default-logging
     networks:
       - backend_net
       - frontend_net
@@ -70,25 +98,23 @@ services:
       AI_WORKER_URL: ${AI_WORKER_URL:-http://ai-worker:8000}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
     volumes:
-      - ./src/ats-service:/app
-      - ./src/postgres/ats-db/prisma:/ats-schema:ro
-      - /app/node_modules
       - resume_uploads:${RESUME_UPLOAD_DIR:-/resume-uploads}
-    tmpfs:
-      - /app/prisma
-      - /app/src/generated
-    command: ["sh", "-c", "npm run prisma:generate && npm run prisma:migrate:deploy && exec npm run dev"]
     depends_on:
       ats_db:
         condition: service_healthy
         restart: true
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
 
   ai-worker:
     build: ./src/ai-worker
     container_name: ai-worker
     restart: always
+    logging: *default-logging
     volumes:
-      - ./src/ai-worker:/app
       - resume_uploads:${RESUME_UPLOAD_DIR:-/resume-uploads}:ro
     environment:
       RESUME_UPLOAD_DIR: ${RESUME_UPLOAD_DIR:-/resume-uploads}
@@ -96,15 +122,27 @@ services:
       - backend_net
     env_file:
       - .env
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
     # depends_on:
     #   - ollama
-
-
 
   ats_db:
     image: postgres:18-alpine
     restart: always
     container_name: ats_db
+    logging: *default-logging
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=50"
     networks:
       - backend_net
     environment:
@@ -115,16 +153,23 @@ services:
       - ats_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 10s
+      interval: 30s
+      start_interval: 5s
       retries: 5
       start_period: 30s
       timeout: 10s
-
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
 
   auth_db:
     image: mongo:8
     restart: always
     container_name: auth_db
+    logging: *default-logging
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
     networks:
       - backend_net
     environment:
@@ -135,17 +180,23 @@ services:
       - auth_data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 10s
+      interval: 60s
+      start_interval: 5s
       retries: 5
       start_period: 20s
       timeout: 10s
-
-
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+          cpus: "0.50"
 
   adminer:
     image: adminer
     container_name: adminer
     restart: always
+    logging: *default-logging
+    profiles: ["tools"]
     networks:
       - backend_net
       - frontend_net
@@ -156,6 +207,11 @@ services:
       ats_db:
         condition: service_healthy
         restart: true
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.25"
 
   # ollama:
   #   image: ollama/ollama:latest
@@ -177,7 +233,7 @@ services:
 
 networks:
   frontend_net:
-    driver: bridge     
+    driver: bridge
   backend_net:
     driver: bridge
 

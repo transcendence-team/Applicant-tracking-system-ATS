@@ -3,4 +3,8 @@ node_modules
 .git
 .env*
 npm-debug.log*
-
+test
+tests
+**/*.test.*
+**/*.spec.*
+README.md
