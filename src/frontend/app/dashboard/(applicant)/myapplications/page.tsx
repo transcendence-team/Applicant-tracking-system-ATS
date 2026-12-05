@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
@@ -10,6 +10,7 @@ import {
 	fetchAllApplications,
 	fetchApplicationById,
 	fetchStatuses,
+	openOrDownloadResume,
 	statusBadgeStyle,
 	withdrawApplication,
 	type ApplicationDetail,
@@ -34,6 +35,7 @@ export default function MyApplications() {
 		type: "success" | "error";
 		text: string;
 	} | null>(null);
+	const deepLinkHandledRef = useRef(false);
 
 	const loadData = useCallback(async () => {
 		try {
@@ -99,6 +101,17 @@ export default function MyApplications() {
 			setDetailLoading(false);
 		}
 	}, []);
+
+	useEffect(() => {
+		if (!user || deepLinkHandledRef.current) return;
+		const params = new URLSearchParams(window.location.search);
+		const appIdParam = params.get("applicationId");
+		if (appIdParam && /^\d+$/.test(appIdParam)) {
+			deepLinkHandledRef.current = true;
+			window.history.replaceState({}, "", "/dashboard/myapplications");
+			void openDetail(Number(appIdParam));
+		}
+	}, [user, openDetail]);
 
 	useEffect(() => {
 		const statusById = new Map(statuses.map((s) => [s.id, s]));
@@ -473,17 +486,61 @@ export default function MyApplications() {
 							</p>
 
 							{selectedDetail.resume && (
-								<div className="mt-5 p-4 rounded-[16px] bg-[#F5F5F5]">
-									<p className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
-										Submitted Resume
-									</p>
-									<p className="text-sm font-medium text-[#1A1A1A] mt-1">
-										{selectedDetail.resume.originalFilename}
-									</p>
-									<p className="text-xs text-[#1A1A1A]/55">
-										Uploaded{" "}
-										{new Date(selectedDetail.resume.uploadedAt).toLocaleString()}
-									</p>
+								<div className="mt-5 p-4 rounded-[16px] bg-[#F5F5F5] flex flex-wrap items-center justify-between gap-3">
+									<div className="min-w-0">
+										<p className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
+											Submitted Resume
+										</p>
+										<p className="text-sm font-medium text-[#1A1A1A] mt-1 break-all">
+											{selectedDetail.resume.originalFilename}
+										</p>
+										<p className="text-xs text-[#1A1A1A]/55">
+											Uploaded{" "}
+											{new Date(selectedDetail.resume.uploadedAt).toLocaleString()}
+										</p>
+									</div>
+									<div className="flex items-center gap-2 shrink-0">
+										<button
+											type="button"
+											onClick={() => {
+												if (!selectedDetail.resume) return;
+												void openOrDownloadResume(
+													selectedDetail.resume.id,
+													selectedDetail.resume.originalFilename,
+													false
+												).catch((err) =>
+													setDetailError(
+														err instanceof ApiError
+															? err.message
+															: "Could not open resume PDF."
+													)
+												);
+											}}
+											className="px-3 py-1.5 rounded-[10px] bg-white border border-[#DEDEDE] hover:bg-[#EDEDED] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
+										>
+											View PDF
+										</button>
+										<button
+											type="button"
+											onClick={() => {
+												if (!selectedDetail.resume) return;
+												void openOrDownloadResume(
+													selectedDetail.resume.id,
+													selectedDetail.resume.originalFilename,
+													true
+												).catch((err) =>
+													setDetailError(
+														err instanceof ApiError
+															? err.message
+															: "Could not download resume PDF."
+													)
+												);
+											}}
+											className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold cursor-pointer"
+										>
+											Download
+										</button>
+									</div>
 								</div>
 							)}
 
