@@ -369,8 +369,13 @@ export default function MyApplications() {
 									</div>
 
 									{pipelineStages.length > 0 && (
-										<div className="pt-2 border-t border-[#F2F2F2]">
-											<div className="grid grid-cols-5 gap-2">
+										<div className="pt-2 border-t border-[#F2F2F2] overflow-x-auto">
+											<div
+												className="grid gap-2 min-w-[320px]"
+												style={{
+													gridTemplateColumns: `repeat(${pipelineStages.length}, minmax(0, 1fr))`,
+												}}
+											>
 												{pipelineStages.map((stage, idx) => {
 													const reached =
 														!isNegativeTerminal &&
@@ -431,7 +436,7 @@ export default function MyApplications() {
 							role="dialog"
 							aria-modal="true"
 							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-2xl max-h-[88vh] overflow-y-auto p-8 rounded-[30px] bg-white"
+							className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-[24px] sm:rounded-[30px] bg-white"
 						>
 							<button
 								type="button"

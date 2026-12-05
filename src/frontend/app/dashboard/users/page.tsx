@@ -486,7 +486,7 @@ export default function AdminUsersPage() {
 							role="dialog"
 							aria-modal="true"
 							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-lg p-8 rounded-[30px] bg-white"
+							className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-[24px] sm:rounded-[30px] bg-white"
 						>
 							<button
 								type="button"
@@ -636,7 +636,7 @@ export default function AdminUsersPage() {
 							role="dialog"
 							aria-modal="true"
 							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-lg p-8 rounded-[30px] bg-white"
+							className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-[24px] sm:rounded-[30px] bg-white"
 						>
 							<button
 								type="button"

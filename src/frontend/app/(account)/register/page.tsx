@@ -63,7 +63,7 @@ export default function Register() {
 		<div className="w-full max-w-[440px]">
 			<form className="flex flex-col gap-6" onSubmit={handleSubmit}>
 				<h1 className="text-4xl text-center font-bold">Create Your Account!</h1>
-				<div className="flex gap-4">
+				<div className="flex flex-col sm:flex-row gap-4">
 					<input
 						className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
 						placeholder="First Name"

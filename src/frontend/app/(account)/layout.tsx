@@ -9,7 +9,7 @@ export default function AccountLayout({children}: {children: React.ReactNode})
 		${isRegister ? "justify-start" : "justify-end"}`}>
 			<div className={`z-10 absolute top-5 bottom-5 left-5 w-[calc(50%-1.25rem)] transition-transform duration-500 rounded-[30px] bg-[#1A1A1A] hidden lg:block
 			${isRegister ? "translate-x-full" : ""}`}></div>
-			<div className="w-full lg:w-1/2 flex items-center justify-center px-6">{children}</div>
+			<div className="w-full lg:w-1/2 flex items-center justify-center px-5 sm:px-8 py-8">{children}</div>
 		</div>
 	);
 }

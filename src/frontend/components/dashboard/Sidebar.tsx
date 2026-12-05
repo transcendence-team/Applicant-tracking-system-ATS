@@ -10,7 +10,7 @@ type NavItem = {
 	badge?: number;
 };
 
-export default function Sidebar() {
+export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 	const path = usePathname();
 	const { user, isStaff, isAdmin, logout } = useAuth();
 	const { unreadCount } = useSocket();
@@ -35,8 +35,8 @@ export default function Sidebar() {
 	const isSettings = path.startsWith("/dashboard/settings");
 
 	return (
-		<aside className="w-56 shrink-0 text-white px-6 pb-6 pt-4 flex flex-col">
-			<nav className="flex flex-col gap-3.5 mt-4">
+		<aside className="w-full md:w-56 shrink-0 text-white px-6 pb-6 pt-4 flex flex-col flex-1 overflow-y-auto">
+			<nav className="flex flex-col gap-3.5 mt-2 md:mt-4">
 				{menu.map((item) => {
 					const isActive =
 						item.href === "/dashboard"
@@ -46,7 +46,8 @@ export default function Sidebar() {
 						<Link
 							key={item.href}
 							href={item.href}
-							className={`flex items-center justify-between gap-2 text-sm font-medium transition-colors ${
+							onClick={onNavigate}
+							className={`flex items-center justify-between gap-2 text-sm font-medium transition-colors py-1 ${
 								isActive ? "text-white" : "text-white/40 hover:text-white/75"
 							}`}
 						>
@@ -62,17 +63,21 @@ export default function Sidebar() {
 			</nav>
 			<div className="mt-auto flex flex-col gap-3.5 pt-4 border-t border-white/10">
 				<Link
-					className={`text-sm font-medium transition-colors ${
+					className={`text-sm font-medium transition-colors py-1 ${
 						isSettings ? "text-white" : "text-white/40 hover:text-white/75"
 					}`}
 					href="/dashboard/settings"
+					onClick={onNavigate}
 				>
 					Settings
 				</Link>
 				<button
 					type="button"
-					className="text-sm font-medium text-white/75 hover:text-white text-left cursor-pointer"
-					onClick={logout}
+					className="text-sm font-medium text-white/75 hover:text-white text-left cursor-pointer py-1"
+					onClick={() => {
+						onNavigate?.();
+						logout();
+					}}
 				>
 					Logout
 				</button>
