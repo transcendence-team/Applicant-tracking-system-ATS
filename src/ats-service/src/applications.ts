@@ -51,7 +51,8 @@ const submissionErrors: ErrorRequestHandler = (error, _req, res, next) => {
 };
 
 export const resumesRouter = Router();
-resumesRouter.post('/', verifyToken, applicantOnly, (req, res, next) => {
+resumesRouter.use(verifyToken);
+resumesRouter.post('/', applicantOnly, (req, res, next) => {
     upload.single('file')(req, res, error => {
         if (error instanceof SubmissionError) return next(error);
         if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
