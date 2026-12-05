@@ -418,6 +418,9 @@ applicationsRouter.post('/:id/reanalyze', async (req: AuthRequest, res) => {
         },
     });
     if (!application) applicationNotFound();
+    if (!application.resume) {
+        throw new SubmissionError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
+    }
     const analysis = await prisma.aiAnalysis.create({
         data: { applicationId: application.id, analysisStatus: 'PENDING' },
     });

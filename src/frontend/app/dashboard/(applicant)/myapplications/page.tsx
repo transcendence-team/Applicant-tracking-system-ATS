@@ -114,7 +114,8 @@ export default function MyApplications() {
 		if (appIdParam && /^\d+$/.test(appIdParam)) {
 			deepLinkHandledRef.current = true;
 			window.history.replaceState({}, "", "/dashboard/myapplications");
-			void openDetail(Number(appIdParam));
+			const id = Number(appIdParam);
+			void Promise.resolve().then(() => openDetail(id));
 		}
 	}, [user, openDetail]);
 

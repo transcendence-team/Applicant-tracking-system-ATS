@@ -280,7 +280,8 @@ function KanbanPipelineContent() {
 			nextParams.delete("applicationId");
 			const qs = nextParams.toString();
 			router.replace(qs ? `/dashboard/applications?${qs}` : "/dashboard/applications");
-			void openDrawer(Number(appIdParam));
+			const id = Number(appIdParam);
+			void Promise.resolve().then(() => openDrawer(id));
 		}
 	}, [authLoading, isStaff, searchParams, router, openDrawer]);
 
