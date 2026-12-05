@@ -15,19 +15,15 @@ ENV ATS_SCHEMA_PATH=/ats-schema/schema.prisma
 RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npm run prisma:generate \
     && cp /ats-schema/seed.ts prisma/seed.ts \
     && npx tsc -p tsconfig.build.json \
-    && rm -rf \
-        node_modules/@types \
-        node_modules/typescript \
-        node_modules/tsx \
-        node_modules/socket.io-client \
-        node_modules/@prisma/studio-core \
-        node_modules/@prisma/dev \
-        node_modules/@electric-sql \
-        node_modules/react-dom \
-        node_modules/@prisma/client/runtime/*mysql* \
-        node_modules/@prisma/client/runtime/*sqlite* \
-        node_modules/@prisma/client/runtime/*sqlserver* \
-        node_modules/@prisma/client/runtime/*cockroachdb*
+    && npm uninstall --no-save \
+        tsx \
+        socket.io-client \
+        @types/cors \
+        @types/express \
+        @types/jsonwebtoken \
+        @types/multer \
+        @types/node \
+        @types/pg
 
 # Stage 2: minimal Alpine runtime (shares node:20-alpine base with frontend)
 FROM node:20-alpine AS runner
