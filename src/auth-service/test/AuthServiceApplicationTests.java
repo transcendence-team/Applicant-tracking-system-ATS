@@ -1,5 +1,10 @@
 package com.ats.auth;
 
+import com.ats.auth.document.AuthToken;
+import com.ats.auth.document.User;
+import com.ats.auth.repository.AuthTokenRepository;
+import com.ats.auth.repository.UserRepository;
+import com.ats.auth.service.TokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -14,6 +19,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.time.Duration;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -26,6 +33,12 @@ class AuthServiceApplicationTests {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private AuthTokenRepository authTokenRepository;
+
+    @Autowired
+    private TokenService tokenService;
 
     @Value("${admin.email}")
     private String adminEmail;
@@ -128,6 +141,76 @@ class AuthServiceApplicationTests {
 
     @Test
     @Order(5)
+    void loginUnverifiedEmailReturns403() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "candidate@example.com",
+                                  "password": "securePassword123"
+                                }
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
+    }
+
+    @Test
+    @Order(6)
+    void verifyEmailInvalidTokenReturns400() throws Exception {
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "invalid-or-expired-token"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+    }
+
+    @Test
+    @Order(7)
+    void resendVerificationAndVerifyEmailSuccess() throws Exception {
+        mockMvc.perform(post("/api/auth/resend-verification")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "candidate@example.com"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        User candidate = userRepository.findByEmail("candidate@example.com");
+        String rawToken = tokenService.createToken(
+                candidate.getId(),
+                AuthToken.TokenType.EMAIL_VERIFICATION,
+                Duration.ofHours(24)
+        );
+
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s"
+                                }
+                                """.formatted(rawToken)))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Email verified successfully"));
+
+        // Reusing the same token must fail
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s"
+                                }
+                                """.formatted(rawToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+    }
+
+    @Test
+    @Order(8)
     void loginSuccessAndExtractToken() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -146,7 +229,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(6)
+    @Order(9)
     void loginInvalidCredentialsReturns401() throws Exception {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -161,7 +244,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(7)
+    @Order(10)
     void loginMissingFieldReturns400() throws Exception {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -175,7 +258,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(8)
+    @Order(11)
     void getCurrentUserSuccess() throws Exception {
         MvcResult result = mockMvc.perform(get("/api/auth/me")
                         .header("Authorization", "Bearer " + authToken))
@@ -192,7 +275,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(9)
+    @Order(12)
     void updateCurrentUserProfileInfo() throws Exception {
         mockMvc.perform(patch("/api/auth/me")
                         .header("Authorization", "Bearer " + authToken)
@@ -217,7 +300,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(10)
+    @Order(13)
     void updateEmailAddressWithCurrentPassword() throws Exception {
         mockMvc.perform(patch("/api/auth/me")
                         .header("Authorization", "Bearer " + authToken)
@@ -233,7 +316,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(11)
+    @Order(14)
     void getCurrentUserWithoutTokenReturns401() throws Exception {
         mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized())
@@ -241,7 +324,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(12)
+    @Order(15)
     void getCurrentUserWithInvalidTokenReturns401() throws Exception {
         mockMvc.perform(get("/api/auth/me")
                         .header("Authorization", "Bearer invalid.token.payload"))
@@ -250,7 +333,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(13)
+    @Order(16)
     void changePasswordWrongCurrentPasswordReturns401() throws Exception {
         mockMvc.perform(post("/api/auth/change-password")
                         .header("Authorization", "Bearer " + authToken)
@@ -266,7 +349,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(14)
+    @Order(17)
     void changePasswordSuccessAndRestore() throws Exception {
         mockMvc.perform(post("/api/auth/change-password")
                         .header("Authorization", "Bearer " + authToken)
@@ -294,7 +377,96 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(15)
+    @Order(18)
+    void forgotAndResetPasswordFlow() throws Exception {
+        // Always returns 200 even for unknown email (no enumeration)
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "doesnotexist@example.com"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "candidate@example.com"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        // Invalid token returns 400
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "bad-reset-token",
+                                  "newPassword": "resetPassword789"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+
+        // Valid reset token updates password
+        User candidate = userRepository.findByEmail("candidate@example.com");
+        String resetToken = tokenService.createToken(
+                candidate.getId(),
+                AuthToken.TokenType.PASSWORD_RESET,
+                Duration.ofMinutes(30)
+        );
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s",
+                                  "newPassword": "resetPassword789"
+                                }
+                                """.formatted(resetToken)))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Password reset successfully"));
+
+        // Reusing reset token must fail
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s",
+                                  "newPassword": "anotherPassword123"
+                                }
+                                """.formatted(resetToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+
+        // Login with new password works, then restore original password for remaining tests
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "candidate@example.com",
+                                  "password": "resetPassword789"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+
+        mockMvc.perform(post("/api/auth/change-password")
+                        .header("Authorization", "Bearer " + authToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "currentPassword": "resetPassword789",
+                                  "newPassword": "securePassword123"
+                                }
+                                """))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @Order(19)
     void adminLoginSuccess() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -312,7 +484,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(16)
+    @Order(20)
     void createUserForbiddenForNonAdminReturns403() throws Exception {
         mockMvc.perform(post("/api/auth/create-user")
                         .header("Authorization", "Bearer " + authToken)
@@ -331,7 +503,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(17)
+    @Order(21)
     void createUserByAdminSuccess() throws Exception {
         mockMvc.perform(post("/api/auth/create-user")
                         .header("Authorization", "Bearer " + adminToken)
@@ -353,7 +525,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(18)
+    @Order(22)
     void listUsersForbiddenForNonAdminReturns403() throws Exception {
         mockMvc.perform(get("/api/auth/users")
                         .header("Authorization", "Bearer " + authToken))
@@ -362,7 +534,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(19)
+    @Order(23)
     void listUsersByAdminSuccess() throws Exception {
         mockMvc.perform(get("/api/auth/users")
                         .header("Authorization", "Bearer " + adminToken))
@@ -372,7 +544,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(20)
+    @Order(24)
     void getUserByIdSuccessForAdminAndSelf() throws Exception {
         // Admin can view any user by ID
         mockMvc.perform(get("/api/auth/users/" + hrUserId)
@@ -389,7 +561,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(21)
+    @Order(25)
     void getUserByIdForbiddenForOtherApplicantReturns403() throws Exception {
         mockMvc.perform(get("/api/auth/users/" + hrUserId)
                         .header("Authorization", "Bearer " + authToken))
@@ -398,7 +570,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(22)
+    @Order(26)
     void getUserByIdNotFoundReturns404() throws Exception {
         mockMvc.perform(get("/api/auth/users/00000000-0000-0000-0000-000000000000")
                         .header("Authorization", "Bearer " + adminToken))
@@ -407,7 +579,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(23)
+    @Order(27)
     void updateUserAccountByAdminAndDisableCheck() throws Exception {
         mockMvc.perform(patch("/api/auth/users/" + hrUserId)
                         .header("Authorization", "Bearer " + adminToken)
@@ -439,7 +611,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(24)
+    @Order(28)
     void deleteUserAccountByAdminSuccess() throws Exception {
         mockMvc.perform(delete("/api/auth/users/" + hrUserId)
                         .header("Authorization", "Bearer " + adminToken))
@@ -448,7 +620,7 @@ class AuthServiceApplicationTests {
     }
 
     @Test
-    @Order(25)
+    @Order(29)
     void deleteCurrentUserAccount() throws Exception {
         mockMvc.perform(delete("/api/auth/me")
                         .header("Authorization", "Bearer " + authToken)
@@ -460,5 +632,7 @@ class AuthServiceApplicationTests {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(content().string("User deleted successfully"));
+
+        authTokenRepository.deleteAll();
     }
 }

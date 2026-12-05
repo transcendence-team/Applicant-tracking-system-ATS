@@ -4,6 +4,7 @@ import type {
     JobStatus,
     NotificationType,
     Recommendation,
+    SkillMatchType,
 } from '../generated/prisma/enums.js';
 
 /** Payload broadcast when a job posting is created, updated, or deleted. */
@@ -48,6 +49,7 @@ export interface AiAnalysisEventPayload {
     matchScore?: number | null;
     recommendation?: Recommendation | null;
     summary?: string | null;
+    skillMatches?: { skillId: number; skillName: string; matchType: SkillMatchType }[];
     error?: string;
     timestamp: string;
 }

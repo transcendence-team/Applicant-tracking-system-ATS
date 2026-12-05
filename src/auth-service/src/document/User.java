@@ -1,4 +1,4 @@
-package com.ats.auth;
+package com.ats.auth.document;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
@@ -34,6 +34,8 @@ public class User implements Persistable<UUID> {
     private String firstName;
 
     private String lastName;
+
+    private boolean emailVerified;
 
     // Optional profile fields (populated later via PATCH /api/auth/me before applying)
     private String phone;

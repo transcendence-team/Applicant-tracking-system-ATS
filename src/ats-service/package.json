@@ -9,7 +9,11 @@
     "prisma:migrate:deploy": "node scripts/prepare-schema.mjs && prisma migrate deploy",
     "prisma:seed": "node scripts/prepare-schema.mjs && prisma db seed",
     "prisma:studio": "node scripts/prepare-schema.mjs && prisma studio",
+    "pretypecheck": "node scripts/prepare-schema.mjs --ensure-client",
+    "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/prepare-schema.mjs --ensure-client",
     "test": "tsx --test test/*.test.ts",
+    "predev": "npm run prisma:seed",
     "dev": "tsx src/server.ts"
   },
   "dependencies": {
@@ -19,6 +23,7 @@
     "dotenv": "^16.6.1",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
     "pg": "^8.13.0",
     "socket.io": "^4.8.4"
   },
@@ -26,6 +31,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.0",
     "prisma": "7.10.0",
