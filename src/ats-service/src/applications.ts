@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, unlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { access, mkdir, open, unlink } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { Router, type ErrorRequestHandler, type RequestHandler } from 'express';
 import multer from 'multer';
 import { Prisma } from './generated/prisma/client.js';
@@ -97,6 +97,43 @@ resumesRouter.post('/', verifyToken, applicantOnly, (req, res, next) => {
     }
     res.status(201).json({ resume });
 });
+
+resumesRouter.get('/', applicantOnly, async (req: AuthRequest, res) => {
+    const items = await prisma.resume.findMany({
+        where: { userId: req.user!.sub },
+        orderBy: [{ uploadedAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, userId: true, originalFilename: true, uploadedAt: true, fileSize: true },
+    });
+    res.json({ items });
+});
+
+resumesRouter.get('/:id/download', async (req: AuthRequest, res) => {
+    const user = req.user!;
+    const id = positiveInt(req.params.id, 'id');
+    const resume = await prisma.resume.findFirst({
+        where: isStaffRole(user.role) ? { id } : { id, userId: user.sub },
+        select: { id: true, originalFilename: true, storagePath: true, mimeType: true },
+    });
+    if (!resume) throw new SubmissionError(404, 'RESUME_NOT_FOUND', 'Resume not found.');
+
+    const uploadRoot = resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads');
+    const filePath = resolve(uploadRoot, resume.storagePath);
+    if (!filePath.startsWith(uploadRoot + '/')) {
+        throw new SubmissionError(404, 'RESUME_NOT_FOUND', 'Resume file not found.');
+    }
+    try {
+        await access(filePath);
+    } catch {
+        throw new SubmissionError(404, 'RESUME_FILE_MISSING', 'Resume file is not available on disk.');
+    }
+
+    const safeName = basename(resume.originalFilename).replace(/["\r\n]/g, '_');
+    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    res.setHeader('Content-Type', resume.mimeType || 'application/pdf');
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
+    res.sendFile(filePath);
+});
+
 resumesRouter.use(submissionErrors);
 
 function isId(value: unknown): value is number {
@@ -367,6 +404,25 @@ applicationsRouter.patch('/:id/status', async (req: AuthRequest, res) => {
         changedAt: application.updatedAt.toISOString(),
     });
     publishNotifications(notifications);
+});
+
+applicationsRouter.post('/:id/reanalyze', async (req: AuthRequest, res) => {
+    const user = req.user!;
+    if (!isStaffRole(user.role)) throw new SubmissionError(403, 'FORBIDDEN', 'HR or admin access is required.');
+    const id = positiveInt(req.params.id, 'id');
+    const application = await prisma.application.findUnique({
+        where: { id },
+        include: {
+            job: { include: { skills: { include: { skill: true } }, recruiters: true } },
+            resume: true,
+        },
+    });
+    if (!application) applicationNotFound();
+    const analysis = await prisma.aiAnalysis.create({
+        data: { applicationId: application.id, analysisStatus: 'PENDING' },
+    });
+    res.status(202).json(analysis);
+    void analyzeApplication(analysis.id, application.id, application.job, application.resume);
 });
 
 applicationsRouter.use(submissionErrors);
