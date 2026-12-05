@@ -1,12 +1,8 @@
-import {redirect} from "next/navigation";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
-export default function Home() {
-	redirect("/login");
+export default async function Home() {
+	const cookieStore = await cookies();
+	const token = cookieStore.get("token")?.value;
+	redirect(token ? "/dashboard" : "/login");
 }
-
-// import Login from "./(account)/login/page";
-
-// export default function Home() {
-// 	return (<Login/>);
-// }
-

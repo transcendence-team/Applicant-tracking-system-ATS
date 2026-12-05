@@ -22,7 +22,7 @@ export default function ResetPassword() {
 		});
 	}, []);
 
-	async function HandleSubmit(e: SubmitEvent<HTMLFormElement>) {
+	async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
 		e.preventDefault();
 		setError("");
 
@@ -76,7 +76,7 @@ export default function ResetPassword() {
 
 	return (
 		<div className="w-full max-w-[440px]">
-			<form className="flex flex-col gap-6" onSubmit={HandleSubmit}>
+			<form className="flex flex-col gap-6" onSubmit={handleSubmit}>
 				<h1 className="text-4xl text-center font-bold">New Password</h1>
 				<input
 					className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
