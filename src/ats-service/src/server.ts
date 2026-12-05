@@ -7,12 +7,15 @@ import { jobsRouter } from './jobs.js';
 import { notificationsRouter } from './notifications.js';
 import { applicationsRouter, resumesRouter } from './applications.js';
 import { prisma } from './prisma.js';
-import { initWebSocket } from './websocket/index.js';
-
+import { closeWebSocket, initWebSocket } from './websocket/index.js';
 const app = express();
 
 app.use(express.json());
-app.use(cors());
+const corsOrigin = process.env.CORS_ORIGIN;
+app.use(cors({
+    origin: !corsOrigin || corsOrigin === '*' ? true : corsOrigin.split(',').map(o => o.trim()),
+    credentials: true,
+}));
 app.use('/api/ats/jobs', jobsRouter);
 app.use('/api/ats/resumes', resumesRouter);
 app.use('/api/ats/applications', applicationsRouter);
@@ -56,9 +59,22 @@ const handleError: ErrorRequestHandler = (error, _req, res, next) => {
 
 app.use(handleError);
 
+const httpServer = createServer(app);
+initWebSocket(httpServer);
+
 const PORT = Number(process.env.PORT ?? 3000);
-const server = createServer(app);
-initWebSocket(server);
-server.listen(PORT, () => {
+httpServer.listen(PORT, () => {
     console.log(`ATS Core API listening on port ${PORT}`);
 });
+
+/** Closes WebSocket connections and the HTTP server gracefully on termination signals. */
+async function shutdown(): Promise<void> {
+    await closeWebSocket();
+    if (httpServer.listening) {
+        await new Promise<void>(resolve => httpServer.close(() => resolve()));
+    }
+    process.exit(0);
+}
+
+process.on('SIGTERM', () => void shutdown());
+process.on('SIGINT', () => void shutdown());

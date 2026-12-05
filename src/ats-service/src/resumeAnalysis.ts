@@ -55,7 +55,7 @@ export async function analyzeApplication(analysisId: number, applicationId: numb
         });
         emitAiAnalysisEvent('ai:analysis_started', { ...event, status: 'PROCESSING', timestamp: new Date().toISOString() });
 
-        const response = await fetch(new URL('/parse', process.env.AI_WORKER_URL ?? 'http://127.0.0.1:8000'), {
+        const response = await fetch(new URL('/parse', process.env.AI_WORKER_URL ?? 'http://ai-worker:8000'), {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             signal: AbortSignal.timeout(180_000),

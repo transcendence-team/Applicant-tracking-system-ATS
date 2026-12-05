@@ -85,11 +85,15 @@ public class AuthServiceApplication {
             @Value("${admin.password}") String adminPassword) {
         return args -> {
             String email = adminEmail.trim().toLowerCase();
-            if (!userRepository.existsByEmail(email)) {
+            User existing = userRepository.findByEmail(email);
+            if (existing == null) {
                 String hash = passwordEncoder.encode(adminPassword);
                 User admin = new User(email, hash, "ROLE_ADMIN", "System", "Admin");
                 admin.setEmailVerified(true);
                 userRepository.save(admin);
+            } else if (!existing.isEmailVerified()) {
+                existing.setEmailVerified(true);
+                userRepository.save(existing);
             }
         };
     }

@@ -58,6 +58,7 @@ services:
   ats-api:
     build: ./src/ats-service
     container_name: ats-api
+    restart: always
     networks:
       - backend_net
       - frontend_net
