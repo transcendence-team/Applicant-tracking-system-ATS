@@ -13,4 +13,5 @@ RUN rm -f /etc/nginx/conf.d/default.conf
 COPY --from=certgen /certs/ats.crt /etc/ssl/certs/ats.crt
 COPY --from=certgen /certs/ats.key /etc/ssl/private/ats.key
 COPY nginx.conf /etc/nginx/nginx.conf
+EXPOSE 443
 CMD ["nginx", "-g", "daemon off;"]

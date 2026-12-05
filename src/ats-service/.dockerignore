@@ -10,4 +10,6 @@ test
 **/*.test.ts
 **/*.spec.ts
 .git
+Dockerfile*
+.dockerignore
 README.md
