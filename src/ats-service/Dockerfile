@@ -8,7 +8,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY --from=ats_schema . /ats-schema
 COPY tsconfig.json tsconfig.build.json prisma.config.ts ./
@@ -33,9 +33,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
-RUN npm ci --omit=dev \
-    && npm install --no-save prisma@7.10.0 \
-    && npm cache clean --force
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev \
+    && npm install --no-save prisma@7.10.0
 
 COPY --from=ats_schema . /ats-schema
 COPY --from=builder /app/prisma/schema.prisma ./prisma/schema.prisma
