@@ -4,12 +4,29 @@ import express, { type ErrorRequestHandler, type Request, type Response } from '
 import cors from "cors";
 import { verifyToken, AuthRequest } from './middleware/verifyToken.js';
 import { jobsRouter } from './jobs.js';
+import { notificationsRouter } from './notifications.js';
+import { applicationsRouter, resumesRouter } from './applications.js';
+import { prisma } from './prisma.js';
 import { closeWebSocket, initWebSocket } from './websocket/index.js';
 const app = express();
 
 app.use(express.json());
-app.use(cors());
+const corsOrigin = process.env.CORS_ORIGIN;
+app.use(cors({
+    origin: !corsOrigin || corsOrigin === '*' ? true : corsOrigin.split(',').map(o => o.trim()),
+    credentials: true,
+}));
 app.use('/api/ats/jobs', jobsRouter);
+app.use('/api/ats/resumes', resumesRouter);
+app.use('/api/ats/applications', applicationsRouter);
+app.use('/api/ats/notifications', notificationsRouter);
+
+app.get('/api/ats/statuses', async (_req, res) => {
+    const statuses = await prisma.applicationStatus.findMany({
+        orderBy: [{ position: 'asc' }, { id: 'asc' }],
+    });
+    res.json(statuses);
+});
 
 // Public Route: Health Check
 app.get('/api/ats/health', (req: Request, res: Response) => {

@@ -55,7 +55,7 @@ export function verifyJwt(token: string): JwtPayload {
     }
 
     const payload = decoded as Partial<JwtPayload>;
-    if (typeof payload.sub !== 'string' || payload.sub.trim().length === 0) {
+    if (typeof payload.sub !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.sub)) {
         throw new Error('Token missing subject');
     }
     if (!payload.role || !VALID_ROLES.has(payload.role)) {

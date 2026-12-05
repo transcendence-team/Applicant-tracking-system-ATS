@@ -1,6 +1,8 @@
-package com.ats.auth;
+package com.ats.auth.api;
 
 import com.ats.auth.AuthServiceApplication.ApiException;
+import com.ats.auth.document.User;
+import com.ats.auth.repository.UserRepository;
 import io.jsonwebtoken.Jwts;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -57,6 +59,14 @@ public class Login {
                     HttpStatus.FORBIDDEN,
                     "ACCOUNT_DISABLED",
                     "This user account has been disabled"
+            );
+        }
+
+        if (!user.isEmailVerified()) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "EMAIL_NOT_VERIFIED",
+                    "Please confirm your email address before logging in"
             );
         }
 
