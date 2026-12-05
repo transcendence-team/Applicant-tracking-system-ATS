@@ -1,22 +1,52 @@
-# Use a lightweight Node.js image
-FROM node:22-slim
+# Stage 1: generate Prisma client and compile TypeScript (no tests)
+FROM node:22-slim AS builder
 
-# Set the working directory inside the container
 WORKDIR /app
-
-# Copy package files and install dependencies
-COPY package*.json ./
-RUN npm ci
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends openssl \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy the rest of the application code
-COPY . .
+COPY package*.json ./
+RUN npm ci
 
-# Expose the port your Express app runs on (matching your server.ts)
+COPY --from=ats_schema . /ats-schema
+COPY tsconfig.json tsconfig.build.json prisma.config.ts ./
+COPY scripts ./scripts
+COPY src ./src
+
+ENV ATS_SCHEMA_PATH=/ats-schema/schema.prisma
+RUN npm run prisma:generate \
+    && cp /ats-schema/seed.ts prisma/seed.ts \
+    && npx tsc -p tsconfig.build.json
+
+# Stage 2: minimal production runtime (no tsx, typescript, @types, or tests)
+FROM node:22-slim AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    ATS_SCHEMA_PATH=/ats-schema/schema.prisma
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY package*.json ./
+RUN npm ci --omit=dev \
+    && npm install --no-save prisma@7.10.0 \
+    && npm cache clean --force
+
+COPY --from=ats_schema . /ats-schema
+COPY --from=builder /app/prisma/schema.prisma ./prisma/schema.prisma
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
+COPY --from=builder /app/dist ./dist
+
+RUN mkdir -p /resume-uploads \
+    && chown -R node:node /app /resume-uploads
+
+USER node
+
 EXPOSE 3000
 
-# Start the server using the dev script you added to package.json
-CMD ["npm", "run", "dev"]
+CMD ["sh", "-c", "npx --no-install prisma migrate deploy && node dist/prisma/seed.js && exec node dist/src/server.js"]

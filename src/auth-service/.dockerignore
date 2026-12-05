@@ -1,0 +1,10 @@
+target/
+test/
+.git/
+.gitignore
+.gitattributes
+.mvn/
+mvnw
+mvnw.cmd
+.env*
+*.md
