@@ -7,4 +7,6 @@ test
 tests
 **/*.test.*
 **/*.spec.*
+Dockerfile*
+.dockerignore
 README.md

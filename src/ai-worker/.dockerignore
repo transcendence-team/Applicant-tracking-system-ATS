@@ -9,4 +9,6 @@ venv/
 test/
 tests/
 sample_resume.pdf
+Dockerfile*
+.dockerignore
 *.md
