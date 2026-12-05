@@ -19,6 +19,7 @@ services:
       - frontend
       - auth-api
       - ats-api
+      - adminer
     deploy:
       resources:
         limits:
@@ -199,7 +200,6 @@ services:
     container_name: adminer
     restart: always
     logging: *default-logging
-    profiles: ["tools"]
     networks:
       - backend_net
       - frontend_net
