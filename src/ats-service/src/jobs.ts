@@ -3,6 +3,7 @@ import { EmploymentType, JobStatus } from './generated/prisma/enums.js';
 import { Prisma } from './generated/prisma/client.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
+import { emitJobEvent } from './websocket/events.js';
 
 const maxInt = 2_147_483_647;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -142,6 +143,13 @@ jobsRouter.post('/', verifyToken, async (req, res) => {
     checkSalary(fields);
     const job = await prisma.job.create({ data: { title, ...fields, createdBy: user.sub } });
     res.location(`/api/ats/jobs/${job.id}`).status(201).json(job);
+    emitJobEvent('job:created', {
+        jobId: job.id,
+        title: job.title,
+        status: job.status,
+        createdBy: job.createdBy,
+        updatedAt: job.updatedAt.toISOString(),
+    });
 });
 
 jobsRouter.patch('/:id', verifyToken, async (req, res) => {
@@ -156,12 +164,19 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
         return tx.job.update({ where: { id }, data });
     }, { isolationLevel: 'Serializable' });
     res.json(job);
+    emitJobEvent('job:updated', {
+        jobId: job.id,
+        title: job.title,
+        status: job.status,
+        createdBy: job.createdBy,
+        updatedAt: job.updatedAt.toISOString(),
+    });
 });
 
 jobsRouter.delete('/:id', verifyToken, async (req, res) => {
     staffUser(req);
     const id = integer(req.params.id, 'id');
-    await prisma.$transaction(async tx => {
+    const deleted = await prisma.$transaction(async tx => {
         // Lock the parent before checking its foreign-key references.
         await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${id} FOR UPDATE`;
         const job = await tx.job.findUnique({ where: { id } });
@@ -171,8 +186,16 @@ jobsRouter.delete('/:id', verifyToken, async (req, res) => {
             throw new JobError(409, 'JOB_HAS_APPLICATIONS', 'Archive jobs with applications instead.');
         }
         await tx.job.delete({ where: { id } });
+        return job;
     }, { isolationLevel: 'ReadCommitted' });
     res.status(204).end();
+    emitJobEvent('job:deleted', {
+        jobId: deleted.id,
+        title: deleted.title,
+        status: deleted.status,
+        createdBy: deleted.createdBy,
+        updatedAt: new Date().toISOString(),
+    });
 });
 
 const jobErrors: ErrorRequestHandler = (error, _req, res, next) => {
