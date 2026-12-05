@@ -31,7 +31,28 @@ export default function Register() {
 				return;
 			}
 
-			router.push("/login");
+			router.push("/login?registered=true");
+		} catch {
+			setError("Something went wrong. Please try again.");
+			setLoading(false);
+		}
+	}
+
+	async function handle42Login() {
+		setLoading(true);
+		setError("");
+
+		try {
+			const res = await fetch("/api/auth/oauth/42");
+			const data = await res.json();
+
+			if (!res.ok || !data?.url) {
+				setError(data?.message ?? "Could not start 42 login");
+				setLoading(false);
+				return;
+			}
+
+			window.location.href = data.url;
 		} catch {
 			setError("Something went wrong. Please try again.");
 			setLoading(false);
@@ -87,6 +108,23 @@ export default function Register() {
 				</button>
 				{error && <p className="text-red-600 text-center">{error}</p>}
 			</form>
+
+			<div className="flex items-center gap-4 my-5">
+				<div className="flex-1 h-px bg-gray-300" />
+				<span className="text-sm text-gray-500">or</span>
+				<div className="flex-1 h-px bg-gray-300" />
+			</div>
+
+			<button
+				type="button"
+				onClick={handle42Login}
+				disabled={loading}
+				className="w-full h-14 rounded-[20px] border-2 border-[#1A1A1A] bg-white text-[#1A1A1A] font-semibold text-xl cursor-pointer hover:bg-[#F5F5F5] disabled:opacity-50 flex items-center justify-center gap-3"
+			>
+				<span>Continue with</span>
+				<span className="font-black tracking-tight">42</span>
+			</button>
+
 			<p className="text-center mt-6">
 				Already have an account?{" "}
 				<Link href="/login" className="font-bold">
