@@ -1,22 +1,48 @@
-# Use a lightweight Node.js image
-FROM node:22-slim
+# Stage 1: install dependencies, generate Prisma client, compile TS, and strip dev bloat
+FROM node:20-alpine AS builder
 
-# Set the working directory inside the container
 WORKDIR /app
 
-# Copy package files and install dependencies
 COPY package*.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=ats_schema . /ats-schema
+COPY tsconfig.json tsconfig.build.json prisma.config.ts ./
+COPY scripts ./scripts
+COPY src ./src
 
-# Copy the rest of the application code
-COPY . .
+ENV ATS_SCHEMA_PATH=/ats-schema/schema.prisma
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npm run prisma:generate \
+    && cp /ats-schema/seed.ts prisma/seed.ts \
+    && npx tsc -p tsconfig.build.json \
+    && npm uninstall --no-save \
+        tsx \
+        socket.io-client \
+        @types/cors \
+        @types/express \
+        @types/jsonwebtoken \
+        @types/multer \
+        @types/node \
+        @types/pg
 
-# Expose the port your Express app runs on (matching your server.ts)
+# Stage 2: minimal Alpine runtime (shares node:20-alpine base with frontend)
+FROM node:20-alpine AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    ATS_SCHEMA_PATH=/ats-schema/schema.prisma
+
+RUN mkdir -p /resume-uploads && chown node:node /resume-uploads
+
+COPY --from=ats_schema . /ats-schema
+COPY package.json prisma.config.ts ./
+COPY --from=builder /app/prisma/schema.prisma ./prisma/schema.prisma
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+
+USER node
+
 EXPOSE 3000
 
-# Start the server using the dev script you added to package.json
-CMD ["npm", "run", "dev"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/prisma/seed.js && exec node dist/src/server.js"]
