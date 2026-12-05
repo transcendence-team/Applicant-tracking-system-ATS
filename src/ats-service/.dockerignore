@@ -5,5 +5,11 @@ dist
 prisma/schema.prisma
 prisma/seed.ts
 src/generated
-
 uploads
+test
+**/*.test.ts
+**/*.spec.ts
+.git
+Dockerfile*
+.dockerignore
+README.md
