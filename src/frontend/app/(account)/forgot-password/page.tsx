@@ -8,7 +8,7 @@ export default function ForgotPassword() {
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");
 
-	async function HandleSubmit(e: SubmitEvent<HTMLFormElement>) {
+	async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
 		e.preventDefault();
 		setLoading(true);
 		setError("");
@@ -38,7 +38,7 @@ export default function ForgotPassword() {
 
 	return (
 		<div className="w-full max-w-[440px]">
-			<form className="flex flex-col gap-6" onSubmit={HandleSubmit}>
+			<form className="flex flex-col gap-6" onSubmit={handleSubmit}>
 				<h1 className="text-4xl text-center font-bold">Reset Password</h1>
 				<p className="text-center text-sm text-gray-600">
 					Enter your email address and we&apos;ll send you a link to reset your password.

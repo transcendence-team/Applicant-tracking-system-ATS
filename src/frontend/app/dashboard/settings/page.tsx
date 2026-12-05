@@ -1,5 +1,6 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError, apiFetch, type UserProfile } from "@/utils/api";
@@ -30,6 +31,15 @@ export default function SettingsPage() {
 
 	// Delete account state
 	const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+
+	useEffect(() => {
+		if (!deleteModalOpen) return;
+		function onKeyDown(e: KeyboardEvent) {
+			if (e.key === "Escape") setDeleteModalOpen(false);
+		}
+		document.addEventListener("keydown", onKeyDown);
+		return () => document.removeEventListener("keydown", onKeyDown);
+	}, [deleteModalOpen]);
 	const [deletePassword, setDeletePassword] = useState("");
 	const [deleteLoading, setDeleteLoading] = useState(false);
 	const [deleteError, setDeleteError] = useState("");
@@ -261,56 +271,58 @@ export default function SettingsPage() {
 				</div>
 			</section>
 
-			{deleteModalOpen && (
-				<div
-					onClick={() => setDeleteModalOpen(false)}
-					className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-				>
+			{deleteModalOpen &&
+				createPortal(
 					<div
-						role="dialog"
-						aria-modal="true"
-						onClick={(e) => e.stopPropagation()}
-						className="w-full max-w-md p-6 rounded-[24px] bg-white space-y-4"
+						onClick={() => setDeleteModalOpen(false)}
+						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
 					>
-						<h3 className="text-xl font-bold text-[#1A1A1A]">Confirm account deletion</h3>
-						<p className="text-sm text-[#1A1A1A]/75">
-							Enter your current password to permanently delete{" "}
-							<span className="font-semibold">{user?.email}</span>.
-						</p>
+						<div
+							role="dialog"
+							aria-modal="true"
+							onClick={(e) => e.stopPropagation()}
+							className="w-full max-w-md max-h-[90vh] overflow-y-auto p-6 rounded-[24px] bg-white space-y-4"
+						>
+							<h3 className="text-xl font-bold text-[#1A1A1A]">Confirm account deletion</h3>
+							<p className="text-sm text-[#1A1A1A]/75">
+								Enter your current password to permanently delete{" "}
+								<span className="font-semibold">{user?.email}</span>.
+							</p>
 
-						<form onSubmit={handleDeleteAccount} className="space-y-4">
-							<input
-								type="password"
-								required
-								autoFocus
-								value={deletePassword}
-								onChange={(e) => setDeletePassword(e.target.value)}
-								placeholder="Current password"
-								className={inputClass}
-							/>
+							<form onSubmit={handleDeleteAccount} className="space-y-4">
+								<input
+									type="password"
+									required
+									autoFocus
+									value={deletePassword}
+									onChange={(e) => setDeletePassword(e.target.value)}
+									placeholder="Current password"
+									className={inputClass}
+								/>
 
-							{deleteError && <p className="text-sm text-red-600">{deleteError}</p>}
+								{deleteError && <p className="text-sm text-red-600">{deleteError}</p>}
 
-							<div className="flex justify-end gap-3">
-								<button
-									type="button"
-									onClick={() => setDeleteModalOpen(false)}
-									className="h-10 px-4 rounded-[12px] bg-[#EDEDED] text-sm font-medium hover:bg-[#DEDEDE] cursor-pointer"
-								>
-									Cancel
-								</button>
-								<button
-									type="submit"
-									disabled={deleteLoading}
-									className="h-10 px-5 rounded-[12px] bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50 cursor-pointer"
-								>
-									{deleteLoading ? "Deleting..." : "Permanently delete"}
-								</button>
-							</div>
-						</form>
-					</div>
-				</div>
-			)}
+								<div className="flex justify-end gap-3">
+									<button
+										type="button"
+										onClick={() => setDeleteModalOpen(false)}
+										className="h-10 px-4 rounded-[12px] bg-[#EDEDED] text-sm font-medium hover:bg-[#DEDEDE] cursor-pointer"
+									>
+										Cancel
+									</button>
+									<button
+										type="submit"
+										disabled={deleteLoading}
+										className="h-10 px-5 rounded-[12px] bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+									>
+										{deleteLoading ? "Deleting..." : "Permanently delete"}
+									</button>
+								</div>
+							</form>
+						</div>
+					</div>,
+					document.body
+				)}
 		</div>
 	);
 }

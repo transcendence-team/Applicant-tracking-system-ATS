@@ -138,6 +138,11 @@ function KanbanPipelineContent() {
 	const [drawerComment, setDrawerComment] = useState("");
 	const [reanalyzingId, setReanalyzingId] = useState<number | null>(null);
 	const deepLinkHandledRef = useRef(false);
+	const drawerIdRef = useRef<number | null>(null);
+
+	useEffect(() => {
+		drawerIdRef.current = drawerDetail?.id ?? null;
+	}, [drawerDetail]);
 
 	const ensureProfiles = useCallback((userIds: string[]) => {
 		const missing = [...new Set(userIds)].filter(
@@ -315,12 +320,9 @@ function KanbanPipelineContent() {
 						: app
 				)
 			);
-			setDrawerDetail((prev) => {
-				if (prev && prev.id === payload.applicationId) {
-					void openDrawer(payload.applicationId);
-				}
-				return prev;
-			});
+			if (drawerIdRef.current === payload.applicationId) {
+				void openDrawer(payload.applicationId);
+			}
 		});
 
 		const offWithdrawn = onSocketEvent("application:withdrawn", (payload) => {
@@ -343,12 +345,9 @@ function KanbanPipelineContent() {
 						: app
 				)
 			);
-			setDrawerDetail((prev) => {
-				if (prev && prev.id === payload.applicationId) {
-					void openDrawer(payload.applicationId);
-				}
-				return prev;
-			});
+			if (drawerIdRef.current === payload.applicationId) {
+				void openDrawer(payload.applicationId);
+			}
 		});
 
 		const applyAiEvent = (payload: AiAnalysisEventPayload) => {
@@ -612,8 +611,11 @@ function KanbanPipelineContent() {
 								<div
 									key={column.id}
 									onDragOver={(e) => handleColumnDragOver(e, column)}
-									onDragLeave={() => {
-										if (dragOverStatusId === column.id) {
+									onDragLeave={(e) => {
+										if (
+											!e.currentTarget.contains(e.relatedTarget as Node) &&
+											dragOverStatusId === column.id
+										) {
 											setDragOverStatusId(null);
 										}
 									}}

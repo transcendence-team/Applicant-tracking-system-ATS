@@ -36,6 +36,11 @@ export default function MyApplications() {
 		text: string;
 	} | null>(null);
 	const deepLinkHandledRef = useRef(false);
+	const selectedDetailIdRef = useRef<number | null>(null);
+
+	useEffect(() => {
+		selectedDetailIdRef.current = selectedDetail?.id ?? null;
+	}, [selectedDetail]);
 
 	const loadData = useCallback(async () => {
 		try {
@@ -136,12 +141,9 @@ export default function MyApplications() {
 						: app
 				)
 			);
-			setSelectedDetail((prev) => {
-				if (prev && prev.id === payload.applicationId) {
-					void openDetail(payload.applicationId);
-				}
-				return prev;
-			});
+			if (selectedDetailIdRef.current === payload.applicationId) {
+				void openDetail(payload.applicationId);
+			}
 		});
 
 		const offWithdrawn = onSocketEvent("application:withdrawn", (payload) => {
@@ -165,12 +167,9 @@ export default function MyApplications() {
 						: app
 				)
 			);
-			setSelectedDetail((prev) => {
-				if (prev && prev.id === payload.applicationId) {
-					void openDetail(payload.applicationId);
-				}
-				return prev;
-			});
+			if (selectedDetailIdRef.current === payload.applicationId) {
+				void openDetail(payload.applicationId);
+			}
 		});
 
 		return () => {
