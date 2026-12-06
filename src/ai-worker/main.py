@@ -2,9 +2,12 @@ import asyncio
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
+import time
 import traceback
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from prometheus_client import Counter, Histogram
+from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel
 from pdfExtractor import extractPdf
 from aiEvaluation import close_cloud_client, evaluate_candidate
@@ -17,6 +20,21 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ATS AI Worker", lifespan=lifespan)
+
+Instrumentator(excluded_handlers=["/metrics"]).instrument(app).expose(
+    app, endpoint="/metrics", include_in_schema=False
+)
+
+AI_EVALUATIONS_TOTAL = Counter(
+    "ai_evaluations_total",
+    "Total candidate resume evaluations processed by outcome",
+    ["status"],
+)
+AI_EVALUATION_DURATION = Histogram(
+    "ai_evaluation_duration_seconds",
+    "Time spent running LLM evaluation for a resume",
+    buckets=(0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 30.0, 60.0),
+)
 
 MAX_CONCURRENT_EVALUATIONS = int(os.getenv("MAX_CONCURRENT_EVALUATIONS", "10"))
 evaluation_semaphore = asyncio.Semaphore(MAX_CONCURRENT_EVALUATIONS)
@@ -43,6 +61,7 @@ async def parse_resume(data: ParseRequest):
         file_path = Path(data.file_path).resolve()
         upload_dir = os.getenv("RESUME_UPLOAD_DIR")
         if upload_dir and not file_path.is_relative_to(Path(upload_dir).resolve()):
+            AI_EVALUATIONS_TOTAL.labels(status="invalid_path").inc()
             return JSONResponse(
                 status_code=400,
                 content={"error": "INVALID_RESUME_PATH", "message": "Resume must be in shared storage."},
@@ -51,6 +70,7 @@ async def parse_resume(data: ParseRequest):
         extracted_text = await asyncio.to_thread(extractPdf, str(file_path))
 
         if not extracted_text or not extracted_text.strip():
+            AI_EVALUATIONS_TOTAL.labels(status="empty_resume").inc()
             return JSONResponse(
                 status_code=422,
                 content={
@@ -60,13 +80,16 @@ async def parse_resume(data: ParseRequest):
             )
 
         async with evaluation_semaphore:
+            start = time.perf_counter()
             evaluation = await evaluate_candidate(
                 resume_text=extracted_text,
                 job_title=data.job_title,
                 job_description=data.job_description,
                 required_skills=data.required_skills,
             )
+            AI_EVALUATION_DURATION.observe(time.perf_counter() - start)
 
+        AI_EVALUATIONS_TOTAL.labels(status="completed").inc()
         return {
             "status": "COMPLETED",
             "application_id": data.application_id,
@@ -77,6 +100,7 @@ async def parse_resume(data: ParseRequest):
         }
 
     except FileNotFoundError:
+        AI_EVALUATIONS_TOTAL.labels(status="not_found").inc()
         return JSONResponse(
             status_code=404,
             content={
@@ -85,6 +109,7 @@ async def parse_resume(data: ParseRequest):
             },
         )
     except Exception as exc:
+        AI_EVALUATIONS_TOTAL.labels(status="failed").inc()
         traceback.print_exc()
         return JSONResponse(
             status_code=500,
