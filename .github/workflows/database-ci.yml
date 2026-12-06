@@ -1,15 +1,23 @@
 name: ATS Core Service CI
 
 on:
+  push:
+    branches: [ "dev", "main", "feature/**", "bugfix/**" ]
+    paths:
+      - 'src/ats-service/**'
+      - 'src/postgres/ats-db/**'
+      - '.github/workflows/database-ci.yml'
   pull_request:
     branches: [ "dev", "main" ]
     paths:
       - 'src/ats-service/**'
       - 'src/postgres/ats-db/**'
       - '.github/workflows/database-ci.yml'
+  workflow_dispatch:
 
 jobs:
   test-ats-db:
+    name: Test ATS Service & Database Migrations
     runs-on: ubuntu-latest
 
     defaults:
@@ -55,11 +63,31 @@ jobs:
       - name: Apply Migrations to ats_core_db
         run: npm run prisma:migrate:deploy
 
+      - name: Verify Prisma Migration Status
+        run: npx prisma migrate status
+
       - name: Seed Reference Data (Statuses & Skills)
         run: npm run prisma:seed
 
-      - name: Typecheck ATS Service
+      - name: Typecheck ATS Service (tsconfig.json)
         run: npm run typecheck
 
-      - name: Run ATS API Tests
+      - name: Verify Production Build (tsconfig.build.json)
+        run: npx tsc -p tsconfig.build.json
+
+      - name: Run ATS Automated Test Suite
         run: npm test
+
+  build-ats-docker:
+    name: Build ATS Service Docker Image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build ats-api Production Image
+        run: docker buildx build --build-context ats_schema=./src/postgres/ats-db/prisma ./src/ats-service
