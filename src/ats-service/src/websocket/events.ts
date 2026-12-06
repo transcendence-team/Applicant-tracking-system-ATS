@@ -1,3 +1,4 @@
+import { websocketEventsTotal } from '../metrics.js';
 import { STAFF_ROOM, jobRoom, userRoom } from './handlers.js';
 import { getWebSocketServer } from './index.js';
 import type {
@@ -26,6 +27,7 @@ function emitToRooms<E extends keyof ServerToClientEvents>(
     for (let i = 1; i < rooms.length; i++) {
         target = target.to(rooms[i]);
     }
+    websocketEventsTotal.inc({ event: String(event) });
     target.emit(event, ...args);
 }
 
@@ -62,6 +64,7 @@ export function emitJobEvent(
     if (!io) return;
 
     if (payload.status === 'OPEN') {
+        websocketEventsTotal.inc({ event });
         io.emit(event, payload);
         return;
     }
