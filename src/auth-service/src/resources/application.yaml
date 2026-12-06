@@ -39,3 +39,15 @@ oauth:
 
 app:
   base-url: ${APP_BASE_URL:https://localhost}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: auth-service
