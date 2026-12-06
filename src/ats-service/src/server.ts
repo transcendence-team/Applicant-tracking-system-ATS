@@ -7,15 +7,18 @@ import { jobsRouter } from './jobs.js';
 import { notificationsRouter } from './notifications.js';
 import { applicationsRouter, resumesRouter } from './applications.js';
 import { prisma } from './prisma.js';
+import { metricsHandler, metricsMiddleware } from './metrics.js';
 import { closeWebSocket, initWebSocket } from './websocket/index.js';
 const app = express();
 
 app.use(express.json());
+app.use(metricsMiddleware);
 const corsOrigin = process.env.CORS_ORIGIN;
 app.use(cors({
     origin: !corsOrigin || corsOrigin === '*' ? true : corsOrigin.split(',').map(o => o.trim()),
     credentials: true,
 }));
+app.get('/metrics', metricsHandler);
 app.use('/api/ats/jobs', jobsRouter);
 app.use('/api/ats/resumes', resumesRouter);
 app.use('/api/ats/applications', applicationsRouter);

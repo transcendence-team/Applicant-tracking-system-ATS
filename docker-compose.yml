@@ -20,6 +20,7 @@ services:
       - auth-api
       - ats-api
       - adminer
+      - grafana
     deploy:
       resources:
         limits:
@@ -216,6 +217,57 @@ services:
           memory: 128M
           cpus: "0.25"
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: always
+    logging: *default-logging
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    volumes:
+      - ./src/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - backend_net
+    depends_on:
+      - ats-api
+      - auth-api
+      - ai-worker
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: grafana
+    restart: always
+    logging: *default-logging
+    environment:
+      GF_SERVER_HTTP_PORT: "3001"
+      GF_SERVER_ROOT_URL: https://localhost/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./src/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./src/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - frontend_net
+      - backend_net
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
+
   # ollama:
   #   image: ollama/ollama:latest
   #   container_name: ollama
@@ -244,4 +296,6 @@ volumes:
   auth_data:
   ats_data:
   resume_uploads:
+  prometheus_data:
+  grafana_data:
   # ollama_data:
