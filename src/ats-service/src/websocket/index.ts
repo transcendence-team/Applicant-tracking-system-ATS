@@ -1,5 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
+import { websocketConnectionsActive } from '../metrics.js';
 import { authenticateSocket, registerSocketHandlers } from './handlers.js';
 import type {
     ClientToServerEvents,
@@ -49,7 +50,13 @@ export function initWebSocket(httpServer: HttpServer): AtsServer {
     });
 
     io.use(authenticateSocket);
-    io.on('connection', registerSocketHandlers);
+    io.on('connection', socket => {
+        websocketConnectionsActive.inc();
+        socket.on('disconnect', () => {
+            websocketConnectionsActive.dec();
+        });
+        registerSocketHandlers(socket);
+    });
 
     return io;
 }
@@ -70,6 +77,7 @@ export async function closeWebSocket(): Promise<void> {
     const server = io;
     io = null;
     server.disconnectSockets(true);
+    websocketConnectionsActive.set(0);
 
     await new Promise<void>((resolve, reject) => {
         server.close(err => {
