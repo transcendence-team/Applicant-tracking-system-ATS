@@ -1,51 +1,8 @@
 "use client"
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-
-type CurrentUser = {
-	email: string;
-	firstName?: string | null;
-	lastName?: string | null;
-};
-
-function getToken(): string | null {
-	const cookie = document.cookie
-		.split(";")
-		.map((c) => c.trim())
-		.find((c) => c.startsWith("token="));
-	return cookie ? decodeURIComponent(cookie.slice("token=".length)) : null;
-}
+import { useCurrentUser } from "@/utils/useCurrentUser";
 
 export default function TopBar() {
-	const router = useRouter();
-	const [user, setUser] = useState<CurrentUser | null>(null);
-
-	useEffect(() => {
-		let cancelled = false;
-		const token = getToken();
-
-		if (!token) {
-			router.replace("/login");
-			return;
-		}
-
-		fetch("/api/auth/me", {
-			headers: { Authorization: `Bearer ${token}` },
-		})
-			.then(async (res) => {
-				if (res.status === 401 || res.status === 404) {
-					document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
-					if (!cancelled) router.replace("/login");
-					return;
-				}
-				if (!res.ok) return;
-				const data: CurrentUser = await res.json();
-				if (!cancelled) setUser(data);
-			})
-			.catch(() => {});
-
-		return () => { cancelled = true; };
-	}, [router]);
+	const user = useCurrentUser();
 
 	const initials = user
 		? ((user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? "")).toUpperCase() ||
