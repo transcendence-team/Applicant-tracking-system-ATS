@@ -141,8 +141,8 @@ class AuthServiceApplicationTests {
 
     @Test
     @Order(5)
-    void loginUnverifiedEmailReturns403() throws Exception {
-        mockMvc.perform(post("/api/auth/login")
+    void loginUnverifiedEmailSucceedsAndCanRequestVerification() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -150,8 +150,22 @@ class AuthServiceApplicationTests {
                                   "password": "securePassword123"
                                 }
                                 """))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andReturn();
+
+        String unverifiedJwt = extractJsonField(loginResult.getResponse().getContentAsString(), "accessToken");
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + unverifiedJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.emailVerified").value(false));
+
+        mockMvc.perform(post("/api/auth/send-verification")
+                        .header("Authorization", "Bearer " + unverifiedJwt))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Verification email sent"));
     }
 
     @Test
@@ -211,7 +225,7 @@ class AuthServiceApplicationTests {
 
     @Test
     @Order(8)
-    void loginSuccessAndExtractToken() throws Exception {
+    void loginSuccessAndSendVerificationWhenAlreadyVerifiedReturns409() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -226,6 +240,11 @@ class AuthServiceApplicationTests {
                 .andReturn();
 
         authToken = extractJsonField(result.getResponse().getContentAsString(), "accessToken");
+
+        mockMvc.perform(post("/api/auth/send-verification")
+                        .header("Authorization", "Bearer " + authToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("EMAIL_ALREADY_VERIFIED"));
     }
 
     @Test
