@@ -62,14 +62,6 @@ public class Login {
             );
         }
 
-        if (!user.isEmailVerified()) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "EMAIL_NOT_VERIFIED",
-                    "Please confirm your email address before logging in"
-            );
-        }
-
         user.setLastLoginAt(LocalDateTime.now());
         userRepository.save(user);
 
