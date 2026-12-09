@@ -106,6 +106,7 @@ public class Me {
                     throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email is already registered: " + newEmail);
                 }
                 user.setEmail(newEmail);
+                user.setEmailVerified(false);
             }
         }
 

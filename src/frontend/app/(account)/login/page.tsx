@@ -43,7 +43,15 @@ export default function Login() {
 						setError(data?.message ?? "Verification link is invalid or expired.");
 						setUnverified(true);
 					} else {
-						setMessage("Email confirmed! You can now log in.");
+						const hasSession = document.cookie
+							.split(";")
+							.some((c) => c.trim().startsWith("token="));
+						if (hasSession) {
+							setMessage("Email confirmed! Returning to dashboard...");
+							setTimeout(() => router.push("/dashboard"), 1200);
+						} else {
+							setMessage("Email confirmed! You can now log in.");
+						}
 					}
 					setLoading(false);
 				})
@@ -64,7 +72,7 @@ export default function Login() {
 		if (registered === "true") {
 			paramsHandled.current = true;
 			window.history.replaceState({}, "", "/login");
-			setMessage("Account created! Please check your email to confirm your account.");
+			setMessage("Account created! You can log in now — check your inbox if you'd like to confirm your email.");
 			return;
 		}
 
@@ -120,9 +128,6 @@ export default function Login() {
 			if (!res.ok) {
 				const data = await res.json();
 				setError(data?.message ?? "Login failed");
-				if (data?.error === "EMAIL_NOT_VERIFIED") {
-					setUnverified(true);
-				}
 				setLoading(false);
 				return;
 			}
