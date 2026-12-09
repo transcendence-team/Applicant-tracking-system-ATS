@@ -3,7 +3,7 @@
 Some feature descriptions are ai generated and are subject to change in the future.
 
 ## 1. Project Description
-This project is an Enterprise Applicant Tracking System (ATS) designed to streamline the hiring process. It provides a centralized platform where HR can manage job applications through a real-time Kanban pipeline, utilizing a localized LLM interface to parse, validate, and summarize candidate resumes against job requirements.
+This project is an Enterprise Applicant Tracking System (ATS) designed to streamline the hiring process. It provides a centralized platform where HR can manage job applications through a real-time Kanban pipeline, utilizing an LLM system interface to parse, validate, and summarize candidate resumes against job requirements.
 
 ## 2. Mandatory Baselines (Critical for Evaluation)
 * **HTTPS Enforcement:** All connections from the browser to the backend must be encrypted via HTTPS using TLS certificates configured in the NGINX reverse proxy (`:443 HTTPS / WSS`).
@@ -12,7 +12,7 @@ This project is an Enterprise Applicant Tracking System (ATS) designed to stream
 * **Concurrent Multi-User Handling:** The system must handle multiple HR agents updating the Kanban board simultaneously without race conditions or data corruption.
 
 ## 3. Core Project Scope & Modules
-**Active Target Points: 19 (6 Major Modules, 7 Minor Modules)**
+**Active Target Points: 20 (6 Major Modules, 8 Minor Modules — 19 Required for 125/100 + 1 Buffer Point)**
 
 ### Core Web & Interaction (10 Points)
 * **Web Frameworks (Major - 2pts):** Utilizing frameworks on both frontend and backend: Next.js (React) for the Frontend UI (`UI`), Java (Spring Boot) for the IAM Auth Service (`IAM`), and Node.js (Express) for the Core ATS Service (`ATS`).
@@ -24,17 +24,18 @@ This project is an Enterprise Applicant Tracking System (ATS) designed to stream
 * **Reusable Components (Minor - 1pt):** A custom-made design system comprising at least 10 reusable UI components (buttons, modals, Kanban cards, dropdowns, badges, inputs) following a strict color palette and typography ruleset.
 * **Notification System (Minor - 1pt):** Triggering real-time in-app alerts (via `ats-api` WebSockets) to candidates and HR agents when an application stage updates (e.g., "Interview" or "Rejected").
 
-### User & Access Management (3 Points)
+### User & Access Management (4 Points)
 * **Advanced Permissions System (Major - 2pts):** Strict Role-Based Access Control (RBAC) managed by the Spring Boot IAM Auth Service (`POST /api/auth/*`). Candidates view their own status, HR staff interact with the Kanban pipeline, and Admins manage users and roles.
+* **Remote Authentication with OAuth 2.0 (Minor - 1pt):** Sign-in and automatic account provisioning via 42 Intra OAuth 2.0 (`GET /api/auth/oauth/42` & `POST /api/auth/oauth/42`), issuing standard RS256 JWT sessions.
 * **Activity Dashboard (Minor - 1pt):** An analytics view displaying user activity insights, application volumes, and system interactions.
 
 ### AI Integration (2 Points)
-* **LLM System Interface (Major - 2pts):** When a candidate uploads a resume, Core ATS triggers an internal `POST /parse` to the AI Worker Service (Python / FastAPI). The worker streams prompts to the local Ollama LLM engine to extract structured summaries and validate candidate skills against job postings, writing summaries directly to the database.
+* **LLM System Interface (Major - 2pts):** Core ATS communicates with the isolated AI Worker Service (Python / FastAPI) over `backend_net` via an OpenAI-compatible cloud LLM API (Groq). It extracts structured resume evaluations and skill matches against job postings and provides a rate-limited, streaming LLM text-generation interface driven by user input with graceful error handling.
 
 ### DevOps & Infrastructure (4 Points)
 * **Backend as Microservices (Major - 2pts):** The architecture is split into loosely coupled, containerized services partitioned across two isolated Docker networks:
   * `frontend_net`: NGINX API Gateway, Frontend UI (`UI`), IAM Auth Service (`IAM`), and Core ATS Service with integrated WebSockets (`ATS`).
-  * `backend_net`: AI Worker Service (`AI`), Ollama Engine (`LLM`), PostgreSQL Database (`ats_db`), and MongoDB Database (`auth_db`).
+  * `backend_net`: AI Worker Service (`AI`), PostgreSQL Database (`ats_db`), and MongoDB Database (`auth_db`).
 * **Monitoring System (Major - 2pts):** Prometheus collecting internal metrics from the microservices, visualized through a Grafana dashboard displaying real-time server health and API load.
 
 ## 4. Potential Fallback Modules (Extra Points)
