@@ -34,6 +34,7 @@ services:
     logging: *default-logging
     environment:
       AUTH_API_URL: ${AUTH_API_URL:-http://auth-api:8080}
+      ATS_API_URL: ${ATS_API_URL:-http://ats-api:3000}
     networks:
       - frontend_net
     depends_on:
