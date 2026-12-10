@@ -1,0 +1,207 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: ATS Alerting Rules
+    folder: ATS
+    interval: 30s
+    rules:
+      - uid: ats-service-down
+        title: Microservice Down
+        condition: C
+        for: 30s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Microservice {{ $labels.job }} is unreachable"
+          description: "Prometheus failed to scrape {{ $labels.job }} for more than 30 seconds."
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: up{job=~"ats-api|auth-api|ai-worker"}
+              instant: true
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 1
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+
+      - uid: ats-high-5xx-rate
+        title: High HTTP 5xx Error Rate
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: OK
+        annotations:
+          summary: "High HTTP 5xx error ratio on {{ $labels.job }}"
+          description: "5xx error ratio exceeded 5% over 5 minutes."
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: |
+                (sum by (job) (rate(ats_http_requests_total{status_code=~"5.."}[5m])) / sum by (job) (rate(ats_http_requests_total[5m])))
+                or
+                (sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum by (job) (rate(http_server_requests_seconds_count[5m])))
+                or
+                (sum by (job) (rate(http_requests_total{status=~"5.."}[5m])) / sum by (job) (rate(http_requests_total[5m])))
+              instant: true
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 0.05
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+
+      - uid: ats-high-latency-p95
+        title: High API Latency (P95 > 2s)
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: OK
+        annotations:
+          summary: "High P95 API latency on {{ $labels.job }}"
+          description: "P95 request duration exceeded 2 seconds over the last 5 minutes."
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: |
+                (histogram_quantile(0.95, sum by (le, job) (rate(ats_http_request_duration_seconds_bucket[5m]))) and sum by (job) (rate(ats_http_request_duration_seconds_count[5m])) > 0)
+                or
+                (histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_seconds_bucket[5m]))) and sum by (job) (rate(http_request_duration_seconds_count[5m])) > 0)
+              instant: true
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 2
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+
+      - uid: ats-ai-eval-failures
+        title: AI Worker Evaluation Failures
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: OK
+        annotations:
+          summary: "AI Worker resume evaluation failures detected"
+          description: "ai_evaluations_total{status=\"failed\"} increased in the last 5 minutes."
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: increase(ai_evaluations_total{status="failed"}[5m])
+              instant: true
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 0
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
