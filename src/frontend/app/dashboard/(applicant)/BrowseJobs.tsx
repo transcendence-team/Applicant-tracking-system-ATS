@@ -12,7 +12,8 @@ function parseSalaryParam(raw: string | null): number | null {
 	return Number.isFinite(num) && num >= 0 ? num : null;
 }
 
-export default function BrowseJobs() {
+export default function BrowseJobsPage()
+{
 	const searchParams = useSearchParams();
 	const [jobs, setJobs] = useState<Job[]>([]);
 	const [loading, setLoading] = useState(true);
