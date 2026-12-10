@@ -21,7 +21,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ATS AI Worker", lifespan=lifespan)
 
-Instrumentator(excluded_handlers=["/metrics"]).instrument(app).expose(
+Instrumentator(excluded_handlers=["/metrics"]).instrument(
+    app,
+    latency_lowr_buckets=(0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0),
+).expose(
     app, endpoint="/metrics", include_in_schema=False
 )
 
@@ -30,6 +33,8 @@ AI_EVALUATIONS_TOTAL = Counter(
     "Total candidate resume evaluations processed by outcome",
     ["status"],
 )
+for _eval_status in ("completed", "failed", "invalid_path", "empty_resume", "not_found"):
+    AI_EVALUATIONS_TOTAL.labels(status=_eval_status)
 AI_EVALUATION_DURATION = Histogram(
     "ai_evaluation_duration_seconds",
     "Time spent running LLM evaluation for a resume",
