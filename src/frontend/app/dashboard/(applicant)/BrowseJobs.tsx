@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getJobs, type Job } from "@/utils/jobs";
 import PageHeader from "@/components/dashboard/PageHeader";
-import FilterBar from "@/components/dashboard/Filterbar";
-import JobGrid from "@/components/dashboard/JobGrid";
+import FilterBar from "@/components/dashboard/applicant/Filterbar";
+import JobGrid from "@/components/dashboard/applicant/JobGrid";
 
 function parseSalaryParam(raw: string | null): number | null {
 	if (raw === null || raw.trim() === "") return null;
