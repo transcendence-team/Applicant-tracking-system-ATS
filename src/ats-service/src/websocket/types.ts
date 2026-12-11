@@ -73,6 +73,13 @@ export interface NotificationReadPayload {
     readAt: string;
 }
 
+/** Payload pushed so a user's open tabs sync notification deletion. */
+export interface NotificationDeletedPayload {
+    notificationId?: number;
+    allRead?: boolean;
+    deletedAt: string;
+}
+
 /** Acknowledgement returned when a client subscribes or unsubscribes from a job room. */
 export interface SubscribeAck {
     ok: boolean;
@@ -94,6 +101,7 @@ export interface ServerToClientEvents {
     'ai:analysis_failed': (payload: AiAnalysisEventPayload) => void;
     'notification:new': (payload: NotificationPayload) => void;
     'notification:read': (payload: NotificationReadPayload) => void;
+    'notification:deleted': (payload: NotificationDeletedPayload) => void;
 }
 
 /** Events sent by connected Socket.io clients to ats-api. */
