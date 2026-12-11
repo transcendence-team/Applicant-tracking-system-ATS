@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Tag from "@/components/ui/Tag";
 import { submitApplication } from "@/utils/applications";
 import {
@@ -16,6 +17,7 @@ import {
 import { getResumes, uploadResume, validateResumeFile, type Resume } from "@/utils/resume";
 
 export default function JobDetails({ job, onClose }: { job: Job; onClose: () => void }) {
+	const router = useRouter();
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [skills, setSkills] = useState<JobSkill[]>([]);
 	const [applying, setApplying] = useState(false);
@@ -102,6 +104,7 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 				coverLetter,
 			});
 			setSubmitted(true);
+			router.refresh();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not submit application.");
 		} finally {

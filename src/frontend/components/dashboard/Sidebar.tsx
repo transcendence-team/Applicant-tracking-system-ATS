@@ -14,6 +14,7 @@ export default function Sidebar() {
 	function HandleLogout() {
 		document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
 		router.push("/login");
+		router.refresh();
 	}
 
 	const path = usePathname();

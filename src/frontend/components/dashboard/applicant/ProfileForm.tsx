@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { authFetch } from "@/utils/auth";
 import { useCurrentUser, type CurrentUser } from "@/utils/UserContext";
 import Input from "@/components/ui/Input";
@@ -20,8 +21,9 @@ function toForm(user: CurrentUser | null) {
 }
 
 export default function ProfileForm() {
+	const router = useRouter();
 	const { user, setUser } = useCurrentUser();
-	const [form, setForm] = useState(toForm(null));
+	const [form, setForm] = useState(() => toForm(user));
 	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
 
@@ -53,6 +55,7 @@ export default function ProfileForm() {
 				return;
 			}
 			setUser(await res.json());
+			router.refresh();
 			setMessage("Changes saved.");
 		} catch {
 			setMessage("Could not save your changes.");
