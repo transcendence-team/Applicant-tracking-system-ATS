@@ -13,7 +13,7 @@ await writeFile(new URL('schema.prisma', target), await readFile(schema));
 
 const ensureClient = process.argv.includes('--ensure-client') || process.argv.includes('--seed');
 if (ensureClient) {
-    const generatedClient = new URL('../src/generated/prisma/client.js', import.meta.url);
+    const generatedClient = new URL('../src/generated/prisma/client.ts', import.meta.url);
     try {
         await access(generatedClient);
     } catch {
