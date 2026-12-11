@@ -25,6 +25,12 @@ enum EmploymentType {
   FREELANCE
 }
 
+enum WorkArrangement {
+  HYBRID
+  ON_SITE
+  REMOTE
+}
+
 enum JobStatus {
   DRAFT
   OPEN
@@ -88,6 +94,7 @@ model Job {
   description    String?         @db.Text
   location       String?
   employmentType EmploymentType? @map("employment_type")
+  workArrangement WorkArrangement? @map("work_arrangement")
   status         JobStatus       @default(DRAFT)
   salaryMin      Int?            @map("salary_min")
   salaryMax      Int?            @map("salary_max")

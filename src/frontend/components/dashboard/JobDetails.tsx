@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import Tag from "@/components/dashboard/Tag";
-import { formatEmploymentType, formatPostedDate, formatSalary, type Job } from "@/utils/jobs";
+import { formatEmploymentType, workArrangementLabels, formatPostedDate, formatSalary, type Job } from "@/utils/jobs";
 
 export default function JobDetails({ job, onClose }: { job: Job; onClose: () => void }) {
 	useEffect(() => {
@@ -37,9 +37,10 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
                 	{[job.location, formatPostedDate(job)].filter(Boolean).join(" · ")}
                 </p>
                     
-                {job.employmentType && (
+                {(job.employmentType || job.workArrangement) && (
                 	<div className="flex flex-wrap gap-2 mt-4">
-                		<Tag>{formatEmploymentType(job.employmentType)}</Tag>
+                        {job.employmentType && <Tag>{formatEmploymentType(job.employmentType)}</Tag>}
+                        {job.workArrangement && <Tag>{workArrangementLabels[job.workArrangement]}</Tag>}
                 	</div>
                 )}
                 
