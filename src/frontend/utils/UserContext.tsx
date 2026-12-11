@@ -7,6 +7,7 @@ export type CurrentUser = {
 	email: string;
 	firstName?: string | null;
 	lastName?: string | null;
+	emailVerified?: boolean;
 	phone?: string | null;
 	location?: string | null;
 	jobTitle?: string | null;

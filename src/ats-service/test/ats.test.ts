@@ -162,7 +162,7 @@ test('resume upload, application submission, AI analysis, Kanban locking, and wi
             authorization: `Bearer ${hrToken}`,
             'content-type': 'application/json',
         },
-        body: JSON.stringify({ title: 'Senior Backend Engineer', status: 'OPEN' }),
+        body: JSON.stringify({ title: 'Senior Backend Engineer', workArrangement: 'ON_SITE', status: 'OPEN' }),
     });
     assert.equal(jobRes.status, 201);
     const job = await jsonBody<{ id: number }>(jobRes);

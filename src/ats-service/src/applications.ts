@@ -7,6 +7,8 @@ import { Prisma } from './generated/prisma/client.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
 import { analyzeApplication } from './resumeAnalysis.js';
+import { recordActivity } from './activity.js';
+import { jobSearchFilters, searchDateRange } from './searchFilters.js';
 import { emitApplicationEvent, emitApplicationMoved, emitNotification } from './websocket/events.js';
 import type { NotificationPayload } from './websocket/types.js';
 import { isStaffRole } from './websocket/handlers.js';
@@ -151,7 +153,7 @@ function positiveInt(value: unknown, field: string, max = 2_147_483_647): number
 
 const applicationRelations = {
     status: true,
-    job: { select: { id: true, title: true, location: true, employmentType: true, status: true } },
+    job: { select: { id: true, title: true, location: true, employmentType: true, workArrangement: true, status: true } },
     resume: { select: { id: true, originalFilename: true, uploadedAt: true } },
 } satisfies Prisma.ApplicationInclude;
 
@@ -222,8 +224,19 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
     const page = positiveInt(req.query.page ?? '1', 'page', 100_000);
     const limit = positiveInt(req.query.limit ?? '20', 'limit', 100);
     const staff = isStaffRole(req.user!.role);
+    const invalid = (message: string): never => {
+        throw new SubmissionError(400, 'VALIDATION_FAILED', message);
+    };
+    const { status } = req.query;
+    if (status !== undefined && (typeof status !== 'string' || !status.trim() || status.length > 250 || status.includes('\0'))) {
+        invalid('status must be an application status name.');
+    }
+    const job = jobSearchFilters(req.query, invalid);
     const where: Prisma.ApplicationWhereInput = {
         ...visibleApplications(req.user!),
+        job: Object.keys(job).length ? { is: job } : undefined,
+        appliedAt: searchDateRange(req.query, invalid),
+        status: typeof status === 'string' ? { is: { name: { equals: status.trim(), mode: 'insensitive' } } } : undefined,
         ...(req.query.jobId === undefined ? {} : { jobId: positiveInt(req.query.jobId, 'jobId') }),
         ...(req.query.statusId === undefined ? {} : { statusId: positiveInt(req.query.statusId, 'statusId') }),
     };
@@ -299,6 +312,10 @@ applicationsRouter.post('/', applicantOnly, async (req: AuthRequest, res) => {
                 })),
             ],
         });
+        await recordActivity(tx, {
+            userId, action: 'APPLICATION_CREATED', entityType: 'application', entityId: application.id, jobId,
+            newValues: { statusId: application.statusId, version: application.version },
+        });
         return { application, analysis, job, resume, notifications };
     });
 
@@ -365,6 +382,12 @@ async function changeStatus(
                 title: withdrawing ? 'Application withdrawn' : 'Application status changed',
                 message: `${current.job.title}: ${destination.name}`,
             })),
+        });
+        await recordActivity(tx, {
+            userId: user.sub, action: withdrawing ? 'APPLICATION_WITHDRAWN' : 'APPLICATION_MOVED',
+            entityType: 'application', entityId: id, jobId: current.jobId,
+            oldValues: { statusId: current.statusId, version: current.version },
+            newValues: { statusId: application.statusId, version: application.version },
         });
         return { application, previousStatusId: current.statusId, notifications };
     });

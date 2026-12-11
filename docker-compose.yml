@@ -12,7 +12,7 @@ services:
     container_name: nginx
     logging: *default-logging
     ports:
-      - "8443:443"
+      - "443:443"
     networks:
       - frontend_net
     depends_on:
@@ -25,7 +25,7 @@ services:
       resources:
         limits:
           memory: 64M
-          # cpus: "0.25"
+          cpus: "0.25"
 
   frontend:
     build: ./src/frontend
@@ -34,6 +34,7 @@ services:
     logging: *default-logging
     environment:
       AUTH_API_URL: ${AUTH_API_URL:-http://auth-api:8080}
+      ATS_API_URL: ${ATS_API_URL:-http://ats-api:3000}
     networks:
       - frontend_net
     depends_on:
@@ -42,7 +43,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   auth-api:
     build: ./src/auth-service
@@ -79,7 +80,7 @@ services:
       resources:
         limits:
           memory: 384M
-          # cpus: "0.75"
+          cpus: "0.75"
 
   ats-api:
     build:
@@ -109,7 +110,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   ai-worker:
     build: ./src/ai-worker
@@ -131,7 +132,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
     # depends_on:
     #   - ollama
 
@@ -167,7 +168,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   auth_db:
     image: mongo:8
@@ -194,7 +195,7 @@ services:
       resources:
         limits:
           memory: 384M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   adminer:
     image: adminer
@@ -215,7 +216,7 @@ services:
       resources:
         limits:
           memory: 128M
-          # cpus: "0.25"
+          cpus: "0.25"
 
   prometheus:
     image: prom/prometheus:latest
@@ -228,6 +229,7 @@ services:
       - "--storage.tsdb.retention.time=7d"
     volumes:
       - ./src/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./src/monitoring/prometheus/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
       - prometheus_data:/prometheus
     networks:
       - backend_net
@@ -239,7 +241,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   grafana:
     image: grafana/grafana-oss:latest
@@ -266,7 +268,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   # ollama:
   #   image: ollama/ollama:latest

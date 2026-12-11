@@ -1,0 +1,62 @@
+groups:
+  - name: ats_service_alerts
+    interval: 15s
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"ats-api|auth-api|ai-worker"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Microservice {{ $labels.job }} is unreachable"
+          description: "Prometheus failed to scrape {{ $labels.job }} ({{ $labels.instance }}) for more than 30 seconds."
+
+      - alert: HighHttp5xxRate
+        expr: |
+          (
+            (sum by (job) (rate(ats_http_requests_total{status_code=~"5.."}[5m]))
+              / sum by (job) (rate(ats_http_requests_total[5m]))) > 0.05
+          )
+          or
+          (
+            (sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+              / sum by (job) (rate(http_server_requests_seconds_count[5m]))) > 0.05
+          )
+          or
+          (
+            (sum by (job) (rate(http_requests_total{status=~"5.."}[5m]))
+              / sum by (job) (rate(http_requests_total[5m]))) > 0.05
+          )
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP 5xx error rate on {{ $labels.job }}"
+          description: "More than 5% of HTTP requests to {{ $labels.job }} returned 5xx errors over the last 5 minutes."
+
+      - alert: HighApiLatencyP95
+        expr: |
+          (
+            histogram_quantile(0.95, sum by (le, job) (rate(ats_http_request_duration_seconds_bucket[5m]))) > 2
+            and sum by (job) (rate(ats_http_request_duration_seconds_count[5m])) > 0
+          )
+          or
+          (
+            histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_seconds_bucket[5m]))) > 2
+            and sum by (job) (rate(http_request_duration_seconds_count[5m])) > 0
+          )
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 API latency on {{ $labels.job }}"
+          description: "95th percentile HTTP request duration for {{ $labels.job }} exceeded 2 seconds over the last 5 minutes."
+
+      - alert: AiWorkerEvaluationFailures
+        expr: increase(ai_evaluations_total{status="failed"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI Worker resume evaluation failures detected"
+          description: "The ai-worker service recorded failed resume evaluations (ai_evaluations_total{status=\"failed\"}) in the last 5 minutes."
