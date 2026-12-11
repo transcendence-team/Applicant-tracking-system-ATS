@@ -29,12 +29,24 @@ const UserContext = createContext<UserContextValue>({
 	setUser: () => {},
 });
 
-export function UserProvider({ children }: { children: React.ReactNode }) {
+export function UserProvider({
+	children,
+	initialUser = null,
+}: {
+	children: React.ReactNode;
+	initialUser?: CurrentUser | null;
+}) {
 	const router = useRouter();
-	const [user, setUser] = useState<CurrentUser | null>(null);
-	const [loading, setLoading] = useState(true);
+	const [user, setUser] = useState<CurrentUser | null>(initialUser);
+	const [loading, setLoading] = useState(initialUser === null);
 
 	useEffect(() => {
+		if (initialUser !== null) {
+			setUser(initialUser);
+			setLoading(false);
+			return;
+		}
+
 		let cancelled = false;
 
 		authFetch("/api/auth/me")
@@ -52,7 +64,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 			.finally(() => { if (!cancelled) setLoading(false); });
 
 		return () => { cancelled = true; };
-	}, [router]);
+	}, [initialUser, router]);
 
 	return (
 		<UserContext.Provider value={{ user, loading, setUser }}>

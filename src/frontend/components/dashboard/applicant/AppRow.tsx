@@ -11,7 +11,7 @@ type AppRowProps = {
 export default function AppRow({ application, withdrawing = false, onWithdraw }: AppRowProps) {
 	const appliedDate = new Date(application.appliedAt).toLocaleDateString(
 		"en-GB",
-		{ day: "2-digit", month: "short", year: "numeric" },
+		{ day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" },
 	);
 
 	return (
