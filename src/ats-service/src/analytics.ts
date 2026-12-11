@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { ApiError, createErrorHandler } from './middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
 import { isStaffRole } from './websocket/handlers.js';
@@ -7,15 +8,13 @@ export const analyticsRouter = Router();
 
 analyticsRouter.get('/', verifyToken, async (req: AuthRequest, res) => {
     if (!isStaffRole(req.user!.role)) {
-        res.status(403).json({ error: 'FORBIDDEN', message: 'HR or admin access is required.' });
-        return;
+        throw new ApiError(403, 'FORBIDDEN', 'HR or admin access is required.');
     }
 
     const filter = req.query.jobId;
     const jobId = typeof filter === 'string' && /^\d+$/.test(filter) ? Number(filter) : undefined;
     if (filter !== undefined && (jobId === undefined || jobId < 1 || jobId > 2_147_483_647)) {
-        res.status(400).json({ error: 'VALIDATION_FAILED', message: 'jobId must be a positive integer.' });
-        return;
+        throw new ApiError(400, 'VALIDATION_FAILED', 'jobId must be a positive integer.');
     }
 
     const analytics = await prisma.$transaction(async tx => {
@@ -60,8 +59,12 @@ analyticsRouter.get('/', verifyToken, async (req: AuthRequest, res) => {
     }, { isolationLevel: 'RepeatableRead' });
 
     if (!analytics) {
-        res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Job not found.' });
-        return;
+        throw new ApiError(404, 'JOB_NOT_FOUND', 'Job not found.');
     }
     res.json(analytics);
 });
+
+analyticsRouter.use(createErrorHandler({
+    notFound: { code: 'JOB_NOT_FOUND', message: 'Job not found.' },
+    passThroughUnknown: true,
+}));

@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import { createServer } from 'node:http';
-import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import cors from "cors";
+import { errorHandler } from './middleware/errorHandler.js';
 import { verifyToken, AuthRequest } from './middleware/verifyToken.js';
 import { jobsRouter, skillsRouter } from './jobs.js';
 import { analyticsRouter } from './analytics.js';
@@ -48,22 +49,7 @@ app.get('/api/ats/protected-test', verifyToken, (req: AuthRequest, res: Response
     });
 });
 
-const handleError: ErrorRequestHandler = (error, _req, res, next) => {
-    if (res.headersSent) {
-        next(error);
-        return;
-    }
-    if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large') {
-        res.status(error.status).json({ error: 'INVALID_BODY', message: error.type === 'entity.too.large'
-            ? 'Request body is too large.'
-            : 'Request body must be valid JSON.' });
-        return;
-    }
-    console.error('ATS request failed:', error);
-    res.status(500).json({ error: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred.' });
-};
-
-app.use(handleError);
+app.use(errorHandler);
 
 const httpServer = createServer(app);
 initWebSocket(httpServer);

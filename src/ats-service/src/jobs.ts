@@ -1,6 +1,7 @@
-import { Router, type ErrorRequestHandler, type RequestHandler } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { EmploymentType, JobStatus, WorkArrangement } from './generated/prisma/enums.js';
-import { Prisma } from './generated/prisma/client.js';
+import type { Prisma } from './generated/prisma/client.js';
+import { ApiError, createErrorHandler } from './middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
 import { recordActivity } from './activity.js';
@@ -10,18 +11,12 @@ import { emitJobEvent } from './websocket/events.js';
 const maxInt = 2_147_483_647;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
-class JobError extends Error {
-    constructor(readonly status: number, readonly code: string, message: string) {
-        super(message);
-    }
-}
-
 function invalid(message: string): never {
-    throw new JobError(400, 'VALIDATION_FAILED', message);
+    throw new ApiError(400, 'VALIDATION_FAILED', message);
 }
 
 function notFound(): never {
-    throw new JobError(404, 'JOB_NOT_FOUND', 'Job not found.');
+    throw new ApiError(404, 'JOB_NOT_FOUND', 'Job not found.');
 }
 
 function integer(value: unknown, field: string, max = maxInt): number {
@@ -101,7 +96,7 @@ function isStaff(user: AuthRequest['user']): user is NonNullable<AuthRequest['us
 }
 
 function staffUser(req: AuthRequest) {
-    if (!isStaff(req.user)) throw new JobError(403, 'FORBIDDEN', 'HR or admin access is required.');
+    if (!isStaff(req.user)) throw new ApiError(403, 'FORBIDDEN', 'HR or admin access is required.');
     return req.user;
 }
 
@@ -205,7 +200,7 @@ jobsRouter.delete('/:id', verifyToken, async (req, res) => {
         const job = await tx.job.findUnique({ where: { id } });
         if (!job) notFound();
         if (await tx.application.findFirst({ where: { jobId: id }, select: { id: true } })) {
-            throw new JobError(409, 'JOB_HAS_APPLICATIONS', 'Archive jobs with applications instead.');
+            throw new ApiError(409, 'JOB_HAS_APPLICATIONS', 'Archive jobs with applications instead.');
         }
         await tx.job.delete({ where: { id } });
         await recordActivity(tx, {
@@ -272,11 +267,11 @@ jobsRouter.post('/:id/skills', verifyToken, async (req, res) => {
     const link = await prisma.$transaction(async tx => {
         await managedJob(tx, jobId);
         if (!await tx.skill.findUnique({ where: { id: skillId } })) {
-            throw new JobError(404, 'SKILL_NOT_FOUND', 'Skill not found.');
+            throw new ApiError(404, 'SKILL_NOT_FOUND', 'Skill not found.');
         }
         const where = { jobId_skillId: { jobId, skillId } };
         if (await tx.jobSkill.findUnique({ where })) {
-            throw new JobError(409, 'JOB_SKILL_EXISTS', 'This skill is already attached to the job.');
+            throw new ApiError(409, 'JOB_SKILL_EXISTS', 'This skill is already attached to the job.');
         }
         const created = await tx.jobSkill.create({ data: { jobId, skillId, ...data }, include: { skill: true } });
         await recordActivity(tx, {
@@ -298,7 +293,7 @@ jobsRouter.patch('/:id/skills/:skillId', verifyToken, async (req, res) => {
         await managedJob(tx, jobId);
         const where = { jobId_skillId: { jobId, skillId } };
         const current = await tx.jobSkill.findUnique({ where, include: { skill: true } });
-        if (!current) throw new JobError(404, 'JOB_SKILL_NOT_FOUND', 'Job skill not found.');
+        if (!current) throw new ApiError(404, 'JOB_SKILL_NOT_FOUND', 'Job skill not found.');
         if ((data.isRequired === undefined || data.isRequired === current.isRequired) &&
             (data.importance === undefined || data.importance === current.importance)) return current;
         const updated = await tx.jobSkill.update({ where, data, include: { skill: true } });
@@ -319,7 +314,7 @@ jobsRouter.delete('/:id/skills/:skillId', verifyToken, async (req, res) => {
         await managedJob(tx, jobId);
         const where = { jobId_skillId: { jobId, skillId } };
         const current = await tx.jobSkill.findUnique({ where });
-        if (!current) throw new JobError(404, 'JOB_SKILL_NOT_FOUND', 'Job skill not found.');
+        if (!current) throw new ApiError(404, 'JOB_SKILL_NOT_FOUND', 'Job skill not found.');
         await tx.jobSkill.delete({ where });
         await recordActivity(tx, {
             userId: user.sub, action: 'JOB_SKILL_REMOVED', entityType: 'job', entityId: jobId, jobId,
@@ -329,23 +324,11 @@ jobsRouter.delete('/:id/skills/:skillId', verifyToken, async (req, res) => {
     res.status(204).end();
 });
 
-const jobErrors: ErrorRequestHandler = (error, _req, res, next) => {
-    if (error instanceof JobError) {
-        res.status(error.status).json({ error: error.code, message: error.message });
-        return;
-    }
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2025') {
-            res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Job not found.' });
-            return;
-        }
-        if (error.code === 'P2034' || error.code === 'P2003') {
-            res.status(409).json({ error: 'JOB_CONFLICT', message: 'The job changed concurrently or has related records.' });
-            return;
-        }
-    }
-    next(error);
-};
+const jobErrors = createErrorHandler({
+    notFound: { code: 'JOB_NOT_FOUND', message: 'Job not found.' },
+    writeConflict: { code: 'JOB_CONFLICT', message: 'The job changed concurrently or has related records.' },
+    passThroughUnknown: true,
+});
 
 jobsRouter.use(jobErrors);
 skillsRouter.use(jobErrors);
