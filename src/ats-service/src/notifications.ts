@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { ApiError, createErrorHandler } from './middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
 import { emitNotificationRead } from './websocket/events.js';
@@ -16,8 +17,7 @@ notificationsRouter.get('/', async (req: AuthRequest, res) => {
     const page = positiveInt(req.query.page ?? '1', 100_000);
     const limit = positiveInt(req.query.limit ?? '20', 100);
     if (page === undefined || limit === undefined) {
-        res.status(400).json({ error: 'VALIDATION_FAILED', message: 'Provide a positive page and a limit from 1 to 100.' });
-        return;
+        throw new ApiError(400, 'VALIDATION_FAILED', 'Provide a positive page and a limit from 1 to 100.');
     }
 
     const where = { userId: req.user!.sub };
@@ -49,8 +49,7 @@ notificationsRouter.patch('/read-all', async (req: AuthRequest, res) => {
 notificationsRouter.patch('/:id/read', async (req: AuthRequest, res) => {
     const id = positiveInt(req.params.id, 2_147_483_647);
     if (id === undefined) {
-        res.status(400).json({ error: 'VALIDATION_FAILED', message: 'Notification ID must be a positive integer.' });
-        return;
+        throw new ApiError(400, 'VALIDATION_FAILED', 'Notification ID must be a positive integer.');
     }
 
     const userId = req.user!.sub;
@@ -62,10 +61,14 @@ notificationsRouter.patch('/:id/read', async (req: AuthRequest, res) => {
     });
     const notification = updated ?? await prisma.notification.findFirst({ where });
     if (!notification) {
-        res.status(404).json({ error: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found.' });
-        return;
+        throw new ApiError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found.');
     }
 
     if (updated) emitNotificationRead(userId, { notificationId: id, readAt });
     res.json(notification);
 });
+
+notificationsRouter.use(createErrorHandler({
+    notFound: { code: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found.' },
+    passThroughUnknown: true,
+}));
