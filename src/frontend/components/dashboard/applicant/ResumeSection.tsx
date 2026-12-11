@@ -12,10 +12,9 @@ export default function ResumeSection() {
 	const load = useCallback(async () => {
 		try {
 			const list = await getResumes();
-			const latest = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+			const latest = [...list].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
 			setResume(latest ?? null);
-		} catch (e) {
-			console.error(e);
+		} catch {
 			setError("Could not load your resume.");
 		} finally {
 			setLoading(false);
@@ -74,10 +73,10 @@ export default function ResumeSection() {
 					<button
 					className="max-w-full h-[52px] px-5 rounded-[14px] bg-[#1A1A1A] text-white font-semibold truncate cursor-pointer hover:bg-black"
 					type="button" onClick={onDownload}>
-						{resume.fileName}
+						{resume.originalFilename}
 					</button>
 					<p className="text-sm text-[#1A1A1A]/60">
-						Uploaded {new Date(resume.createdAt).toLocaleDateString()}
+						Uploaded {new Date(resume.uploadedAt).toLocaleDateString()}
 					</p>
 					{/*DELETE endpoint*/}
 					<button type="button" disabled title="Not available yet"
