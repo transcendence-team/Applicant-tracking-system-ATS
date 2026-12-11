@@ -1,14 +1,23 @@
 "use client"
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { getResumes, uploadResume, downloadResume, validateResumeFile, type Resume } from "@/utils/resume";
 
-export default function ResumeSection() {
+type ResumeSectionProps = {
+	initialResume?: Resume | null;
+	initialError?: string;
+};
+
+export default function ResumeSection({
+	initialResume = null,
+	initialError = "",
+}: ResumeSectionProps) {
+	const router = useRouter();
 	const inputRef = useRef<HTMLInputElement>(null);
-	const [resume, setResume] = useState<Resume | null>(null);
-	const [loading, setLoading] = useState(true);
+	const [resume, setResume] = useState<Resume | null>(initialResume);
 	const [busy, setBusy] = useState(false);
 	const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-	const [error, setError] = useState("");
+	const [error, setError] = useState(initialError);
 
 	const load = useCallback(async () => {
 		try {
@@ -17,14 +26,8 @@ export default function ResumeSection() {
 			setResume(latest ?? null);
 		} catch {
 			setError("Could not load your resume.");
-		} finally {
-			setLoading(false);
 		}
 	}, []);
-
-	useEffect(() => {
-		load();
-	}, [load]);
 
 	async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
 		const file = e.target.files?.[0];
@@ -43,6 +46,7 @@ export default function ResumeSection() {
 		try {
 			await uploadResume(file, setUploadProgress);
 			await load();
+			router.refresh();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Upload failed.");
 		} finally {
@@ -60,6 +64,15 @@ export default function ResumeSection() {
 		}
 	}
 
+	const uploadedDate = resume
+		? new Date(resume.uploadedAt).toLocaleDateString("en-GB", {
+			day: "2-digit",
+			month: "short",
+			year: "numeric",
+			timeZone: "UTC",
+		})
+		: "";
+
 	return (
 		<section className="p-6 rounded-[20px] border border-[#D9D9D9]">
 			<div className="flex items-center justify-between mb-4">
@@ -75,9 +88,7 @@ export default function ResumeSection() {
 				<input ref={inputRef} type="file" accept="application/pdf" onChange={onFile} className="hidden" />
 			</div>
 
-			{loading ? (
-				<p className="text-sm text-[#1A1A1A]/60">Loading...</p>
-			) : resume ? (
+			{resume ? (
 				<div className="flex flex-col items-start gap-2">
 					<button
 					className="max-w-full h-[52px] px-5 rounded-[14px] bg-[#1A1A1A] text-white font-semibold truncate cursor-pointer hover:bg-black"
@@ -85,7 +96,7 @@ export default function ResumeSection() {
 						{resume.originalFilename}
 					</button>
 					<p className="text-sm text-[#1A1A1A]/60">
-						Uploaded {new Date(resume.uploadedAt).toLocaleDateString()}
+						Uploaded {uploadedDate}
 					</p>
 					{/*DELETE endpoint*/}
 					<button type="button" disabled title="Not available yet"

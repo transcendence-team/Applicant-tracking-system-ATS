@@ -22,7 +22,7 @@ export type Application = {
 	outcome: ApplicationOutcome;
 };
 
-type ApiApplication = {
+export type ApiApplication = {
 	id: number;
 	jobId: number;
 	resumeId: number | null;
@@ -45,7 +45,7 @@ type ApiApplication = {
 	};
 };
 
-type ApplicationsResponse = {
+export type ApplicationsResponse = {
 	items: ApiApplication[];
 	total: number;
 	page: number;
@@ -62,7 +62,7 @@ function mapStatus(status: ApiApplication["status"]): { stage: 0 | 1 | 2; outcom
 	return { stage: 0, outcome: "pending" };
 }
 
-function toApplication(item: ApiApplication): Application {
+export function toApplication(item: ApiApplication): Application {
 	const { stage, outcome } = mapStatus(item.status);
 	return {
 		id: item.id,

@@ -35,10 +35,12 @@ services:
     environment:
       AUTH_API_URL: ${AUTH_API_URL:-http://auth-api:8080}
       ATS_API_URL: ${ATS_API_URL:-http://ats-api:3000}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY}
     networks:
       - frontend_net
     depends_on:
       - auth-api
+      - ats-api
     deploy:
       resources:
         limits:

@@ -1,11 +1,14 @@
 import Sidebar from "@/components/dashboard/Sidebar";
 import Topbar from "@/components/dashboard/Topbar";
 import { UserProvider } from "@/utils/UserContext";
+import { getServerCurrentUser } from "@/utils/serverFetch";
 
-export default function DashboardLayout({children}: {children: React.ReactNode})
+export default async function DashboardLayout({children}: {children: React.ReactNode})
 {
+	const user = await getServerCurrentUser();
+
 	return (
-		<UserProvider>
+		<UserProvider initialUser={user}>
 		<div className="relative flex h-screen bg-[#1A1A1A]">
 			<Topbar/>
 			<Sidebar/>
