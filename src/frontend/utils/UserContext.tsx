@@ -48,7 +48,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 				const data: CurrentUser = await res.json();
 				if (!cancelled) setUser(data);
 			})
-			.catch((e) => console.error(e))
+			.catch(() => {})
 			.finally(() => { if (!cancelled) setLoading(false); });
 
 		return () => { cancelled = true; };

@@ -1,5 +1,18 @@
 
 
+import { authFetch } from "@/utils/auth";
+
+export type JobSkill = {
+	jobId: number;
+	skillId: number;
+	isRequired: boolean;
+	importance: number | null;
+	skill: {
+		id: number;
+		name: string;
+	};
+};
+
 export type Job = {
 	id: number;
 	title: string;
@@ -36,6 +49,13 @@ export async function getJobs(): Promise<Job[]> {
 	}
 
 	return jobs;
+}
+
+export async function getJobSkills(jobId: number): Promise<JobSkill[]> {
+	const res = await authFetch(`/api/ats/jobs/${jobId}/skills`);
+	if (!res.ok) return [];
+	const data = await res.json();
+	return Array.isArray(data) ? data : [];
 }
 
 export const workArrangementLabels = { HYBRID: "Hybrid", ON_SITE: "On-site", REMOTE: "Remote" } as const;
