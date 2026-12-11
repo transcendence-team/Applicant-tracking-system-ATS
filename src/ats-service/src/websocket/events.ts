@@ -6,6 +6,7 @@ import type {
     ApplicationEventPayload,
     ApplicationMovedPayload,
     JobEventPayload,
+    NotificationDeletedPayload,
     NotificationPayload,
     NotificationReadPayload,
     ServerToClientEvents,
@@ -120,4 +121,11 @@ export function emitNotification(payload: NotificationPayload): void {
  */
 export function emitNotificationRead(userId: string, payload: NotificationReadPayload): void {
     emitToUser(userId, 'notification:read', payload);
+}
+
+/**
+ * Syncs notification deletion across all active connections for a user.
+ */
+export function emitNotificationDeleted(userId: string, payload: NotificationDeletedPayload): void {
+    emitToUser(userId, 'notification:deleted', payload);
 }
