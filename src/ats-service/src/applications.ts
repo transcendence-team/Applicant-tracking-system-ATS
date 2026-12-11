@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { access, mkdir, open, unlink } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { createReadStream } from 'node:fs';
+import { access, chmod, mkdir, open, unlink } from 'node:fs/promises';
+import { basename, resolve } from 'node:path';
 import { Router, type ErrorRequestHandler, type RequestHandler } from 'express';
 import multer from 'multer';
 import { Prisma } from './generated/prisma/client.js';
@@ -29,7 +30,17 @@ const applicantOnly: RequestHandler = (req: AuthRequest, res, next) => {
 
 const maxPdfSize = 10 * 1024 * 1024;
 const upload = multer({
-    storage: multer.memoryStorage(),
+    storage: multer.diskStorage({
+        destination(_req, _file, callback) {
+            const directory = resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads');
+            mkdir(directory, { recursive: true })
+                .then(() => callback(null, directory))
+                .catch(error => callback(error as Error, directory));
+        },
+        filename(_req, _file, callback) {
+            callback(null, `${randomUUID()}.pdf`);
+        },
+    }),
     limits: { fileSize: maxPdfSize, files: 1, fields: 0, parts: 1 },
     fileFilter(_req, file, callback) {
         if (file.mimetype !== 'application/pdf' || !/\.pdf$/i.test(file.originalname)) {
@@ -39,6 +50,33 @@ const upload = multer({
         callback(null, true);
     },
 });
+
+async function hasValidPdfMarkers(filePath: string, fileSize: number): Promise<boolean> {
+    if (fileSize < 10) return false;
+    const handle = await open(filePath, 'r');
+    try {
+        const header = Buffer.alloc(10);
+        const { bytesRead: headerBytes } = await handle.read(header, 0, header.length, 0);
+        if (!/^%PDF-\d\.\d[\r\n]/.test(header.subarray(0, headerBytes).toString('latin1'))) {
+            return false;
+        }
+
+        const tailLength = Math.min(1024, fileSize);
+        const tail = Buffer.alloc(tailLength);
+        const { bytesRead: tailBytes } = await handle.read(tail, 0, tailLength, fileSize - tailLength);
+        return /%%EOF\s*$/.test(tail.subarray(0, tailBytes).toString('latin1'));
+    } finally {
+        await handle.close();
+    }
+}
+
+async function computeFileSha256(filePath: string): Promise<string> {
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(filePath)) {
+        hash.update(chunk);
+    }
+    return hash.digest('hex');
+}
 
 const submissionErrors: ErrorRequestHandler = (error, _req, res, next) => {
     if (error instanceof SubmissionError) {
@@ -65,37 +103,36 @@ resumesRouter.post('/', applicantOnly, (req, res, next) => {
     });
 }, async (req: AuthRequest, res) => {
     const file = req.file;
-    if (!file || !/^%PDF-\d\.\d[\r\n]/.test(file.buffer.subarray(0, 10).toString('latin1')) ||
-        !/%%EOF\s*$/.test(file.buffer.subarray(-1024).toString('latin1'))) {
+    if (!file) {
         throw new SubmissionError(400, 'INVALID_PDF', 'A PDF with a valid header and end marker is required.');
     }
 
-    const directory = resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads');
-    const storagePath = `${randomUUID()}.pdf`;
-    const filePath = join(directory, storagePath);
-    await mkdir(directory, { recursive: true });
-    const handle = await open(filePath, 'wx', 0o600);
     let resume;
     try {
-        try {
-            await handle.writeFile(file.buffer);
-        } finally {
-            await handle.close();
+        await chmod(file.path, 0o600);
+        if (!(await hasValidPdfMarkers(file.path, file.size))) {
+            throw new SubmissionError(400, 'INVALID_PDF', 'A PDF with a valid header and end marker is required.');
         }
+
+        const fileHash = await computeFileSha256(file.path);
         resume = await prisma.resume.create({
             data: {
                 userId: req.user!.sub,
                 originalFilename: file.originalname,
-                storagePath,
+                storagePath: file.filename,
                 mimeType: file.mimetype,
                 fileSize: file.size,
-                fileHash: createHash('sha256').update(file.buffer).digest('hex'),
+                fileHash,
                 extraction: { create: {} },
             },
             select: { id: true, userId: true, originalFilename: true, uploadedAt: true },
         });
     } catch (error) {
-        await unlink(filePath).catch(cleanupError => console.error('Resume cleanup failed:', cleanupError.code));
+        await unlink(file.path).catch(cleanupError => {
+            if (cleanupError.code !== 'ENOENT') {
+                console.error('Resume cleanup failed:', cleanupError.code);
+            }
+        });
         throw error;
     }
     res.status(201).json({ resume });
