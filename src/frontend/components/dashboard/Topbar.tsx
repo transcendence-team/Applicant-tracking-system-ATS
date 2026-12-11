@@ -1,13 +1,9 @@
 "use client"
-import { useCurrentUser } from "@/utils/useCurrentUser";
+import { useCurrentUser, getInitials } from "@/utils/UserContext";
 
 export default function TopBar() {
-	const user = useCurrentUser();
-
-	const initials = user
-		? ((user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? "")).toUpperCase() ||
-			(user.email[0]?.toUpperCase() ?? "")
-		: "";
+	const {user} = useCurrentUser();
+	const initials = getInitials(user);
 
 	return (
 		<header className="h-[60px] pl-6 pr-12 flex items-center justify-between absolute inset-x-0 top-12 z-10 pointer-events-none">
