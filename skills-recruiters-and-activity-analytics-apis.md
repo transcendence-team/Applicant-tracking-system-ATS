@@ -4,7 +4,7 @@ All routes below are under `/api/ats`.
 
 | Route | Behavior |
 | --- | --- |
-| `GET /skills` | Lists the skill catalog for HR and admins. Supports `page` and `limit`. |
+| `GET /skills` | Lists the skill catalog for authenticated users (applicants, HR, and admins). Supports `page` and `limit`. |
 | `GET /jobs/:id/skills` | Lists skills attached to the job. Public callers can see open jobs, and HR and admins can see all jobs. |
 | `POST /jobs/:id/skills` | Attaches a catalog skill using `skillId`, optional `isRequired`, and optional `importance`. |
 | `PATCH /jobs/:id/skills/:skillId` | Updates `isRequired` or `importance`. Send null to clear importance. |
