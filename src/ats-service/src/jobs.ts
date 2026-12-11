@@ -164,7 +164,7 @@ jobsRouter.post('/', verifyToken, async (req, res) => {
     const { title, ...fields } = jobFields(req.body);
     if (!title) invalid('title is required.');
     checkSalary(fields);
-    if (!fields.workArrangement) invalid('workArrangement is required. Choose HYBRID or ON_SITE.');
+    if (!fields.workArrangement) invalid('workArrangement is required. Choose HYBRID, ON_SITE, or REMOTE.');
     const job = await prisma.$transaction(async tx => {
         const job = await tx.job.create({ data: { title, ...fields, createdBy: user.sub } });
         await recordActivity(tx, {
