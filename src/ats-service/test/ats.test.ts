@@ -9,8 +9,9 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import express, { type ErrorRequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
-import { applicationsRouter, resumesRouter } from '../src/applications.js';
-import { jobsRouter } from '../src/jobs.js';
+import { applicationsRouter } from '../src/routes/applications.js';
+import { jobsRouter } from '../src/routes/jobs.js';
+import { resumesRouter } from '../src/routes/resumes.js';
 import type { UserRole } from '../src/middleware/verifyToken.js';
 import { prisma } from '../src/prisma.js';
 
