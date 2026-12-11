@@ -76,7 +76,9 @@ function jobFields(body: unknown): Partial<JobFields> {
             case 'employmentType':
                 result.employmentType = value === null ? null : enumValue(value, Object.values(EmploymentType), key);
                 break;
-            case 'workArrangement': result.workArrangement = enumValue(value, Object.values(WorkArrangement), key); break;
+            case 'workArrangement':
+                result.workArrangement = value === null ? null : enumValue(value, Object.values(WorkArrangement), key);
+                break;
             case 'status': result.status = enumValue(value, Object.values(JobStatus), key); break;
             case 'salaryMin':
             case 'salaryMax': result[key] = value === null ? null : salary(value, key); break;
@@ -105,7 +107,7 @@ function staffUser(req: AuthRequest) {
 
 function canManage(req: AuthRequest, createdBy: string) {
     const user = staffUser(req);
-    if (user.role !== 'ROLE_ADMIN' && user.sub.toLowerCase() !== createdBy) {
+    if (user.role !== 'ROLE_ADMIN' && user.sub.toLowerCase() !== createdBy.toLowerCase()) {
         throw new JobError(403, 'FORBIDDEN', 'Only the job creator or an admin can modify this job.');
     }
 }
