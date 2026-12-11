@@ -1,6 +1,9 @@
-package com.ats.auth;
+package com.ats.auth.api;
 
+import com.ats.auth.AuthServiceApplication;
 import com.ats.auth.AuthServiceApplication.ApiException;
+import com.ats.auth.document.User;
+import com.ats.auth.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -103,6 +106,7 @@ public class Me {
                     throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email is already registered: " + newEmail);
                 }
                 user.setEmail(newEmail);
+                user.setEmailVerified(false);
             }
         }
 

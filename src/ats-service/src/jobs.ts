@@ -3,6 +3,7 @@ import { EmploymentType, JobStatus } from './generated/prisma/enums.js';
 import { Prisma } from './generated/prisma/client.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
+import { emitJobEvent } from './websocket/events.js';
 
 const maxInt = 2_147_483_647;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -135,12 +136,27 @@ jobsRouter.get('/:id', optionalToken, async (req, res) => {
     res.json(job);
 });
 
+/** Formats a job record into a WebSocket event payload and broadcasts it. */
+function broadcastJob(
+    event: 'job:created' | 'job:updated' | 'job:deleted',
+    job: { id: number; title: string; status: JobStatus; createdBy: string; updatedAt: Date },
+): void {
+    emitJobEvent(event, {
+        jobId: job.id,
+        title: job.title,
+        status: job.status,
+        createdBy: job.createdBy,
+        updatedAt: job.updatedAt.toISOString(),
+    });
+}
+
 jobsRouter.post('/', verifyToken, async (req, res) => {
     const user = staffUser(req);
     const { title, ...fields } = jobFields(req.body);
     if (!title) invalid('title is required.');
     checkSalary(fields);
     const job = await prisma.job.create({ data: { title, ...fields, createdBy: user.sub } });
+    broadcastJob('job:created', job);
     res.location(`/api/ats/jobs/${job.id}`).status(201).json(job);
 });
 
@@ -155,13 +171,14 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
         checkSalary({ ...current, ...data });
         return tx.job.update({ where: { id }, data });
     }, { isolationLevel: 'Serializable' });
+    broadcastJob('job:updated', job);
     res.json(job);
 });
 
 jobsRouter.delete('/:id', verifyToken, async (req, res) => {
     staffUser(req);
     const id = integer(req.params.id, 'id');
-    await prisma.$transaction(async tx => {
+    const deletedJob = await prisma.$transaction(async tx => {
         // Lock the parent before checking its foreign-key references.
         await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${id} FOR UPDATE`;
         const job = await tx.job.findUnique({ where: { id } });
@@ -171,7 +188,9 @@ jobsRouter.delete('/:id', verifyToken, async (req, res) => {
             throw new JobError(409, 'JOB_HAS_APPLICATIONS', 'Archive jobs with applications instead.');
         }
         await tx.job.delete({ where: { id } });
+        return job;
     }, { isolationLevel: 'ReadCommitted' });
+    broadcastJob('job:deleted', { ...deletedJob, updatedAt: new Date() });
     res.status(204).end();
 });
 

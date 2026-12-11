@@ -2,12 +2,12 @@ spring:
   application:
     name: auth-service
   mongodb:
-    uri: mongodb://${AUTH_DB_USER}:${AUTH_DB_PASS}@${AUTH_DB_HOST:auth_db}:27017/${AUTH_DB_NAME}?authSource=admin
+    uri: mongodb://${AUTH_DB_USER}:${AUTH_DB_PASS}@${AUTH_DB_HOST:auth_db}:${AUTH_DB_PORT:27017}/${AUTH_DB_NAME}?authSource=admin
     representation:
       uuid: standard
   data:
     mongodb:
-      uri: mongodb://${AUTH_DB_USER}:${AUTH_DB_PASS}@${AUTH_DB_HOST:auth_db}:27017/${AUTH_DB_NAME}?authSource=admin
+      uri: mongodb://${AUTH_DB_USER}:${AUTH_DB_PASS}@${AUTH_DB_HOST:auth_db}:${AUTH_DB_PORT:27017}/${AUTH_DB_NAME}?authSource=admin
       auto-index-creation: true
       uuid-representation: standard
   mail:
@@ -36,3 +36,18 @@ oauth:
     client-id: ${FT_CLIENT_ID:}
     client-secret: ${FT_CLIENT_SECRET:}
     redirect-uri: ${FT_REDIRECT_URI:https://localhost/login}
+
+app:
+  base-url: ${APP_BASE_URL:https://localhost}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: auth-service

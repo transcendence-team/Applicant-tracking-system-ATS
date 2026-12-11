@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, unlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { access, mkdir, open, unlink } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { Router, type ErrorRequestHandler, type RequestHandler } from 'express';
 import multer from 'multer';
 import { Prisma } from './generated/prisma/client.js';
@@ -51,7 +51,8 @@ const submissionErrors: ErrorRequestHandler = (error, _req, res, next) => {
 };
 
 export const resumesRouter = Router();
-resumesRouter.post('/', verifyToken, applicantOnly, (req, res, next) => {
+resumesRouter.use(verifyToken);
+resumesRouter.post('/', applicantOnly, (req, res, next) => {
     upload.single('file')(req, res, error => {
         if (error instanceof SubmissionError) return next(error);
         if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
@@ -97,6 +98,43 @@ resumesRouter.post('/', verifyToken, applicantOnly, (req, res, next) => {
     }
     res.status(201).json({ resume });
 });
+
+resumesRouter.get('/', applicantOnly, async (req: AuthRequest, res) => {
+    const items = await prisma.resume.findMany({
+        where: { userId: req.user!.sub },
+        orderBy: [{ uploadedAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, userId: true, originalFilename: true, uploadedAt: true, fileSize: true },
+    });
+    res.json({ items });
+});
+
+resumesRouter.get('/:id/download', async (req: AuthRequest, res) => {
+    const user = req.user!;
+    const id = positiveInt(req.params.id, 'id');
+    const resume = await prisma.resume.findFirst({
+        where: isStaffRole(user.role) ? { id } : { id, userId: user.sub },
+        select: { id: true, originalFilename: true, storagePath: true, mimeType: true },
+    });
+    if (!resume) throw new SubmissionError(404, 'RESUME_NOT_FOUND', 'Resume not found.');
+
+    const uploadRoot = resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads');
+    const filePath = resolve(uploadRoot, resume.storagePath);
+    if (!filePath.startsWith(uploadRoot + '/')) {
+        throw new SubmissionError(404, 'RESUME_NOT_FOUND', 'Resume file not found.');
+    }
+    try {
+        await access(filePath);
+    } catch {
+        throw new SubmissionError(404, 'RESUME_FILE_MISSING', 'Resume file is not available on disk.');
+    }
+
+    const safeName = basename(resume.originalFilename).replace(/["\r\n]/g, '_');
+    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    res.setHeader('Content-Type', resume.mimeType || 'application/pdf');
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
+    res.sendFile(filePath);
+});
+
 resumesRouter.use(submissionErrors);
 
 function isId(value: unknown): value is number {
@@ -149,12 +187,41 @@ function applicationNotFound(): never {
     throw new SubmissionError(404, 'APPLICATION_NOT_FOUND', 'Application not found.');
 }
 
+const staffAiAnalysisInclude = {
+    aiAnalyses: {
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 1,
+        select: {
+            id: true,
+            applicationId: true,
+            analysisStatus: true,
+            matchScore: true,
+            recommendation: true,
+            summary: true,
+            completedAt: true,
+            skillMatches: {
+                select: {
+                    id: true,
+                    skillId: true,
+                    matchType: true,
+                    skill: { select: { id: true, name: true } },
+                },
+            },
+        },
+    },
+} satisfies Prisma.ApplicationInclude;
+
+function applicationInclude(staff: boolean): Prisma.ApplicationInclude {
+    return staff ? { ...applicationRelations, ...staffAiAnalysisInclude } : applicationRelations;
+}
+
 export const applicationsRouter = Router();
 applicationsRouter.use(verifyToken);
 
 applicationsRouter.get('/', async (req: AuthRequest, res) => {
     const page = positiveInt(req.query.page ?? '1', 'page', 100_000);
     const limit = positiveInt(req.query.limit ?? '20', 'limit', 100);
+    const staff = isStaffRole(req.user!.role);
     const where: Prisma.ApplicationWhereInput = {
         ...visibleApplications(req.user!),
         ...(req.query.jobId === undefined ? {} : { jobId: positiveInt(req.query.jobId, 'jobId') }),
@@ -162,7 +229,7 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
     };
     const [items, total] = await prisma.$transaction([
         prisma.application.findMany({
-            where, include: applicationRelations, orderBy: { id: 'desc' },
+            where, include: applicationInclude(staff), orderBy: { id: 'desc' },
             skip: (page - 1) * limit, take: limit,
         }),
         prisma.application.count({ where }),
@@ -176,7 +243,7 @@ applicationsRouter.get('/:id', async (req: AuthRequest, res) => {
     const application = await prisma.application.findFirst({
         where: { id, ...visibleApplications(req.user!) },
         include: {
-            ...applicationRelations,
+            ...applicationInclude(staff),
             history: {
                 orderBy: [{ changedAt: 'asc' }, { id: 'asc' }],
                 select: {
@@ -338,6 +405,28 @@ applicationsRouter.patch('/:id/status', async (req: AuthRequest, res) => {
         changedAt: application.updatedAt.toISOString(),
     });
     publishNotifications(notifications);
+});
+
+applicationsRouter.post('/:id/reanalyze', async (req: AuthRequest, res) => {
+    const user = req.user!;
+    if (!isStaffRole(user.role)) throw new SubmissionError(403, 'FORBIDDEN', 'HR or admin access is required.');
+    const id = positiveInt(req.params.id, 'id');
+    const application = await prisma.application.findUnique({
+        where: { id },
+        include: {
+            job: { include: { skills: { include: { skill: true } }, recruiters: true } },
+            resume: true,
+        },
+    });
+    if (!application) applicationNotFound();
+    if (!application.resume) {
+        throw new SubmissionError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
+    }
+    const analysis = await prisma.aiAnalysis.create({
+        data: { applicationId: application.id, analysisStatus: 'PENDING' },
+    });
+    res.status(202).json(analysis);
+    void analyzeApplication(analysis.id, application.id, application.job, application.resume);
 });
 
 applicationsRouter.use(submissionErrors);

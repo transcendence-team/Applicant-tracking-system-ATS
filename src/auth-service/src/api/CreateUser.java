@@ -1,6 +1,9 @@
-package com.ats.auth;
+package com.ats.auth.api;
 
+import com.ats.auth.AuthServiceApplication;
 import com.ats.auth.AuthServiceApplication.ApiException;
+import com.ats.auth.document.User;
+import com.ats.auth.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -76,7 +79,9 @@ public class CreateUser {
         String hash = passwordEncoder.encode(req.password());
         String firstName = req.firstName().trim();
         String lastName = req.lastName().trim();
-        userRepository.save(new User(email, hash, req.role(), firstName, lastName));
+        User user = new User(email, hash, req.role(), firstName, lastName);
+        user.setEmailVerified(true);
+        userRepository.save(user);
 
         return "User created successfully with role: " + req.role();
     }
