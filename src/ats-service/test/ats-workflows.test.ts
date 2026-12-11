@@ -10,6 +10,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import { applicationsRouter, resumesRouter } from '../src/applications.js';
+import { analyticsRouter } from '../src/analytics.js';
 import { jobsRouter } from '../src/jobs.js';
 import type { UserRole } from '../src/middleware/verifyToken.js';
 import { notificationsRouter } from '../src/notifications.js';
@@ -191,6 +192,7 @@ before(async () => {
     const app = express();
     app.use(express.json());
     app.use('/api/ats/jobs', jobsRouter);
+    app.use('/api/ats/analytics', analyticsRouter);
     app.use('/api/ats/resumes', resumesRouter);
     app.use('/api/ats/applications', applicationsRouter);
     app.use('/api/ats/notifications', notificationsRouter);
@@ -251,32 +253,51 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const badSalary = await api('/api/ats/jobs', {
             method: 'POST',
             token: tokenFor(hrUserId, 'ROLE_HR'),
-            body: JSON.stringify({ title: 'Bad Salary', salaryMin: 100, salaryMax: 50 }),
+            body: JSON.stringify({ title: 'Bad Salary', workArrangement: 'ON_SITE', salaryMin: 100, salaryMax: 50 }),
         });
         assert.equal(badSalary.status, 400);
         assert.equal((await badSalary.json()).error, 'VALIDATION_FAILED');
 
         // Create an OPEN job (broadcasts to both staff and applicants) and link seeded TypeScript skill
+        for (const workArrangement of [undefined, null, 'REMOTE']) {
+            const invalidArrangement = await api('/api/ats/jobs', {
+                method: 'POST',
+                token: tokenFor(hrUserId, 'ROLE_HR'),
+                body: JSON.stringify({ title: 'Invalid arrangement', workArrangement }),
+            });
+            assert.equal(invalidArrangement.status, 400);
+        }
+
         const openTitle = `Open Backend Role ${randomUUID().slice(0, 8)}`;
         const openCreate = await api('/api/ats/jobs', {
             method: 'POST',
             token: tokenFor(hrUserId, 'ROLE_HR'),
             body: JSON.stringify({
                 title: openTitle,
+                workArrangement: 'HYBRID',
                 status: 'OPEN',
                 employmentType: 'FULL_TIME',
+                location: openTitle,
                 description: 'Build reliable ATS services',
             }),
         });
         assert.equal(openCreate.status, 201);
         const openJob = await openCreate.json();
+        assert.equal(openJob.workArrangement, 'HYBRID');
         openJobId = openJob.id;
         createdJobIds.push(openJobId);
 
         const tsSkill = await prisma.skill.findUniqueOrThrow({ where: { name: 'TypeScript' } });
-        await prisma.jobSkill.create({
-            data: { jobId: openJobId, skillId: tsSkill.id, isRequired: true },
+        const addSkill = await api(`/api/ats/jobs/${openJobId}/skills`, {
+            method: 'POST',
+            token: tokenFor(hrUserId, 'ROLE_HR'),
+            body: JSON.stringify({ skillId: tsSkill.id, isRequired: true }),
         });
+        assert.equal(addSkill.status, 201);
+        assert.equal((await addSkill.json()).skillId, tsSkill.id);
+        assert.equal(await prisma.auditLog.count({
+            where: { userId: hrUserId, entityType: 'job', entityId: openJobId, action: 'JOB_SKILL_ADDED' },
+        }), 1);
 
         await hrJobsCreated.waitFor(e => e.jobId === openJobId && e.status === 'OPEN');
         await applicantJobsCreated.waitFor(e => e.jobId === openJobId && e.status === 'OPEN');
@@ -286,7 +307,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const draftCreate = await api('/api/ats/jobs', {
             method: 'POST',
             token: tokenFor(hrUserId, 'ROLE_HR'),
-            body: JSON.stringify({ title: draftTitle, status: 'DRAFT' }),
+            body: JSON.stringify({ title: draftTitle, workArrangement: 'ON_SITE', status: 'DRAFT' }),
         });
         assert.equal(draftCreate.status, 201);
         draftJobId = (await draftCreate.json()).id;
@@ -303,6 +324,20 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const hrList = await (await api('/api/ats/jobs?limit=100', { token: tokenFor(hrUserId, 'ROLE_HR') })).json();
         assert.ok(hrList.items.some((j: { id: number }) => j.id === draftJobId));
 
+        const filters = new URLSearchParams({
+            skillId: String(tsSkill.id),
+            location: openTitle.toLowerCase(),
+            employmentType: 'FULL_TIME',
+            status: 'OPEN',
+            dateFrom: openJob.createdAt,
+            dateTo: openJob.createdAt,
+        });
+        const filtered = await api(`/api/ats/jobs?${filters}`);
+        assert.equal(filtered.status, 200);
+        const result = await filtered.json();
+        assert.deepEqual(result.items.map((job: { id: number }) => job.id), [openJobId]);
+        assert.equal(result.total, 1);
+
         // Non-creator HR cannot modify job, whereas ADMIN can
         const otherHrPatch = await api(`/api/ats/jobs/${draftJobId}`, {
             method: 'PATCH',
@@ -314,16 +349,18 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const adminPatch = await api(`/api/ats/jobs/${draftJobId}`, {
             method: 'PATCH',
             token: tokenFor(adminUserId, 'ROLE_ADMIN'),
-            body: JSON.stringify({ location: 'Paris' }),
+            body: JSON.stringify({ location: 'Paris', workArrangement: 'HYBRID' }),
         });
         assert.equal(adminPatch.status, 200);
-        assert.equal((await adminPatch.json()).location, 'Paris');
+        const updatedDraft = await adminPatch.json();
+        assert.equal(updatedDraft.location, 'Paris');
+        assert.equal(updatedDraft.workArrangement, 'HYBRID');
 
         // Delete a temporary unused DRAFT job and verify 204 + job:deleted broadcast
         const tempCreate = await api('/api/ats/jobs', {
             method: 'POST',
             token: tokenFor(hrUserId, 'ROLE_HR'),
-            body: JSON.stringify({ title: `Temp ${randomUUID().slice(0, 8)}`, status: 'DRAFT' }),
+            body: JSON.stringify({ title: `Temp ${randomUUID().slice(0, 8)}`, workArrangement: 'ON_SITE', status: 'DRAFT' }),
         });
         const tempJobId = (await tempCreate.json()).id;
         createdJobIds.push(tempJobId);
@@ -452,6 +489,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             token: tokenFor(hrUserId, 'ROLE_HR'),
             body: JSON.stringify({
                 title: `Expired ${randomUUID().slice(0, 8)}`,
+                workArrangement: 'ON_SITE',
                 status: 'OPEN',
                 deadline: '2020-01-01T00:00:00Z',
             }),
@@ -475,7 +513,34 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             body: JSON.stringify({ jobId: openJobId, resumeId: resumeAId, coverLetter: 'Excited to apply' }),
         });
         assert.equal(submitA.status, 201);
-        applicationAId = (await submitA.json()).id;
+        const submitted = await submitA.json();
+        applicationAId = submitted.id;
+        const job = await prisma.job.findUniqueOrThrow({ where: { id: openJobId }, include: { skills: true } });
+        const filters = new URLSearchParams({
+            skillId: String(job.skills[0].skillId),
+            location: job.title.toLowerCase(),
+            employmentType: 'FULL_TIME',
+            status: 'Applied',
+            dateFrom: submitted.appliedAt,
+            dateTo: submitted.appliedAt,
+        });
+        const filtered = await api(`/api/ats/applications?${filters}`, {
+            token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+        });
+        assert.equal(filtered.status, 200);
+        const result = await filtered.json();
+        assert.deepEqual(result.items.map((application: { id: number }) => application.id), [applicationAId]);
+        assert.equal(result.total, 1);
+
+        const analyticsPath = `/api/ats/analytics?jobId=${openJobId}`;
+        const analyticsResponse = await api(analyticsPath, { token: tokenFor(hrUserId, 'ROLE_HR') });
+        assert.equal(analyticsResponse.status, 200);
+        const analytics = await analyticsResponse.json();
+        assert.equal(analytics.totalApplications, 1);
+        assert.ok(analytics.pipeline.some((stage: { name: string; count: number }) => stage.name === 'Applied' && stage.count === 1));
+        assert.ok(analytics.activity.some((event: { eventType: string; count: number }) =>
+            event.eventType === 'APPLICATION_CREATED' && event.count === 1));
+        assert.equal((await api(analyticsPath, { token: tokenFor(applicantAId, 'ROLE_APPLICANT') })).status, 403);
 
         // Deleting a job that now has applications must conflict with 409
         const conflictDelete = await api(`/api/ats/jobs/${openJobId}`, {
