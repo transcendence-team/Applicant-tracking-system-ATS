@@ -1,0 +1,94 @@
+"use client"
+import { useEffect, useState } from "react";
+import { authFetch } from "@/utils/auth";
+import { useCurrentUser, type CurrentUser } from "@/utils/UserContext";
+import Input from "@/components/ui/Input";
+import Button from "@/components/ui/Button";
+
+function toForm(user: CurrentUser | null) {
+	return {
+		firstName: user?.firstName ?? "",
+		lastName: user?.lastName ?? "",
+		phone: user?.phone ?? "",
+		location: user?.location ?? "",
+		jobTitle: user?.jobTitle ?? "",
+		linkedinUrl: user?.linkedinUrl ?? "",
+		githubUrl: user?.githubUrl ?? "",
+		portfolioUrl: user?.portfolioUrl ?? "",
+		bio: user?.bio ?? "",
+	};
+}
+
+export default function ProfileForm() {
+	const { user, setUser } = useCurrentUser();
+	const [form, setForm] = useState(toForm(null));
+	const [saving, setSaving] = useState(false);
+	const [message, setMessage] = useState("");
+
+	useEffect(() => {
+		setForm(toForm(user));
+	}, [user]);
+
+	const changed = JSON.stringify(form) !== JSON.stringify(toForm(user));
+
+	function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
+		setForm({ ...form, [e.target.name]: e.target.value });
+		setMessage("");
+	}
+
+	const field = (name: keyof typeof form) => ({ name, value: form[name], onChange: handleChange });
+
+	async function handleSubmit(e: React.FormEvent) {
+		e.preventDefault();
+		setSaving(true);
+		try {
+			const res = await authFetch("/api/auth/me", {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(form),
+			});
+			if (!res.ok) {
+				const err = await res.json().catch(() => null);
+				setMessage(err?.message ?? "Could not save your changes.");
+				return;
+			}
+			setUser(await res.json());
+			setMessage("Changes saved.");
+		} catch {
+			setMessage("Could not save your changes.");
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	return (
+		<form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+			<Input label="First name" required {...field("firstName")} />
+			<Input label="Email" name="email" value={user?.email ?? ""} readOnly disabled />
+			<Input label="Last name" required {...field("lastName")} />
+			<Input label="Phone number" {...field("phone")} />
+			<Input label="Location" {...field("location")} />
+			<Input label="LinkedIn URL" {...field("linkedinUrl")} />
+			<Input label="GitHub URL" {...field("githubUrl")} />
+			<Input label="Portfolio URL" {...field("portfolioUrl")} />
+			<Input label="Job title" {...field("jobTitle")} />
+
+			<div className="md:col-span-2 flex flex-col gap-1">
+				<label htmlFor="bio" className="text-base font-semibold">Bio</label>
+				<textarea
+					id="bio"
+					rows={6}
+					className="p-4 rounded-[14px] bg-[#EDEDED] text-lg outline-none focus:ring-2 focus:ring-[#1A1A1A]"
+					{...field("bio")}
+				/>
+			</div>
+
+			<div className="md:col-span-2 flex items-center gap-4">
+				<Button type="submit" disabled={saving || !changed}>
+					{saving ? "Saving..." : "Save changes"}
+				</Button>
+				{message && <p className="text-sm">{message}</p>}
+			</div>
+		</form>
+	);
+}

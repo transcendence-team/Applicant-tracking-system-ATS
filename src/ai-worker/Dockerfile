@@ -8,7 +8,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN adduser --disabled-password --gecos "" appuser
+RUN adduser --disabled-password --gecos "" appuser \
+    && mkdir -p /resume-uploads \
+    && chown appuser:appuser /resume-uploads
 COPY --chown=appuser:appuser . .
 USER appuser
 
