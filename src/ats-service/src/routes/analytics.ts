@@ -25,7 +25,7 @@ analyticsRouter.get('/', verifyToken, async (req: AuthRequest, res) => {
         });
         const activity = await tx.activityEvent.groupBy({
             by: ['eventType'],
-            where: jobId === undefined ? {} : { metadata: { path: ['jobId'], equals: jobId } },
+            where: jobId === undefined ? {} : { jobId },
             orderBy: { eventType: 'asc' },
             _count: { _all: true },
         });
