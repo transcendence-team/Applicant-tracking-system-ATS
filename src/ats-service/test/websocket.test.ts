@@ -11,10 +11,12 @@ import {
     emitApplicationMoved,
     emitJobEvent,
     emitNotification,
+    emitNotificationDeleted,
 } from '../src/websocket/events.js';
 import { closeWebSocket, initWebSocket } from '../src/websocket/index.js';
 import type {
     ClientToServerEvents,
+    NotificationDeletedPayload,
     ServerToClientEvents,
     SubscribeAck,
 } from '../src/websocket/types.js';
@@ -295,4 +297,27 @@ describe('ATS WebSocket server (/api/ats/ws)', () => {
         assert.equal((await hrAiReady).matchScore, 91.5);
         await noAiForA;
     });
+    
+    it('syncs notification:deleted across multiple tabs for the same user only', async () => {
+        const userATab1 = await connectClient({ token: userToken(APPLICANT_A_UUID, 'ROLE_APPLICANT') });
+        const userATab2 = await connectClient({ token: userToken(APPLICANT_A_UUID, 'ROLE_APPLICANT') });
+        const userB = await connectClient({ token: userToken(APPLICANT_B_UUID, 'ROLE_APPLICANT') });
+
+        const tab1Promise = waitForEvent(userATab1, 'notification:deleted');
+        const tab2Promise = waitForEvent(userATab2, 'notification:deleted');
+        const noneForB = expectNoEvent(userB, 'notification:deleted');
+
+        const payload: NotificationDeletedPayload = {
+            notificationId: 42,
+            deletedAt: new Date().toISOString(),
+        };
+
+        emitNotificationDeleted(APPLICANT_A_UUID, payload);
+
+        const [recv1, recv2] = await Promise.all([tab1Promise, tab2Promise]);
+        await noneForB;
+        assert.deepEqual(recv1, payload);
+        assert.deepEqual(recv2, payload);
+    });
+    
 });
