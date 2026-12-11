@@ -320,11 +320,13 @@ model ActivityEvent {
   eventType  String   @map("event_type")
   entityType String?  @map("entity_type")
   entityId   Int?     @map("entity_id")
+  jobId      Int?     @map("job_id")
   metadata   Json?
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@index([userId])
   @@index([eventType])
+  @@index([jobId, eventType])
   @@map("activity_events")
 }
 
