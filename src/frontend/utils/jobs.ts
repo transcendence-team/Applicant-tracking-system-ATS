@@ -6,6 +6,7 @@ export type Job = {
 	description: string | null;
 	location: string | null;
 	employmentType: string | null;
+	workArrangement: "HYBRID" | "ON_SITE" | null;
 	salaryMin: number | null;
 	salaryMax: number | null;
 	publishedAt: string | null;
@@ -36,6 +37,8 @@ export async function getJobs(): Promise<Job[]> {
 
 	return jobs;
 }
+
+export const workArrangementLabels = { HYBRID: "Hybrid", ON_SITE: "On-site" } as const;
 
 export function formatEmploymentType(type: string): string {
 	const text = type.replace(/_/g, " ").toLowerCase();

@@ -120,7 +120,8 @@ function renderJobs() {
     title.textContent = job.title;
     const meta = document.createElement('div');
     meta.className = 'job-meta';
-    meta.textContent = `#${job.id} · ${job.location || 'Location not specified'} · ${(job.employmentType || 'Unspecified').replaceAll('_', ' ')}`;
+    const arrangement = { HYBRID: 'Hybrid', ON_SITE: 'On-site' }[job.workArrangement];
+    meta.textContent = `#${job.id} · ${job.location || 'Location not specified'} · ${(job.employmentType || 'Unspecified').replaceAll('_', ' ')}${arrangement ? ' · ' + arrangement : ''}`;
     details.append(title, meta);
     const buttons = document.createElement('div');
     buttons.className = 'job-actions';
@@ -161,7 +162,7 @@ async function loadJobs(inspect = true) {
 function fillJob(job) {
   const form = $('job-form');
   form.reset();
-  for (const name of ['id', 'title', 'description', 'location', 'employmentType', 'status', 'salaryMin', 'salaryMax']) form.elements[name].value = job[name] ?? '';
+  for (const name of ['id', 'title', 'description', 'location', 'employmentType', 'workArrangement', 'status', 'salaryMin', 'salaryMax']) form.elements[name].value = job[name] ?? '';
   if (job.deadline) {
     const date = new Date(job.deadline);
     form.elements.deadline.value = new Date(date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -199,7 +200,7 @@ $('job-form').addEventListener('submit', event => {
   action('Saving posting…', async () => {
     const form = event.target.elements;
     const data = { title: form.title.value.trim(), description: form.description.value || null, location: form.location.value || null,
-      employmentType: form.employmentType.value || null, status: form.status.value,
+      employmentType: form.employmentType.value || null, workArrangement: form.workArrangement.value, status: form.status.value,
       salaryMin: form.salaryMin.value === '' ? null : Number(form.salaryMin.value), salaryMax: form.salaryMax.value === '' ? null : Number(form.salaryMax.value),
       deadline: form.deadline.value ? new Date(form.deadline.value).toISOString() : null };
     if (data.salaryMin !== null && data.salaryMax !== null && data.salaryMin > data.salaryMax) throw new Error('Minimum salary must not exceed maximum salary.');

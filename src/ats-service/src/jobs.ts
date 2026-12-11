@@ -1,9 +1,11 @@
 import { Router, type ErrorRequestHandler, type RequestHandler } from 'express';
-import { EmploymentType, JobStatus } from './generated/prisma/enums.js';
+import { EmploymentType, JobStatus, WorkArrangement } from './generated/prisma/enums.js';
 import { Prisma } from './generated/prisma/client.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
-import { emitJobEvent } from './websocket/events.js';
+import { recordActivity } from './activity.js';
+import { jobSearchFilters, searchDateRange } from './searchFilters.js';
+import { emitJobEvent, emitNotification } from './websocket/events.js';
 
 const maxInt = 2_147_483_647;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -74,6 +76,7 @@ function jobFields(body: unknown): Partial<JobFields> {
             case 'employmentType':
                 result.employmentType = value === null ? null : enumValue(value, Object.values(EmploymentType), key);
                 break;
+            case 'workArrangement': result.workArrangement = enumValue(value, Object.values(WorkArrangement), key); break;
             case 'status': result.status = enumValue(value, Object.values(JobStatus), key); break;
             case 'salaryMin':
             case 'salaryMax': result[key] = value === null ? null : salary(value, key); break;
@@ -121,7 +124,13 @@ export const jobsRouter = Router();
 jobsRouter.get('/', optionalToken, async (req, res) => {
     const page = integer(req.query.page ?? '1', 'page', 100_000);
     const limit = integer(req.query.limit ?? '20', 'limit', 100);
-    const where = visibleJobs(req);
+    const { status } = req.query;
+    const where: Prisma.JobWhereInput = {
+        ...visibleJobs(req),
+        ...jobSearchFilters(req.query, invalid),
+        createdAt: searchDateRange(req.query, invalid),
+        AND: status === undefined ? undefined : { status: enumValue(status, Object.values(JobStatus), 'status') },
+    };
     const [items, total] = await prisma.$transaction([
         prisma.job.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { id: 'desc' } }),
         prisma.job.count({ where }),
@@ -155,13 +164,21 @@ jobsRouter.post('/', verifyToken, async (req, res) => {
     const { title, ...fields } = jobFields(req.body);
     if (!title) invalid('title is required.');
     checkSalary(fields);
-    const job = await prisma.job.create({ data: { title, ...fields, createdBy: user.sub } });
+    if (!fields.workArrangement) invalid('workArrangement is required. Choose HYBRID or ON_SITE.');
+    const job = await prisma.$transaction(async tx => {
+        const job = await tx.job.create({ data: { title, ...fields, createdBy: user.sub } });
+        await recordActivity(tx, {
+            userId: user.sub, action: 'JOB_CREATED', entityType: 'job', entityId: job.id, jobId: job.id,
+            newValues: { title: job.title, status: job.status, workArrangement: job.workArrangement },
+        });
+        return job;
+    });
     broadcastJob('job:created', job);
     res.location(`/api/ats/jobs/${job.id}`).status(201).json(job);
 });
 
 jobsRouter.patch('/:id', verifyToken, async (req, res) => {
-    staffUser(req);
+    const user = staffUser(req);
     const id = integer(req.params.id, 'id');
     const data = jobFields(req.body);
     const job = await prisma.$transaction(async tx => {
@@ -169,14 +186,24 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
         if (!current) notFound();
         canManage(req, current.createdBy);
         checkSalary({ ...current, ...data });
-        return tx.job.update({ where: { id }, data });
+        const updated = await tx.job.update({ where: { id }, data });
+        const changed = Object.keys(data) as (keyof typeof data)[];
+        const values = (job: typeof updated) => Object.fromEntries(changed.map(key => {
+            const value = job[key];
+            return [key, value instanceof Date ? value.toISOString() : value];
+        }));
+        await recordActivity(tx, {
+            userId: user.sub, action: 'JOB_UPDATED', entityType: 'job', entityId: id, jobId: id,
+            oldValues: values(current), newValues: values(updated), metadata: { fields: changed },
+        });
+        return updated;
     }, { isolationLevel: 'Serializable' });
     broadcastJob('job:updated', job);
     res.json(job);
 });
 
 jobsRouter.delete('/:id', verifyToken, async (req, res) => {
-    staffUser(req);
+    const user = staffUser(req);
     const id = integer(req.params.id, 'id');
     const deletedJob = await prisma.$transaction(async tx => {
         // Lock the parent before checking its foreign-key references.
@@ -188,9 +215,215 @@ jobsRouter.delete('/:id', verifyToken, async (req, res) => {
             throw new JobError(409, 'JOB_HAS_APPLICATIONS', 'Archive jobs with applications instead.');
         }
         await tx.job.delete({ where: { id } });
+        await recordActivity(tx, {
+            userId: user.sub, action: 'JOB_DELETED', entityType: 'job', entityId: id, jobId: id,
+            oldValues: { title: job.title, status: job.status },
+        });
         return job;
     }, { isolationLevel: 'ReadCommitted' });
     broadcastJob('job:deleted', { ...deletedJob, updatedAt: new Date() });
+    res.status(204).end();
+});
+
+async function managedJob(tx: Prisma.TransactionClient, req: AuthRequest, jobId: number) {
+    // Serialize job relationship changes with other writers, including job deletion.
+    await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${jobId} FOR UPDATE`;
+    const job = await tx.job.findUnique({ where: { id: jobId } });
+    if (!job) notFound();
+    canManage(req, job.createdBy);
+    return job;
+}
+
+function skillFields(body: Record<string, unknown>) {
+    const { isRequired, importance } = body;
+    if (isRequired !== undefined && typeof isRequired !== 'boolean') invalid('isRequired must be boolean.');
+    if (importance !== undefined && importance !== null &&
+        (typeof importance !== 'number' || !Number.isInteger(importance) || importance < 0 || importance > maxInt)) {
+        invalid('importance must be null or a non-negative integer.');
+    }
+    return { isRequired, importance };
+}
+
+function skillSnapshot(link: { skillId: number; isRequired: boolean; importance: number | null }) {
+    return { skillId: link.skillId, isRequired: link.isRequired, importance: link.importance };
+}
+
+export const skillsRouter = Router();
+skillsRouter.get('/', verifyToken, async (req, res) => {
+    staffUser(req);
+    const page = integer(req.query.page ?? '1', 'page', 100_000);
+    const limit = integer(req.query.limit ?? '20', 'limit', 100);
+    const [items, total] = await prisma.$transaction([
+        prisma.skill.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit }),
+        prisma.skill.count(),
+    ], { isolationLevel: 'RepeatableRead' });
+    res.json({ items, total, page, limit });
+});
+
+jobsRouter.get('/:id/skills', optionalToken, async (req, res) => {
+    const id = integer(req.params.id, 'id');
+    const job = await prisma.job.findFirst({
+        where: { id, ...visibleJobs(req) },
+        select: { skills: { include: { skill: true }, orderBy: { skillId: 'asc' } } },
+    });
+    if (!job) notFound();
+    res.json(job.skills);
+});
+
+jobsRouter.post('/:id/skills', verifyToken, async (req, res) => {
+    const user = staffUser(req);
+    const jobId = integer(req.params.id, 'id');
+    const { skillId } = req.body ?? {};
+    if (typeof skillId !== 'number' || !Number.isInteger(skillId) || skillId < 1 || skillId > maxInt) {
+        invalid('skillId must be a positive integer.');
+    }
+    const data = skillFields(req.body);
+    const link = await prisma.$transaction(async tx => {
+        await managedJob(tx, req, jobId);
+        if (!await tx.skill.findUnique({ where: { id: skillId } })) {
+            throw new JobError(404, 'SKILL_NOT_FOUND', 'Skill not found.');
+        }
+        const where = { jobId_skillId: { jobId, skillId } };
+        if (await tx.jobSkill.findUnique({ where })) {
+            throw new JobError(409, 'JOB_SKILL_EXISTS', 'This skill is already attached to the job.');
+        }
+        const created = await tx.jobSkill.create({ data: { jobId, skillId, ...data }, include: { skill: true } });
+        await recordActivity(tx, {
+            userId: user.sub, action: 'JOB_SKILL_ADDED', entityType: 'job', entityId: jobId, jobId,
+            newValues: skillSnapshot(created),
+        });
+        return created;
+    });
+    res.status(201).json(link);
+});
+
+jobsRouter.patch('/:id/skills/:skillId', verifyToken, async (req, res) => {
+    const user = staffUser(req);
+    const jobId = integer(req.params.id, 'id');
+    const skillId = integer(req.params.skillId, 'skillId');
+    const data = skillFields(req.body ?? {});
+    if (data.isRequired === undefined && data.importance === undefined) invalid('Provide isRequired or importance.');
+    const link = await prisma.$transaction(async tx => {
+        await managedJob(tx, req, jobId);
+        const where = { jobId_skillId: { jobId, skillId } };
+        const current = await tx.jobSkill.findUnique({ where, include: { skill: true } });
+        if (!current) throw new JobError(404, 'JOB_SKILL_NOT_FOUND', 'Job skill not found.');
+        if ((data.isRequired === undefined || data.isRequired === current.isRequired) &&
+            (data.importance === undefined || data.importance === current.importance)) return current;
+        const updated = await tx.jobSkill.update({ where, data, include: { skill: true } });
+        await recordActivity(tx, {
+            userId: user.sub, action: 'JOB_SKILL_UPDATED', entityType: 'job', entityId: jobId, jobId,
+            oldValues: skillSnapshot(current), newValues: skillSnapshot(updated),
+        });
+        return updated;
+    });
+    res.json(link);
+});
+
+jobsRouter.delete('/:id/skills/:skillId', verifyToken, async (req, res) => {
+    const user = staffUser(req);
+    const jobId = integer(req.params.id, 'id');
+    const skillId = integer(req.params.skillId, 'skillId');
+    await prisma.$transaction(async tx => {
+        await managedJob(tx, req, jobId);
+        const where = { jobId_skillId: { jobId, skillId } };
+        const current = await tx.jobSkill.findUnique({ where });
+        if (!current) throw new JobError(404, 'JOB_SKILL_NOT_FOUND', 'Job skill not found.');
+        await tx.jobSkill.delete({ where });
+        await recordActivity(tx, {
+            userId: user.sub, action: 'JOB_SKILL_REMOVED', entityType: 'job', entityId: jobId, jobId,
+            oldValues: skillSnapshot(current),
+        });
+    });
+    res.status(204).end();
+});
+
+function recruiterId(value: unknown): string {
+    if (typeof value !== 'string' || !uuid.test(value)) invalid('userId must be a UUID.');
+    return value.toLowerCase();
+}
+
+async function verifyRecruiter(userId: string, authorization: string | undefined) {
+    const authUnavailable = () => new JobError(502, 'AUTH_SERVICE_UNAVAILABLE', 'Could not verify the recruiter with the auth service.');
+    let response: globalThis.Response;
+    try {
+        const url = new URL(`/api/auth/users/${userId}`, process.env.AUTH_API_URL ?? 'http://auth-api:8080');
+        response = await fetch(url, {
+            headers: { Authorization: authorization ?? '' },
+            signal: AbortSignal.timeout(5000),
+            redirect: 'error',
+        });
+    } catch {
+        throw authUnavailable();
+    }
+    if (!response.ok) {
+        await response.body?.cancel();
+        if (response.status === 404) throw new JobError(404, 'RECRUITER_NOT_FOUND', 'Recruiter not found.');
+        throw authUnavailable();
+    }
+    const recruiter: { id?: string; role?: string; active?: boolean } | null = await response.json().catch(() => {
+        throw authUnavailable();
+    });
+    if (typeof recruiter?.id !== 'string' || recruiter.id.toLowerCase() !== userId || typeof recruiter.active !== 'boolean' || typeof recruiter.role !== 'string') {
+        throw authUnavailable();
+    }
+    if (!recruiter.active || recruiter.role !== 'ROLE_HR') {
+        throw new JobError(422, 'INVALID_RECRUITER', 'The assignee must be an active HR recruiter.');
+    }
+}
+
+jobsRouter.get('/:id/recruiters', verifyToken, async (req, res) => {
+    staffUser(req);
+    const jobId = integer(req.params.id, 'id');
+    const job = await prisma.job.findUnique({
+        where: { id: jobId },
+        select: { recruiters: { orderBy: [{ assignedAt: 'asc' }, { userId: 'asc' }] } },
+    });
+    if (!job) notFound();
+    res.json(job.recruiters);
+});
+
+jobsRouter.post('/:id/recruiters', verifyToken, async (req, res) => {
+    const user = staffUser(req);
+    const jobId = integer(req.params.id, 'id');
+    const userId = recruiterId(req.body?.userId);
+    const current = await prisma.job.findUnique({ where: { id: jobId }, select: { createdBy: true } });
+    if (!current) notFound();
+    canManage(req, current.createdBy);
+    await verifyRecruiter(userId, req.headers.authorization);
+    const { assignment, notification } = await prisma.$transaction(async tx => {
+        const job = await managedJob(tx, req, jobId);
+        const where = { jobId_userId: { jobId, userId } };
+        if (await tx.jobRecruiter.findUnique({ where })) {
+            throw new JobError(409, 'JOB_RECRUITER_EXISTS', 'This recruiter is already assigned to the job.');
+        }
+        const assignment = await tx.jobRecruiter.create({ data: { jobId, userId, assignedBy: user.sub } });
+        const notification = await tx.notification.create({
+            data: { userId, type: 'JOB_ASSIGNED', title: 'Job assigned', message: job.title },
+        });
+        await recordActivity(tx, {
+            userId: user.sub, action: 'JOB_RECRUITER_ASSIGNED', entityType: 'job', entityId: jobId, jobId,
+            newValues: { recruiterId: userId },
+        });
+        return { assignment, notification };
+    });
+    emitNotification({ ...notification, createdAt: notification.createdAt.toISOString() });
+    res.status(201).json(assignment);
+});
+
+jobsRouter.delete('/:id/recruiters/:userId', verifyToken, async (req, res) => {
+    const user = staffUser(req);
+    const jobId = integer(req.params.id, 'id');
+    const userId = recruiterId(req.params.userId);
+    await prisma.$transaction(async tx => {
+        await managedJob(tx, req, jobId);
+        const result = await tx.jobRecruiter.deleteMany({ where: { jobId, userId } });
+        if (result.count === 0) throw new JobError(404, 'JOB_RECRUITER_NOT_FOUND', 'Recruiter assignment not found.');
+        await recordActivity(tx, {
+            userId: user.sub, action: 'JOB_RECRUITER_REMOVED', entityType: 'job', entityId: jobId, jobId,
+            oldValues: { recruiterId: userId },
+        });
+    });
     res.status(204).end();
 });
 
@@ -213,3 +446,4 @@ const jobErrors: ErrorRequestHandler = (error, _req, res, next) => {
 };
 
 jobsRouter.use(jobErrors);
+skillsRouter.use(jobErrors);

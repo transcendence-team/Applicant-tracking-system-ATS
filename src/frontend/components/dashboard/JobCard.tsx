@@ -1,5 +1,5 @@
 import Tag from "@/components/dashboard/Tag";
-import { formatEmploymentType, formatPostedDate, formatSalary, type Job } from "@/utils/jobs";
+import { formatEmploymentType, workArrangementLabels, formatPostedDate, formatSalary, type Job } from "@/utils/jobs";
 
 export default function JobCard({ job, onSelect }: { job: Job; onSelect: (job: Job) => void }) {
 	return (
@@ -11,9 +11,10 @@ export default function JobCard({ job, onSelect }: { job: Job; onSelect: (job: J
 				</p>
 			</div>
 
-			{job.employmentType && (
+			{(job.employmentType || job.workArrangement) && (
 				<div className="flex flex-wrap gap-2">
-					<Tag>{formatEmploymentType(job.employmentType)}</Tag>
+					{job.employmentType && <Tag>{formatEmploymentType(job.employmentType)}</Tag>}
+					{job.workArrangement && <Tag>{workArrangementLabels[job.workArrangement]}</Tag>}
 				</div>
 			)}
 
