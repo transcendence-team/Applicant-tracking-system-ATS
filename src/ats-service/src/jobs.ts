@@ -356,6 +356,18 @@ async function verifyRecruiter(userId: string, authorization: string | undefined
         throw authUnavailable();
     }
     if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+            const body: { error?: string; message?: string } | null = await response.json().catch(() => null);
+            const fallbackCode = response.status === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN';
+            const fallbackMsg = response.status === 401
+                ? 'Authentication failed while verifying the recruiter.'
+                : 'Not authorized to verify recruiter accounts.';
+            throw new JobError(
+                response.status,
+                typeof body?.error === 'string' && body.error ? body.error : fallbackCode,
+                typeof body?.message === 'string' && body.message ? body.message : fallbackMsg,
+            );
+        }
         await response.body?.cancel();
         if (response.status === 404) throw new JobError(404, 'RECRUITER_NOT_FOUND', 'Recruiter not found.');
         throw authUnavailable();
