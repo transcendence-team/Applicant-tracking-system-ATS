@@ -6,7 +6,8 @@ const tabs = [
 	{ label: "All", value: "all" },
 	{ label: "In progress", value: "in-progress" },
 	{ label: "Approved", value: "approved" },
-	{ label: "Rejected", value: "rejected" }, ] as const;
+	{ label: "Rejected", value: "rejected" },
+	{ label: "Withdrawn", value: "withdrawn" }, ] as const;
 
 export type ApplicationStatus = (typeof tabs)[number]["value"];
 
