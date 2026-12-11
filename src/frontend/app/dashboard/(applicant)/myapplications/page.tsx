@@ -1,7 +1,11 @@
-import PageHeader from "@/components/dashboard/PageHeader";
+import { Suspense } from "react";
+import MyApplicationsPage from "./MyApplications";
 
-export default function MyApplications() {
+export default function MyApplications()
+{
 	return (
-		<PageHeader title="My applications"/>
+		<Suspense>
+			<MyApplicationsPage/>
+		</Suspense>
 	);
 }

@@ -1,66 +1,23 @@
 "use client"
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-
-type CurrentUser = {
-	email: string;
-	firstName?: string | null;
-	lastName?: string | null;
-	emailVerified?: boolean;
-};
-
-function getToken(): string | null {
-	const cookie = document.cookie
-		.split(";")
-		.map((c) => c.trim())
-		.find((c) => c.startsWith("token="));
-	return cookie ? decodeURIComponent(cookie.slice("token=".length)) : null;
-}
+import { useState } from "react";
+import { authFetch } from "@/utils/auth";
+import { useCurrentUser, getInitials } from "@/utils/UserContext";
 
 export default function TopBar() {
-	const router = useRouter();
-	const [user, setUser] = useState<CurrentUser | null>(null);
+	const { user, setUser } = useCurrentUser();
 	const [verifyStatus, setVerifyStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
-
-	useEffect(() => {
-		let cancelled = false;
-		const token = getToken();
-
-		if (!token) {
-			router.replace("/login");
-			return;
-		}
-
-		fetch("/api/auth/me", {
-			headers: { Authorization: `Bearer ${token}` },
-		})
-			.then(async (res) => {
-				if (res.status === 401 || res.status === 404) {
-					document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
-					if (!cancelled) router.replace("/login");
-					return;
-				}
-				if (!res.ok) return;
-				const data: CurrentUser = await res.json();
-				if (!cancelled) setUser(data);
-			})
-			.catch(() => {});
-
-		return () => { cancelled = true; };
-	}, [router]);
+	const initials = getInitials(user);
 
 	async function handleSendVerification() {
-		const token = getToken();
-		if (!token || verifyStatus === "sending") return;
+		if (!user || verifyStatus === "sending") return;
 		setVerifyStatus("sending");
 
 		try {
-			const res = await fetch("/api/auth/send-verification", {
+			const res = await authFetch("/api/auth/send-verification", {
 				method: "POST",
-				headers: { Authorization: `Bearer ${token}` },
 			});
 			if (res.status === 409) {
-				setUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+				setUser({ ...user, emailVerified: true });
 				setVerifyStatus("idle");
 				return;
 			}
@@ -69,11 +26,6 @@ export default function TopBar() {
 			setVerifyStatus("error");
 		}
 	}
-
-	const initials = user
-		? ((user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? "")).toUpperCase() ||
-			(user.email[0]?.toUpperCase() ?? "")
-		: "";
 
 	return (
 		<header className="h-[60px] pl-6 pr-12 flex items-center justify-between absolute inset-x-0 top-12 z-10 pointer-events-none">
