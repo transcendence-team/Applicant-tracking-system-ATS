@@ -6,8 +6,8 @@ Added job posting CRUD to the Express service with the existing Prisma job model
 | GET | `/api/ats/jobs?page=1&limit=20` | Public open jobs. HR and admins can also read drafts, closed and archived jobs. |
 | GET | `/api/ats/jobs/:id` | Same visibility as the list route. |
 | POST | `/api/ats/jobs` | HR or admin JWT. Returns 201. |
-| PATCH | `/api/ats/jobs/:id` | Job creator with an HR JWT, or an admin. Returns the updated job. |
-| DELETE | `/api/ats/jobs/:id` | Job creator with an HR JWT, or an admin. Returns 204. Jobs with applications return 409 and can be archived with PATCH. |
+| PATCH | `/api/ats/jobs/:id` | HR or admin JWT. Returns the updated job. |
+| DELETE | `/api/ats/jobs/:id` | HR or admin JWT. Returns 204. Jobs with applications return 409 and can be archived with PATCH. |
 
 Send the Auth access token in `Authorization: Bearer <token>` and JSON bodies with `Content-Type: application/json`. Create requires a `title` and a `workArrangement` of `HYBRID`, `ON_SITE`, or `REMOTE`. Status defaults to `DRAFT`. Existing postings have a null arrangement until set by HR or an admin. Optional fields are `description`, `location`, `employmentType`, `status`, `salaryMin`, `salaryMax`, `publishedAt` and `deadline`. Dates use ISO 8601 timestamps with a timezone. PATCH accepts a nonempty subset of the same fields. The JWT supplies `createdBy`.
 

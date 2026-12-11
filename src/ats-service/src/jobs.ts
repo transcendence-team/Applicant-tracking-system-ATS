@@ -5,7 +5,7 @@ import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
 import { recordActivity } from './activity.js';
 import { jobSearchFilters, searchDateRange } from './searchFilters.js';
-import { emitJobEvent, emitNotification } from './websocket/events.js';
+import { emitJobEvent } from './websocket/events.js';
 
 const maxInt = 2_147_483_647;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -105,13 +105,6 @@ function staffUser(req: AuthRequest) {
     return req.user;
 }
 
-function canManage(req: AuthRequest, createdBy: string) {
-    const user = staffUser(req);
-    if (user.role !== 'ROLE_ADMIN' && user.sub.toLowerCase() !== createdBy.toLowerCase()) {
-        throw new JobError(403, 'FORBIDDEN', 'Only the job creator or an admin can modify this job.');
-    }
-}
-
 const optionalToken: RequestHandler = (req, res, next) => {
     if (req.headers.authorization === undefined) next();
     else verifyToken(req, res, next);
@@ -186,7 +179,6 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
     const job = await prisma.$transaction(async tx => {
         const current = await tx.job.findUnique({ where: { id } });
         if (!current) notFound();
-        canManage(req, current.createdBy);
         checkSalary({ ...current, ...data });
         const updated = await tx.job.update({ where: { id }, data });
         const changed = Object.keys(data) as (keyof typeof data)[];
@@ -212,7 +204,6 @@ jobsRouter.delete('/:id', verifyToken, async (req, res) => {
         await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${id} FOR UPDATE`;
         const job = await tx.job.findUnique({ where: { id } });
         if (!job) notFound();
-        canManage(req, job.createdBy);
         if (await tx.application.findFirst({ where: { jobId: id }, select: { id: true } })) {
             throw new JobError(409, 'JOB_HAS_APPLICATIONS', 'Archive jobs with applications instead.');
         }
@@ -227,12 +218,11 @@ jobsRouter.delete('/:id', verifyToken, async (req, res) => {
     res.status(204).end();
 });
 
-async function managedJob(tx: Prisma.TransactionClient, req: AuthRequest, jobId: number) {
+async function managedJob(tx: Prisma.TransactionClient, jobId: number) {
     // Serialize job relationship changes with other writers, including job deletion.
     await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${jobId} FOR UPDATE`;
     const job = await tx.job.findUnique({ where: { id: jobId } });
     if (!job) notFound();
-    canManage(req, job.createdBy);
     return job;
 }
 
@@ -280,7 +270,7 @@ jobsRouter.post('/:id/skills', verifyToken, async (req, res) => {
     }
     const data = skillFields(req.body);
     const link = await prisma.$transaction(async tx => {
-        await managedJob(tx, req, jobId);
+        await managedJob(tx, jobId);
         if (!await tx.skill.findUnique({ where: { id: skillId } })) {
             throw new JobError(404, 'SKILL_NOT_FOUND', 'Skill not found.');
         }
@@ -305,7 +295,7 @@ jobsRouter.patch('/:id/skills/:skillId', verifyToken, async (req, res) => {
     const data = skillFields(req.body ?? {});
     if (data.isRequired === undefined && data.importance === undefined) invalid('Provide isRequired or importance.');
     const link = await prisma.$transaction(async tx => {
-        await managedJob(tx, req, jobId);
+        await managedJob(tx, jobId);
         const where = { jobId_skillId: { jobId, skillId } };
         const current = await tx.jobSkill.findUnique({ where, include: { skill: true } });
         if (!current) throw new JobError(404, 'JOB_SKILL_NOT_FOUND', 'Job skill not found.');
@@ -326,7 +316,7 @@ jobsRouter.delete('/:id/skills/:skillId', verifyToken, async (req, res) => {
     const jobId = integer(req.params.id, 'id');
     const skillId = integer(req.params.skillId, 'skillId');
     await prisma.$transaction(async tx => {
-        await managedJob(tx, req, jobId);
+        await managedJob(tx, jobId);
         const where = { jobId_skillId: { jobId, skillId } };
         const current = await tx.jobSkill.findUnique({ where });
         if (!current) throw new JobError(404, 'JOB_SKILL_NOT_FOUND', 'Job skill not found.');
@@ -334,107 +324,6 @@ jobsRouter.delete('/:id/skills/:skillId', verifyToken, async (req, res) => {
         await recordActivity(tx, {
             userId: user.sub, action: 'JOB_SKILL_REMOVED', entityType: 'job', entityId: jobId, jobId,
             oldValues: skillSnapshot(current),
-        });
-    });
-    res.status(204).end();
-});
-
-function recruiterId(value: unknown): string {
-    if (typeof value !== 'string' || !uuid.test(value)) invalid('userId must be a UUID.');
-    return value.toLowerCase();
-}
-
-async function verifyRecruiter(userId: string, authorization: string | undefined) {
-    const authUnavailable = () => new JobError(502, 'AUTH_SERVICE_UNAVAILABLE', 'Could not verify the recruiter with the auth service.');
-    let response: globalThis.Response;
-    try {
-        const url = new URL(`/api/auth/users/${userId}`, process.env.AUTH_API_URL ?? 'http://auth-api:8080');
-        response = await fetch(url, {
-            headers: { Authorization: authorization ?? '' },
-            signal: AbortSignal.timeout(5000),
-            redirect: 'error',
-        });
-    } catch {
-        throw authUnavailable();
-    }
-    if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-            const body: { error?: string; message?: string } | null = await response.json().catch(() => null);
-            const fallbackCode = response.status === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN';
-            const fallbackMsg = response.status === 401
-                ? 'Authentication failed while verifying the recruiter.'
-                : 'Not authorized to verify recruiter accounts.';
-            throw new JobError(
-                response.status,
-                typeof body?.error === 'string' && body.error ? body.error : fallbackCode,
-                typeof body?.message === 'string' && body.message ? body.message : fallbackMsg,
-            );
-        }
-        await response.body?.cancel();
-        if (response.status === 404) throw new JobError(404, 'RECRUITER_NOT_FOUND', 'Recruiter not found.');
-        throw authUnavailable();
-    }
-    const recruiter: { id?: string; role?: string; active?: boolean } | null = await response.json().catch(() => {
-        throw authUnavailable();
-    });
-    if (typeof recruiter?.id !== 'string' || recruiter.id.toLowerCase() !== userId || typeof recruiter.active !== 'boolean' || typeof recruiter.role !== 'string') {
-        throw authUnavailable();
-    }
-    if (!recruiter.active || recruiter.role !== 'ROLE_HR') {
-        throw new JobError(422, 'INVALID_RECRUITER', 'The assignee must be an active HR recruiter.');
-    }
-}
-
-jobsRouter.get('/:id/recruiters', verifyToken, async (req, res) => {
-    staffUser(req);
-    const jobId = integer(req.params.id, 'id');
-    const job = await prisma.job.findUnique({
-        where: { id: jobId },
-        select: { recruiters: { orderBy: [{ assignedAt: 'asc' }, { userId: 'asc' }] } },
-    });
-    if (!job) notFound();
-    res.json(job.recruiters);
-});
-
-jobsRouter.post('/:id/recruiters', verifyToken, async (req, res) => {
-    const user = staffUser(req);
-    const jobId = integer(req.params.id, 'id');
-    const userId = recruiterId(req.body?.userId);
-    const current = await prisma.job.findUnique({ where: { id: jobId }, select: { createdBy: true } });
-    if (!current) notFound();
-    canManage(req, current.createdBy);
-    await verifyRecruiter(userId, req.headers.authorization);
-    const { assignment, notification } = await prisma.$transaction(async tx => {
-        const job = await managedJob(tx, req, jobId);
-        const where = { jobId_userId: { jobId, userId } };
-        if (await tx.jobRecruiter.findUnique({ where })) {
-            throw new JobError(409, 'JOB_RECRUITER_EXISTS', 'This recruiter is already assigned to the job.');
-        }
-        const assignment = await tx.jobRecruiter.create({ data: { jobId, userId, assignedBy: user.sub } });
-        const notification = await tx.notification.create({
-            data: { userId, type: 'JOB_ASSIGNED', title: 'Job assigned', message: job.title },
-        });
-        await recordActivity(tx, {
-            userId: user.sub, action: 'JOB_RECRUITER_ASSIGNED', entityType: 'job', entityId: jobId, jobId,
-            newValues: { recruiterId: userId },
-        });
-        return { assignment, notification };
-    });
-    emitNotification({ ...notification, createdAt: notification.createdAt.toISOString() });
-    res.status(201).json(assignment);
-});
-
-jobsRouter.delete('/:id/recruiters/:userId', verifyToken, async (req, res) => {
-    const user = staffUser(req);
-    const jobId = integer(req.params.id, 'id');
-    const userId = recruiterId(req.params.userId);
-    await prisma.$transaction(async tx => {
-        await managedJob(tx, req, jobId);
-        const result = await tx.jobRecruiter.deleteMany({ where: { jobId, userId } });
-        if (result.count === 0) throw new JobError(404, 'JOB_RECRUITER_NOT_FOUND', 'Recruiter assignment not found.');
-        await recordActivity(tx, {
-            userId: user.sub, action: 'JOB_RECRUITER_REMOVED', entityType: 'job', entityId: jobId, jobId,
-            oldValues: { recruiterId: userId },
         });
     });
     res.status(204).end();
