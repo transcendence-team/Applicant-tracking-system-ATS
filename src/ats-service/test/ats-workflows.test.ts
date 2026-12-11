@@ -338,13 +338,20 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.deepEqual(result.items.map((job: { id: number }) => job.id), [openJobId]);
         assert.equal(result.total, 1);
 
-        // Non-creator HR cannot modify job, whereas ADMIN can
+        // Any HR or ADMIN can modify jobs, whereas applicants are forbidden
+        const applicantPatch = await api(`/api/ats/jobs/${draftJobId}`, {
+            method: 'PATCH',
+            token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+            body: JSON.stringify({ location: 'Remote' }),
+        });
+        assert.equal(applicantPatch.status, 403);
+
         const otherHrPatch = await api(`/api/ats/jobs/${draftJobId}`, {
             method: 'PATCH',
             token: tokenFor(otherHrUserId, 'ROLE_HR'),
             body: JSON.stringify({ location: 'Remote' }),
         });
-        assert.equal(otherHrPatch.status, 403);
+        assert.equal(otherHrPatch.status, 200);
 
         const adminPatch = await api(`/api/ats/jobs/${draftJobId}`, {
             method: 'PATCH',
