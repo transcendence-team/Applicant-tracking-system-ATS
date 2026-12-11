@@ -250,7 +250,6 @@ function skillSnapshot(link: { skillId: number; isRequired: boolean; importance:
 
 export const skillsRouter = Router();
 skillsRouter.get('/', verifyToken, async (req, res) => {
-    staffUser(req);
     const page = integer(req.query.page ?? '1', 'page', 100_000);
     const limit = integer(req.query.limit ?? '20', 'limit', 100);
     const [items, total] = await prisma.$transaction([
