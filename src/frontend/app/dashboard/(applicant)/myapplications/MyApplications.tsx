@@ -2,8 +2,8 @@
 import { useSearchParams } from "next/navigation";
 import { fakeApplications } from "@/utils/applications";
 import PageHeader from "@/components/dashboard/PageHeader";
-import AppRow from "@/components/dashboard/AppRow";
-import StatusTabs, {type ApplicationStatus} from "@/components/dashboard/StatusBar";
+import AppRow from "@/components/dashboard/applicant/AppRow";
+import StatusTabs, {type ApplicationStatus} from "@/components/dashboard/applicant/StatusBar";
 import Link from "next/link";
 
 export default function MyApplicationsPage()

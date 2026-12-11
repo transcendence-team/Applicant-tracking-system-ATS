@@ -1,7 +1,7 @@
 "use client"
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import Tag from "@/components/dashboard/Tag";
+import Tag from "@/components/ui/Tag";
 import { formatEmploymentType, formatPostedDate, formatSalary, type Job } from "@/utils/jobs";
 
 export default function JobDetails({ job, onClose }: { job: Job; onClose: () => void }) {

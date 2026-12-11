@@ -1,7 +1,7 @@
 import PageHeader from "@/components/dashboard/PageHeader";
-import ProfilePic from "@/components/dashboard/ProfilePic";
-import ResumeSection from "@/components/dashboard/ResumeSection";
-import ProfileForm from "@/components/dashboard/ProfileForm";
+import ProfilePic from "@/components/dashboard/applicant/ProfilePic";
+import ResumeSection from "@/components/dashboard/applicant/ResumeSection";
+import ProfileForm from "@/components/dashboard/applicant/ProfileForm";
 
 export default function ProfilePage()
 {
