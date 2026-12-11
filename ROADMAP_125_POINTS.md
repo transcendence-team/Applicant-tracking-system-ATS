@@ -7,7 +7,7 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 
 ---
 
-## 0. Current Scoreboard Snapshot (`dev` + `feature/resume-upload`)
+## 0. Current Scoreboard Snapshot (`dev` + `feature/front-browsejobs`)
 
 | Category | Module | Points | Backend Status | Frontend Status | Overall |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -17,13 +17,13 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 | **IV.3 User Mgmt** | Remote Authentication with OAuth 2.0 (42 Intra) | **1** (Minor) | Done | Done | **READY (1/1)** |
 | **IV.7 DevOps** | Monitoring System (Prometheus + Grafana + Alerts) | **2** (Major) | Done | N/A | **READY (2/2)** |
 | **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done | Missing | **NEEDS WORK (0/2)** |
-| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Partial (stubs) | **NEEDS WORK (0/2)** |
+| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Partial (Applicant views done) | **NEEDS WORK (0/2)** |
 | **IV.4 AI** | LLM System Interface | **2** (Major) | Partial | Missing | **NEEDS WORK (0/2)** |
-| **IV.1 Web** | File Upload & Management System | **1** (Minor) | Partial | Missing | **NEEDS WORK (0/1)** |
+| **IV.1 Web** | File Upload & Management System | **1** (Minor) | Partial | Partial (PDF + progress + validation) | **NEEDS WORK (0/1)** |
 | **IV.1 Web** | Complete Notification System | **1** (Minor) | Partial | Stub only | **NEEDS WORK (0/1)** |
 | **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Partial | Partial | **NEEDS WORK (0/1)** |
 | **IV.1 Web** | Server-Side Rendering (SSR) | **1** (Minor) | Done (`ATS_API_URL`) | Missing | **MISSING (0/1)** |
-| **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Incomplete | **MISSING (0/1)** |
+| **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (3/10 UI components) | **NEEDS WORK (0/1)** |
 | **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Partial (`GET /analytics`) | Missing | **NEEDS WORK (0/1)** |
 | **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **12 pts Done** | **6 pts Done** | **8 / 20 Ready** |
 
@@ -116,7 +116,7 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 * **Backend Tasks:**
   * Backend RBAC & User CRUD endpoints are complete.
 * **Frontend Tasks (Missing Rubric Sub-Bullets: `View, edit, delete users (CRUD)`, `Roles management`, `Different views and actions based on user role`):**
-  * [ ] Create a central `useAuth` hook/context loading `GET /api/auth/me` (`id`, `email`, `role`, `firstName`, `lastName`, `emailVerified`, `active`, profile fields) and enforcing role-based route guards.
+  * [ ] Extend `UserContext` (`src/frontend/utils/UserContext.tsx` already loads `GET /api/auth/me` via `authFetch`) to include `id`, `role`, and `active`, and enforce role-based route guards.
   * [ ] Update `Sidebar.tsx` to render distinct navigation menus for `ROLE_APPLICANT`, `ROLE_HR`, and `ROLE_ADMIN`.
   * [ ] **Admin User & Role Management Page (`/dashboard/users` — `ROLE_ADMIN` only):**
     * List all users (`GET /api/auth/users`) with search/role filter.
@@ -129,10 +129,10 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
   * [ ] **HR & Admin Kanban Pipeline Page (`/dashboard/applications` — `ROLE_HR` & `ROLE_ADMIN`):**
     * Multi-column drag-and-drop Kanban board driven by `GET /api/ats/statuses` and `PATCH /api/ats/applications/:id/status` (passing `version` for optimistic concurrency control and handling `409 VERSION_CONFLICT` by refreshing state).
     * Application detail drawer/modal showing candidate info (`GET /api/auth/users/{userId}`), cover letter, resume preview/download, status transition history with HR comments, and AI evaluation panel.
-  * [ ] **Applicant Views (`ROLE_APPLICANT`) & Shared Account Pages:**
-    * `/dashboard/myapplications`: List applicant's submitted applications, status progress, history, and `"Withdraw Application"` action (`POST /api/ats/applications/:id/withdraw`).
-    * `/dashboard/profile`: View & edit profile fields (`PATCH /api/auth/me`: phone, location, LinkedIn, GitHub, portfolio, bio, department, job title) + email verification status badge & `"Verify email"` button (`POST /api/auth/send-verification`).
-    * `/dashboard/settings`: Change email (`PATCH /api/auth/me`), change password (`POST /api/auth/change-password`), and delete own account (`DELETE /api/auth/me`).
+  * **Applicant Views (`ROLE_APPLICANT`) & Shared Account Pages:**
+    * [x] `/dashboard/myapplications`: Lists applicant's submitted applications (`GET /api/ats/applications`), status progress (`AppProgress`), `All`/`In progress`/`Approved`/`Rejected`/`Withdrawn` tabs, and `"Withdraw"` action (`POST /api/ats/applications/:id/withdraw`).
+    * [x] `/dashboard/profile`: View & edit profile fields (`PATCH /api/auth/me` via `ProfileForm.tsx`), resume upload/download (`ResumeSection.tsx`), and `"Verify email"` trigger in `Topbar.tsx` (`POST /api/auth/send-verification`).
+    * [ ] `/dashboard/settings`: Change email (`PATCH /api/auth/me`), change password (`POST /api/auth/change-password`), and delete own account (`DELETE /api/auth/me`).
 
 ---
 
@@ -165,15 +165,15 @@ Subject p. 13 requires **all six** sub-bullets:
 6. *Ability to delete uploaded files.*
 
 * **Backend Tasks:**
-  * [x] **NGINX Upload Gateway (`dev`, PR #75):** Aligned `11m` `client_max_body_size` and proxy headers for `/api/ats/resumes` and `/api/ats/avatars` in `src/nginx/nginx.conf`.
+  * [x] **NGINX Upload Gateway & Volume Permissions (`dev` + `feature/front-browsejobs`):** Aligned `11m` `client_max_body_size` and proxy headers for `/api/ats/resumes` and `/api/ats/avatars` in `src/nginx/nginx.conf`, and fixed `resume_uploads` volume `uid 1000` ownership in `docker-compose.yml` + `src/ai-worker/Dockerfile`.
   * [ ] **Delete Uploaded Files:** Add `DELETE /api/ats/resumes/:id` in `src/ats-service/src/applications.ts` verifying ownership (`userId === req.user.sub` or `ROLE_ADMIN`), removing the file from `/resume-uploads` (or soft-deleting if attached to historical records while blocking further downloads and unlinking unreferenced files), and update `GET /api/ats/resumes` to filter `deletedAt: null`.
   * [ ] **Multiple File Types Support (Images + Documents):**
     * Add image upload, magic-byte validation (`PNG`, `JPEG`, `WEBP`, e.g. max 5 MiB), access-controlled serving, and deletion for **User Profile Avatars** (e.g., `POST / GET / DELETE /api/ats/avatars` or in `auth-api`/`ats-api` shared volume) **and/or** support `.txt` / `.docx` resume documents alongside `.pdf` in `resumesRouter` + `src/ai-worker/pdfExtractor.py`.
 * **Frontend Tasks:**
-  * [ ] Wire the `"Apply"` modal in `JobDetails.tsx` and a `"My Resumes / Files"` manager on `/dashboard/profile` (plus Profile Avatar image upload/preview/delete).
-  * [ ] Implement client-side validation (allowed MIME types/extensions and max file size) with immediate feedback before upload starts.
-  * [ ] Implement a real **upload progress bar (`0%–100%`)** using `XMLHttpRequest` (`xhr.upload.onprogress`) rather than `fetch`.
-  * [ ] Provide **file preview** (inline PDF preview modal/new tab for resumes + live image preview for avatars) and a **Delete file** button with confirmation.
+  * [x] **PDF Resume Upload & Apply Flow (`feature/front-browsejobs`):** Wired `"Apply"` modal in `JobDetails.tsx` (attached skills, resume selector/uploader, cover letter, `POST /api/ats/applications`) and PDF upload/download in `ResumeSection.tsx` on `/dashboard/profile`.
+  * [x] **Client-Side Validation (`feature/front-browsejobs`):** Added `validateResumeFile()` in `src/frontend/utils/resume.ts` (`.pdf`, `application/pdf`, non-empty, max `10 MB`) with immediate inline feedback before upload starts.
+  * [x] **Upload Progress Bar (`feature/front-browsejobs`):** Implemented real `0%–100%` upload progress via `XMLHttpRequest` (`xhr.upload.onprogress`) in `utils/resume.ts`, `ResumeSection.tsx`, and `JobDetails.tsx`.
+  * [ ] **Remaining File Management UI:** Wire Profile Avatar image upload/preview/delete (`ProfilePic.tsx`), inline PDF preview modal/new tab, and `"Delete file"` confirmation button once backend endpoints exist.
 
 ---
 
@@ -226,7 +226,7 @@ Subject p. 12: *"Custom-made design system with reusable components, including a
 * **Frontend Tasks:**
   * [ ] Define explicit design tokens in `src/frontend/app/globals.css` (`@theme` / CSS custom properties for brand/surface/semantic status colors, Poppins typography scale, spacing, border radii, shadows, focus rings).
   * [ ] Add a consistent reusable `Icon` component / SVG icon set (or `lucide-react` wrapped in design-system icon primitives).
-  * [ ] Build **at least 10 reusable, typed UI components** under `src/frontend/components/ui/` and refactor pages to use them instead of duplicated raw Tailwind strings:
+  * [ ] Build **at least 10 reusable, typed UI components** under `src/frontend/components/ui/` (**3/10 started:** `Button`, `Input`, `Tag` exist in `src/frontend/components/ui/`) and refactor pages to use them instead of duplicated raw Tailwind strings:
     1. `Button` (variants: `primary`, `secondary`, `outline`, `danger`, `ghost`; sizes; `loading` state)
     2. `Input` (label, error message, leading/trailing icon)
     3. `Textarea` (label, character counter, error state)
