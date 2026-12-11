@@ -1,12 +1,13 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getResumes, uploadResume, downloadResume, type Resume } from "@/utils/resume";
+import { getResumes, uploadResume, downloadResume, validateResumeFile, type Resume } from "@/utils/resume";
 
 export default function ResumeSection() {
 	const inputRef = useRef<HTMLInputElement>(null);
 	const [resume, setResume] = useState<Resume | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
+	const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 	const [error, setError] = useState("");
 
 	const load = useCallback(async () => {
@@ -30,15 +31,23 @@ export default function ResumeSection() {
 		e.target.value = "";
 		if (!file) return;
 
+		const validationError = validateResumeFile(file);
+		if (validationError) {
+			setError(validationError);
+			return;
+		}
+
 		setBusy(true);
+		setUploadProgress(0);
 		setError("");
 		try {
-			await uploadResume(file);
+			await uploadResume(file, setUploadProgress);
 			await load();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Upload failed.");
 		} finally {
 			setBusy(false);
+			setUploadProgress(null);
 		}
 	}
 
@@ -86,6 +95,21 @@ export default function ResumeSection() {
 				</div>
 			) : (
 				<p className="text-sm text-[#1A1A1A]/60">No resume yet. Upload a PDF.</p>
+			)}
+
+			{busy && uploadProgress !== null && (
+				<div className="mb-3">
+					<div className="flex justify-between text-xs text-[#1A1A1A]/70 mb-1">
+						<span>Uploading PDF...</span>
+						<span>{uploadProgress}%</span>
+					</div>
+					<div className="h-2 w-full rounded-full bg-[#EDEDED] overflow-hidden">
+						<div
+							className="h-full bg-[#1A1A1A] transition-all duration-150"
+							style={{ width: `${uploadProgress}%` }}
+						/>
+					</div>
+				</div>
 			)}
 
 			{error && <p className="mt-3 text-sm text-red-600">{error}</p>}

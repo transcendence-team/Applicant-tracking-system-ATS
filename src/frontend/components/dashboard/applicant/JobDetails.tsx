@@ -13,7 +13,7 @@ import {
 	type Job,
 	type JobSkill,
 } from "@/utils/jobs";
-import { getResumes, uploadResume, type Resume } from "@/utils/resume";
+import { getResumes, uploadResume, validateResumeFile, type Resume } from "@/utils/resume";
 
 export default function JobDetails({ job, onClose }: { job: Job; onClose: () => void }) {
 	const fileInputRef = useRef<HTMLInputElement>(null);
@@ -24,6 +24,7 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 	const [selectedResumeId, setSelectedResumeId] = useState<number | "">("");
 	const [coverLetter, setCoverLetter] = useState("");
 	const [uploading, setUploading] = useState(false);
+	const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [submitted, setSubmitted] = useState(false);
 	const [error, setError] = useState("");
@@ -65,16 +66,24 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 		e.target.value = "";
 		if (!file) return;
 
+		const validationError = validateResumeFile(file);
+		if (validationError) {
+			setError(validationError);
+			return;
+		}
+
 		setUploading(true);
+		setUploadProgress(0);
 		setError("");
 		try {
-			const created = await uploadResume(file);
+			const created = await uploadResume(file, setUploadProgress);
 			setResumes((prev) => [created, ...prev]);
 			setSelectedResumeId(created.id);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not upload resume.");
 		} finally {
 			setUploading(false);
+			setUploadProgress(null);
 		}
 	}
 
@@ -197,6 +206,21 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 								className="hidden"
 							/>
 						</div>
+
+						{uploading && uploadProgress !== null && (
+							<div>
+								<div className="flex justify-between text-xs text-[#1A1A1A]/70 mb-1">
+									<span>Uploading PDF...</span>
+									<span>{uploadProgress}%</span>
+								</div>
+								<div className="h-2 w-full rounded-full bg-[#EDEDED] overflow-hidden">
+									<div
+										className="h-full bg-[#1A1A1A] transition-all duration-150"
+										style={{ width: `${uploadProgress}%` }}
+									/>
+								</div>
+							</div>
+						)}
 
 						{loadingResumes ? (
 							<p className="text-sm text-[#1A1A1A]/60">Loading your resumes...</p>

@@ -66,7 +66,7 @@ export default function ProfileForm() {
 			<Input label="First name" required {...field("firstName")} />
 			<Input label="Email" name="email" value={user?.email ?? ""} readOnly disabled />
 			<Input label="Last name" required {...field("lastName")} />
-			<Input label="Phone number" required {...field("phone")} />
+			<Input label="Phone number" {...field("phone")} />
 			<Input label="Location" {...field("location")} />
 			<Input label="LinkedIn URL" {...field("linkedinUrl")} />
 			<Input label="GitHub URL" {...field("githubUrl")} />

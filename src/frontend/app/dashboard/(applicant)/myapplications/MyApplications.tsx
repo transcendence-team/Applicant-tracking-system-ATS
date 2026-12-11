@@ -52,7 +52,9 @@ export default function MyApplicationsPage() {
 			case "approved":
 				return application.outcome === "approved";
 			case "rejected":
-				return application.outcome === "rejected" || application.outcome === "withdrawn";
+				return application.outcome === "rejected";
+			case "withdrawn":
+				return application.outcome === "withdrawn";
 			default:
 				return true;
 		}
