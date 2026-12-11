@@ -99,6 +99,7 @@ services:
       ATS_SCHEMA_PATH: ${ATS_SCHEMA_PATH:-/ats-schema/schema.prisma}
       RESUME_UPLOAD_DIR: ${RESUME_UPLOAD_DIR:-/resume-uploads}
       AI_WORKER_URL: ${AI_WORKER_URL:-http://ai-worker:8000}
+      AUTH_API_URL: ${AUTH_API_URL:-http://auth-api:8080}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
     volumes:
       - resume_uploads:${RESUME_UPLOAD_DIR:-/resume-uploads}
