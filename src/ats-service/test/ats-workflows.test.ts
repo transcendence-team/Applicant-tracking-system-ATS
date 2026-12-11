@@ -259,7 +259,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.equal((await badSalary.json()).error, 'VALIDATION_FAILED');
 
         // Create an OPEN job (broadcasts to both staff and applicants) and link seeded TypeScript skill
-        for (const workArrangement of [undefined, null, 'REMOTE']) {
+        for (const workArrangement of [undefined, null, 'INVALID']) {
             const invalidArrangement = await api('/api/ats/jobs', {
                 method: 'POST',
                 token: tokenFor(hrUserId, 'ROLE_HR'),
@@ -360,8 +360,9 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const tempCreate = await api('/api/ats/jobs', {
             method: 'POST',
             token: tokenFor(hrUserId, 'ROLE_HR'),
-            body: JSON.stringify({ title: `Temp ${randomUUID().slice(0, 8)}`, workArrangement: 'ON_SITE', status: 'DRAFT' }),
+            body: JSON.stringify({ title: `Temp ${randomUUID().slice(0, 8)}`, workArrangement: 'REMOTE', status: 'DRAFT' }),
         });
+        assert.equal(tempCreate.status, 201);
         const tempJobId = (await tempCreate.json()).id;
         createdJobIds.push(tempJobId);
 

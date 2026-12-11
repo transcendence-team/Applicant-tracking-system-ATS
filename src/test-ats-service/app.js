@@ -120,7 +120,7 @@ function renderJobs() {
     title.textContent = job.title;
     const meta = document.createElement('div');
     meta.className = 'job-meta';
-    const arrangement = { HYBRID: 'Hybrid', ON_SITE: 'On-site' }[job.workArrangement];
+    const arrangement = { HYBRID: 'Hybrid', ON_SITE: 'On-site', REMOTE: 'Remote' }[job.workArrangement];
     meta.textContent = `#${job.id} · ${job.location || 'Location not specified'} · ${(job.employmentType || 'Unspecified').replaceAll('_', ' ')}${arrangement ? ' · ' + arrangement : ''}`;
     details.append(title, meta);
     const buttons = document.createElement('div');

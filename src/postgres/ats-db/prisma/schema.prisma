@@ -28,6 +28,7 @@ enum EmploymentType {
 enum WorkArrangement {
   HYBRID
   ON_SITE
+  REMOTE
 }
 
 enum JobStatus {
