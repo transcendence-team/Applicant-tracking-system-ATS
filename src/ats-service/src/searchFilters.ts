@@ -16,7 +16,7 @@ export function jobSearchFilters(query: Record<string, unknown>, invalid: Invali
         if (typeof location !== 'string' || !location.trim() || location.length > 250 || location.includes('\0')) {
             invalid('location must contain between 1 and 250 characters.');
         }
-        where.location = { contains: location.trim().replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
+        where.location = { contains: location.trim(), mode: 'insensitive' };
     }
     if (employmentType !== undefined) {
         const match = Object.values(EmploymentType).find(option => option === employmentType);
