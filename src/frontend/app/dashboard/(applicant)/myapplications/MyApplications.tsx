@@ -1,17 +1,25 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getApplications, withdrawApplication, type Application } from "@/utils/applications";
 import PageHeader from "@/components/dashboard/PageHeader";
 import AppRow from "@/components/dashboard/applicant/AppRow";
 import StatusTabs, { type ApplicationStatus } from "@/components/dashboard/applicant/StatusBar";
 import Link from "next/link";
 
-export default function MyApplicationsPage() {
+type MyApplicationsProps = {
+	initialApplications: Application[];
+	initialError?: string;
+};
+
+export default function MyApplicationsPage({
+	initialApplications,
+	initialError = "",
+}: MyApplicationsProps) {
+	const router = useRouter();
 	const searchParams = useSearchParams();
-	const [applications, setApplications] = useState<Application[]>([]);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState("");
+	const [applications, setApplications] = useState<Application[]>(initialApplications);
+	const [error, setError] = useState(initialError);
 	const [withdrawingId, setWithdrawingId] = useState<number | null>(null);
 
 	const loadApplications = useCallback(async () => {
@@ -21,14 +29,8 @@ export default function MyApplicationsPage() {
 			setApplications(data);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not load your applications.");
-		} finally {
-			setLoading(false);
 		}
 	}, []);
-
-	useEffect(() => {
-		loadApplications();
-	}, [loadApplications]);
 
 	async function handleWithdraw(application: Application) {
 		setWithdrawingId(application.id);
@@ -36,6 +38,7 @@ export default function MyApplicationsPage() {
 		try {
 			await withdrawApplication(application.id, application.version);
 			await loadApplications();
+			router.refresh();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not withdraw application.");
 		} finally {
@@ -64,7 +67,7 @@ export default function MyApplicationsPage() {
 		<div className="flex h-full min-h-0 flex-col">
 			<PageHeader
 				title="My applications"
-				subtitle={loading ? "Loading..." : error ? "" : `Total: ${filteredApplications.length}`}
+				subtitle={error ? "" : `Total: ${filteredApplications.length}`}
 			/>
 			<div className="mb-6">
 				<StatusTabs />
@@ -73,9 +76,7 @@ export default function MyApplicationsPage() {
 			{error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-2">
-				{loading ? (
-					<p className="text-[#1A1A1A]/70">Loading applications...</p>
-				) : filteredApplications.length > 0 ? (
+				{filteredApplications.length > 0 ? (
 					filteredApplications.map((application) => (
 						<AppRow
 							key={application.id}

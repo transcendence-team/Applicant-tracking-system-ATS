@@ -9,7 +9,10 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-	title: "ATS | Transcendence",
+	title: {
+		default: "ATS | Transcendence",
+		template: "%s | ATS",
+	},
 	description: "Application Tracking System Platform",
 };
 
