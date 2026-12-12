@@ -2,14 +2,17 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authFetch, clearToken } from "@/utils/auth";
+import type { UserRole } from "@/utils/roles";
 
 export type CurrentUser = {
 	email: string;
+	role?: UserRole;
 	firstName?: string | null;
 	lastName?: string | null;
 	emailVerified?: boolean;
 	phone?: string | null;
 	location?: string | null;
+	department?: string | null;
 	jobTitle?: string | null;
 	linkedinUrl?: string | null;
 	githubUrl?: string | null;
