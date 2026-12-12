@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { getServerApplications } from "@/utils/serverFetch";
+import { getServerApplications, requireServerRole } from "@/utils/serverFetch";
 import MyApplicationsPage from "./MyApplications";
 
 export const metadata: Metadata = {
@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 
 export default async function MyApplications()
 {
+	await requireServerRole(["ROLE_APPLICANT"]);
 	const { applications, error } = await getServerApplications();
 
 	return (

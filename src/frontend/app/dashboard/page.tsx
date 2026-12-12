@@ -1,19 +1,25 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
-import { getServerJobs } from "@/utils/serverFetch";
-import BrowseJobsPage from "./(applicant)/BrowseJobs";
+import { getServerSession } from "@/utils/serverFetch";
+import ApplicantDashboard from "./(applicant)/ApplicantDashboard";
+import HrDashboard from "./(hr)/HrDashboard";
 
-export const metadata: Metadata = {
-	title: "Browse Jobs",
-};
+export async function generateMetadata(): Promise<Metadata> {
+	const { role } = await getServerSession();
+	if (role === "ROLE_ADMIN") return { title: "Admin Dashboard" };
+	if (role === "ROLE_HR") return { title: "HR Dashboard" };
+	return { title: "Browse Jobs" };
+}
 
-export default async function Dashboard()
-{
-	const { jobs, error } = await getServerJobs();
+export default async function Dashboard() {
+	const { role } = await getServerSession();
 
-	return (
-		<Suspense>
-			<BrowseJobsPage initialJobs={jobs} initialError={error} />
-		</Suspense>
-	);
+	if (role === "ROLE_ADMIN") {
+		return <HrDashboard isAdmin />;
+	}
+
+	if (role === "ROLE_HR") {
+		return <HrDashboard />;
+	}
+
+	return <ApplicantDashboard />;
 }

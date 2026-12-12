@@ -1,45 +1,111 @@
 "use client"
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useCurrentUser } from "@/utils/UserContext";
 
-const applicantMenu = [
-	{label: "Browse jobs", href: "/dashboard"},
-	{label: "My applications", href: "/dashboard/myapplications"},
-	{label: "Profile", href: "/dashboard/profile"},
-	{label: "Notifications", href: "/dashboard/notifications", count: 11}
+type MenuItem = {
+	label: string;
+	href: string;
+	count?: number;
+};
+
+const applicantMenu: MenuItem[] = [
+	{ label: "Browse jobs", href: "/dashboard" },
+	{ label: "My applications", href: "/dashboard/myapplications" },
+	{ label: "Profile", href: "/dashboard/profile" },
+	{ label: "Notifications", href: "/dashboard/notifications", count: 11 },
+];
+
+const hrViewMenu: MenuItem[] = [
+	{ label: "Job postings", href: "/dashboard/jobs" },
+	{ label: "Candidates", href: "/dashboard/candidates" },
+];
+
+const hrMenu: MenuItem[] = [
+	{ label: "Dashboard", href: "/dashboard" },
+	...hrViewMenu,
+	{ label: "Profile", href: "/dashboard/profile" },
+	{ label: "Notifications", href: "/dashboard/notifications" },
+];
+
+const adminMenu: MenuItem[] = [
+	{ label: "Dashboard", href: "/dashboard" },
+	{ label: "Users", href: "/dashboard/users" },
+	{ label: "Audit logs", href: "/dashboard/audit" },
+	{ label: "Profile", href: "/dashboard/profile" },
+	{ label: "Notifications", href: "/dashboard/notifications" },
 ];
 
 export default function Sidebar() {
 	const router = useRouter();
+	const path = usePathname();
+	const { user } = useCurrentUser();
+	const role = user?.role ?? "ROLE_APPLICANT";
+
 	function HandleLogout() {
 		document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
 		router.push("/login");
 		router.refresh();
 	}
 
-	const path = usePathname();
-	const isSettings = path.startsWith("/dashboard/settings")
-	return (
-	<aside className="w-48 text-white p-6 flex flex-col">
-		<nav className="flex flex-col gap-4 w-fit mt-30">
-			{applicantMenu.map(((item) => {
-			const isActive = item.href === "/dashboard" ? path === "/dashboard" : path.startsWith(item.href);
-			return (
-				<Link className={`flex items-center gap-2
-					${isActive ? "text-white" : "text-white/30"}`}
-				key={item.href} href={item.href}>{item.label}
-				{(item.count ?? 0) > 0 &&
-				(<span className="min-w-5 h-5 px-1 rounded-full bg-background text-foreground text-xs font-bold flex items-center justify-center">
-					{item.count! > 9 ? "+9" : item.count}
-				</span>)}
-				</Link>
+	const primaryMenu =
+		role === "ROLE_ADMIN"
+			? adminMenu
+			: role === "ROLE_HR"
+				? hrMenu
+				: applicantMenu;
+	const showHrViewSection = role === "ROLE_ADMIN";
+	const isSettings = path.startsWith("/dashboard/settings");
+
+	function renderMenuItem(item: MenuItem) {
+		const isActive =
+			item.href === "/dashboard"
+				? path === "/dashboard"
+				: path === item.href || path.startsWith(`${item.href}/`);
+
+		return (
+			<Link
+				className={`flex items-center gap-2 ${isActive ? "text-white" : "text-white/30"}`}
+				key={item.href}
+				href={item.href}
+			>
+				{item.label}
+				{(item.count ?? 0) > 0 && (
+					<span className="min-w-5 h-5 px-1 rounded-full bg-background text-foreground text-xs font-bold flex items-center justify-center">
+						{item.count! > 9 ? "+9" : item.count}
+					</span>
 				)}
-			))}
-		</nav>
-		<div className="mt-auto flex flex-col gap-4 pt-4">
-			<Link className={`${isSettings ? "text-white" : "text-white/30"}`} href="/dashboard/settings">
-			Settings</Link>
-			<button className="text-white text-left cursor-pointer" onClick={HandleLogout} >Logout</button>
-		</div>
-	</aside>);
+			</Link>
+		);
+	}
+
+	return (
+		<aside className="w-48 text-white p-6 flex flex-col">
+			<nav className="flex flex-col gap-4 w-fit mt-30">
+				{primaryMenu.map(renderMenuItem)}
+
+				{showHrViewSection && (
+					<>
+						<div className="pt-3 mt-1 border-t border-white/15">
+							<span className="text-[11px] uppercase tracking-wider text-white/40">
+								HR View
+							</span>
+						</div>
+						{hrViewMenu.map(renderMenuItem)}
+					</>
+				)}
+			</nav>
+			<div className="mt-auto flex flex-col gap-4 pt-4">
+				<Link
+					className={`${isSettings ? "text-white" : "text-white/30"}`}
+					href="/dashboard/settings"
+				>
+					Settings
+				</Link>
+				<button className="text-white text-left cursor-pointer" onClick={HandleLogout}>
+					Logout
+				</button>
+			</div>
+		</aside>
+	);
 }

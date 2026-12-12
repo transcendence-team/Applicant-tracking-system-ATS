@@ -2,11 +2,35 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { toApplication, type Application, type ApplicationsResponse } from "@/utils/applications";
 import type { Job } from "@/utils/jobs";
+import { verifyServerJwt, type JwtClaims } from "@/utils/jwt";
 import type { Resume } from "@/utils/resume";
+import type { UserRole } from "@/utils/roles";
 import type { CurrentUser } from "@/utils/UserContext";
 
 const AUTH_API_URL = process.env.AUTH_API_URL ?? "http://auth-api:8080";
 const ATS_API_URL = process.env.ATS_API_URL ?? "http://ats-api:3000";
+
+export async function getServerSession(): Promise<JwtClaims> {
+	const token = (await cookies()).get("token")?.value;
+	if (!token) {
+		redirect("/login");
+	}
+
+	const claims = verifyServerJwt(token);
+	if (!claims) {
+		redirect("/session/clear");
+	}
+
+	return claims;
+}
+
+export async function requireServerRole(allowedRoles: readonly UserRole[]): Promise<JwtClaims> {
+	const session = await getServerSession();
+	if (!allowedRoles.includes(session.role)) {
+		redirect("/dashboard");
+	}
+	return session;
+}
 
 type JobsResponse = {
 	items: Job[];
