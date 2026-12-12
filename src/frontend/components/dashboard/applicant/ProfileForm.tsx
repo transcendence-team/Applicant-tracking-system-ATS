@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authFetch } from "@/utils/auth";
+import type { UserRole } from "@/utils/roles";
 import { useCurrentUser, type CurrentUser } from "@/utils/UserContext";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
@@ -12,6 +13,7 @@ function toForm(user: CurrentUser | null) {
 		lastName: user?.lastName ?? "",
 		phone: user?.phone ?? "",
 		location: user?.location ?? "",
+		department: user?.department ?? "",
 		jobTitle: user?.jobTitle ?? "",
 		linkedinUrl: user?.linkedinUrl ?? "",
 		githubUrl: user?.githubUrl ?? "",
@@ -20,9 +22,11 @@ function toForm(user: CurrentUser | null) {
 	};
 }
 
-export default function ProfileForm() {
+export default function ProfileForm({ initialRole }: { initialRole?: UserRole }) {
 	const router = useRouter();
 	const { user, setUser } = useCurrentUser();
+	const effectiveRole = user?.role ?? initialRole;
+	const isStaff = effectiveRole === "ROLE_HR" || effectiveRole === "ROLE_ADMIN";
 	const [form, setForm] = useState(() => toForm(user));
 	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
@@ -44,10 +48,15 @@ export default function ProfileForm() {
 		e.preventDefault();
 		setSaving(true);
 		try {
+			const { department, githubUrl, portfolioUrl, ...commonFields } = form;
+			const payload = isStaff
+				? { ...commonFields, department }
+				: { ...commonFields, githubUrl, portfolioUrl };
+
 			const res = await authFetch("/api/auth/me", {
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(form),
+				body: JSON.stringify(payload),
 			});
 			if (!res.ok) {
 				const err = await res.json().catch(() => null);
@@ -72,8 +81,14 @@ export default function ProfileForm() {
 			<Input label="Phone number" {...field("phone")} />
 			<Input label="Location" {...field("location")} />
 			<Input label="LinkedIn URL" {...field("linkedinUrl")} />
-			<Input label="GitHub URL" {...field("githubUrl")} />
-			<Input label="Portfolio URL" {...field("portfolioUrl")} />
+			{isStaff ? (
+				<Input label="Department" {...field("department")} />
+			) : (
+				<>
+					<Input label="GitHub URL" {...field("githubUrl")} />
+					<Input label="Portfolio URL" {...field("portfolioUrl")} />
+				</>
+			)}
 			<Input label="Job title" {...field("jobTitle")} />
 
 			<div className="md:col-span-2 flex flex-col gap-1">
