@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { recordActivity } from '../activity.js';
 import { ApiError } from '../middleware/errorHandler.js';
-import { verifyToken } from '../middleware/verifyToken.js';
+import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { jobErrorHandler, jobNotFound, lockManagedJob, visibleJobs } from '../utils/jobHelpers.js';
 import {
@@ -45,7 +45,7 @@ skillsRouter.use(jobErrorHandler);
 
 export const jobSkillsRouter = Router({ mergeParams: true });
 
-jobSkillsRouter.get('/', optionalToken, async (req, res) => {
+jobSkillsRouter.get('/', optionalToken, async (req: AuthRequest, res) => {
     const id = parseQueryPositiveInt(req.params.id, 'id');
     const job = await prisma.job.findFirst({
         where: { id, ...visibleJobs(req) },
@@ -55,7 +55,7 @@ jobSkillsRouter.get('/', optionalToken, async (req, res) => {
     res.json(job.skills);
 });
 
-jobSkillsRouter.post('/', verifyToken, async (req, res) => {
+jobSkillsRouter.post('/', verifyToken, async (req: AuthRequest, res) => {
     const user = requireStaffUser(req);
     const jobId = parseQueryPositiveInt(req.params.id, 'id');
     const { skillId } = req.body ?? {};
@@ -82,7 +82,7 @@ jobSkillsRouter.post('/', verifyToken, async (req, res) => {
     res.status(201).json(link);
 });
 
-jobSkillsRouter.patch('/:skillId', verifyToken, async (req, res) => {
+jobSkillsRouter.patch('/:skillId', verifyToken, async (req: AuthRequest, res) => {
     const user = requireStaffUser(req);
     const jobId = parseQueryPositiveInt(req.params.id, 'id');
     const skillId = parseQueryPositiveInt(req.params.skillId, 'skillId');
@@ -107,7 +107,7 @@ jobSkillsRouter.patch('/:skillId', verifyToken, async (req, res) => {
     res.json(link);
 });
 
-jobSkillsRouter.delete('/:skillId', verifyToken, async (req, res) => {
+jobSkillsRouter.delete('/:skillId', verifyToken, async (req: AuthRequest, res) => {
     const user = requireStaffUser(req);
     const jobId = parseQueryPositiveInt(req.params.id, 'id');
     const skillId = parseQueryPositiveInt(req.params.skillId, 'skillId');
