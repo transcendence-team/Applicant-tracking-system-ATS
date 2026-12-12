@@ -15,6 +15,6 @@ export async function recordActivity(tx: Prisma.TransactionClient, activity: Act
     const { userId, action, entityType, entityId, jobId, oldValues, newValues, metadata } = activity;
     await tx.auditLog.create({ data: { userId, action, entityType, entityId, oldValues, newValues } });
     await tx.activityEvent.create({
-        data: { userId, eventType: action, entityType, entityId, metadata: { ...metadata, jobId } },
+        data: { userId, eventType: action, entityType, entityId, jobId, metadata: { ...metadata, jobId } },
     });
 }
