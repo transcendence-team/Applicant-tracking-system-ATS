@@ -34,7 +34,7 @@ export default async function ProfilePage() {
 				) : (
 					<ProfilePic />
 				)}
-				<ProfileForm />
+				<ProfileForm initialRole={role} />
 			</div>
 		</>
 	);
