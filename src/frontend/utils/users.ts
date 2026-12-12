@@ -14,6 +14,14 @@ export type User = {
   lastLoginAt: string | null;
 };
 
+export type CreateUserInput = {
+  email: string;
+  password: string;
+  role: UserRole;
+  firstName: string;
+  lastName: string;
+};
+
 export async function getUsers(): Promise<User[]> {
   const res = await authFetch("/api/auth/users");
   if (!res.ok) throw new Error("Failed to load users");
@@ -30,4 +38,16 @@ export function fullName(user: User): string {
 
 export function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleString() : "-";
+}
+
+export async function createUser(input: CreateUserInput): Promise<void> {
+  const res = await authFetch("/api/auth/create-user", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.message ?? "Could not create user");
+  }
 }

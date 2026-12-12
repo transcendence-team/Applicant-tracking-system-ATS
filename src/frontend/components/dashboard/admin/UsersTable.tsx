@@ -3,11 +3,14 @@
 import { useEffect, useState } from "react";
 import { getUsers, fullName, orDash, formatDate, type User } from "@/utils/users";
 import { UserRole } from "@/utils/roles";
+import Tag from "@/components/ui/Tag";
+
+import CreateUserModal from "./CreateUserModal";
 
 const ROLE_STYLES: Record<UserRole, string> = {
-  ROLE_ADMIN: "bg-purple-100 text-purple-700",
-  ROLE_HR: "bg-blue-100 text-blue-700",
-  ROLE_APPLICANT: "bg-gray-100 text-gray-700",
+  ROLE_ADMIN: "border-purple-700 text-purple-700",
+  ROLE_HR: "border-blue-700 text-blue-700",
+  ROLE_APPLICANT: "border-gray-600 text-gray-600",
 };
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -22,12 +25,16 @@ export default function UsersTable() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
 
-  useEffect(() => {
+  const [showCreate, setShowCreate] = useState(false);
+
+  function loadUsers() {
     getUsers()
       .then(setUsers)
       .catch(() => setError("Could not load users."))
       .finally(() => setLoading(false));
-  }, []);
+  }
+
+  useEffect(loadUsers, []);
 
   const query = search.trim().toLowerCase();
   const filtered = users.filter(
@@ -41,12 +48,20 @@ export default function UsersTable() {
 
   return (
     <div className="flex flex-col gap-4">
-      <input
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search by name or email"
-        className="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2"
-      />
+      <div className="flex items-center justify-between gap-4">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by name or email"
+          className="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2"
+        />
+        <button
+          onClick={() => setShowCreate(true)}
+          className="rounded-lg bg-[#1A1A1A] px-4 py-2 text-white"
+        >
+          Create user
+        </button>
+      </div>
 
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
@@ -67,18 +82,12 @@ export default function UsersTable() {
                 <td className="py-2 pr-4">{fullName(u)}</td>
                 <td className="py-2 pr-4">{u.email}</td>
                 <td className="py-2 pr-4">
-                  <span className={`rounded-full px-2 py-1 text-xs ${ROLE_STYLES[u.role]}`}>
-                    {ROLE_LABELS[u.role]}
-                  </span>
+                  <Tag className={ROLE_STYLES[u.role]}>{ROLE_LABELS[u.role]}</Tag>
                 </td>
                 <td className="py-2 pr-4">
-                  <span
-                    className={`rounded-full px-2 py-1 text-xs ${
-                      u.active ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-                    }`}
-                  >
+                  <Tag className={u.active ? "border-green-700 text-green-700" : "border-red-700 text-red-700"}>
                     {u.active ? "Active" : "Inactive"}
-                  </span>
+                  </Tag>
                 </td>
                 <td className="py-2 pr-4">{orDash(u.department)}</td>
                 <td className="py-2 pr-4">{orDash(u.jobTitle)}</td>
@@ -95,6 +104,7 @@ export default function UsersTable() {
           </tbody>
         </table>
       </div>
+      {showCreate && (<CreateUserModal onClose={() => setShowCreate(false)} onCreated={loadUsers} />)}
     </div>
   );
 }
