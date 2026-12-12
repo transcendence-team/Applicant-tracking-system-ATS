@@ -1,22 +1,16 @@
 import { Router } from 'express';
-import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
-import { prisma } from './prisma.js';
-import { isStaffRole } from './websocket/handlers.js';
+import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
+import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
+import { prisma } from '../prisma.js';
+import { parseQueryPositiveInt, requireStaffUser } from '../utils/validation.js';
 
 export const analyticsRouter = Router();
 
 analyticsRouter.get('/', verifyToken, async (req: AuthRequest, res) => {
-    if (!isStaffRole(req.user!.role)) {
-        res.status(403).json({ error: 'FORBIDDEN', message: 'HR or admin access is required.' });
-        return;
-    }
+    requireStaffUser(req);
 
     const filter = req.query.jobId;
-    const jobId = typeof filter === 'string' && /^\d+$/.test(filter) ? Number(filter) : undefined;
-    if (filter !== undefined && (jobId === undefined || jobId < 1 || jobId > 2_147_483_647)) {
-        res.status(400).json({ error: 'VALIDATION_FAILED', message: 'jobId must be a positive integer.' });
-        return;
-    }
+    const jobId = filter === undefined ? undefined : parseQueryPositiveInt(filter, 'jobId');
 
     const analytics = await prisma.$transaction(async tx => {
         const totalJobs = await tx.job.count({ where: { id: jobId } });
@@ -31,7 +25,7 @@ analyticsRouter.get('/', verifyToken, async (req: AuthRequest, res) => {
         });
         const activity = await tx.activityEvent.groupBy({
             by: ['eventType'],
-            where: jobId === undefined ? {} : { metadata: { path: ['jobId'], equals: jobId } },
+            where: jobId === undefined ? {} : { jobId },
             orderBy: { eventType: 'asc' },
             _count: { _all: true },
         });
@@ -60,8 +54,12 @@ analyticsRouter.get('/', verifyToken, async (req: AuthRequest, res) => {
     }, { isolationLevel: 'RepeatableRead' });
 
     if (!analytics) {
-        res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Job not found.' });
-        return;
+        throw new ApiError(404, 'JOB_NOT_FOUND', 'Job not found.');
     }
     res.json(analytics);
 });
+
+analyticsRouter.use(createErrorHandler({
+    notFound: { code: 'JOB_NOT_FOUND', message: 'Job not found.' },
+    passThroughUnknown: true,
+}));

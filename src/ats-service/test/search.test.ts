@@ -4,8 +4,8 @@ import { once } from 'node:events';
 import { after, before, test, type TestContext } from 'node:test';
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { applicationsRouter } from '../src/applications.js';
-import { jobsRouter } from '../src/jobs.js';
+import { applicationsRouter } from '../src/routes/applications.js';
+import { jobsRouter } from '../src/routes/jobs.js';
 import { prisma } from '../src/prisma.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 

@@ -1,24 +1,15 @@
 import { Router } from 'express';
-import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
-import { prisma } from './prisma.js';
-import { emitNotificationRead } from './websocket/events.js';
-
-function positiveInt(value: unknown, max: number): number | undefined {
-    if (typeof value !== 'string' || !/^\d+$/.test(value)) return;
-    const number = Number(value);
-    if (number >= 1 && number <= max) return number;
-}
+import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
+import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
+import { prisma } from '../prisma.js';
+import { parsePagination, parseQueryPositiveInt } from '../utils/validation.js';
+import { emitNotificationRead } from '../websocket/events.js';
 
 export const notificationsRouter = Router();
 notificationsRouter.use(verifyToken);
 
 notificationsRouter.get('/', async (req: AuthRequest, res) => {
-    const page = positiveInt(req.query.page ?? '1', 100_000);
-    const limit = positiveInt(req.query.limit ?? '20', 100);
-    if (page === undefined || limit === undefined) {
-        res.status(400).json({ error: 'VALIDATION_FAILED', message: 'Provide a positive page and a limit from 1 to 100.' });
-        return;
-    }
+    const { page, limit } = parsePagination(req.query);
 
     const where = { userId: req.user!.sub };
     const [items, total, unreadCount] = await prisma.$transaction([
@@ -47,11 +38,7 @@ notificationsRouter.patch('/read-all', async (req: AuthRequest, res) => {
 });
 
 notificationsRouter.patch('/:id/read', async (req: AuthRequest, res) => {
-    const id = positiveInt(req.params.id, 2_147_483_647);
-    if (id === undefined) {
-        res.status(400).json({ error: 'VALIDATION_FAILED', message: 'Notification ID must be a positive integer.' });
-        return;
-    }
+    const id = parseQueryPositiveInt(req.params.id, 'id');
 
     const userId = req.user!.sub;
     const readAt = new Date().toISOString();
@@ -62,10 +49,14 @@ notificationsRouter.patch('/:id/read', async (req: AuthRequest, res) => {
     });
     const notification = updated ?? await prisma.notification.findFirst({ where });
     if (!notification) {
-        res.status(404).json({ error: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found.' });
-        return;
+        throw new ApiError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found.');
     }
 
     if (updated) emitNotificationRead(userId, { notificationId: id, readAt });
     res.json(notification);
 });
+
+notificationsRouter.use(createErrorHandler({
+    notFound: { code: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found.' },
+    passThroughUnknown: true,
+}));
