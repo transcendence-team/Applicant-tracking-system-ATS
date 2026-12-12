@@ -7,7 +7,7 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 
 ---
 
-## 0. Current Scoreboard Snapshot (`dev` + `feature/front-browsejobs`)
+## 0. Current Scoreboard Snapshot (`dev` + `refactor/ats-cleanup-and-hardening`)
 
 | Category | Module | Points | Backend Status | Frontend Status | Overall |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -16,16 +16,16 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 | **IV.1 Web** | Use an ORM (Prisma 7 + Spring Data MongoDB) | **1** (Minor) | Done | N/A | **READY (1/1)** |
 | **IV.3 User Mgmt** | Remote Authentication with OAuth 2.0 (42 Intra) | **1** (Minor) | Done | Done | **READY (1/1)** |
 | **IV.7 DevOps** | Monitoring System (Prometheus + Grafana + Alerts) | **2** (Major) | Done | N/A | **READY (2/2)** |
+| **IV.1 Web** | Server-Side Rendering (SSR) | **1** (Minor) | Done (`ATS_API_URL` + `JWT_PUBLIC_KEY`) | Done (PR #80 + PR #81) | **READY (1/1)** |
 | **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done | Missing | **NEEDS WORK (0/2)** |
-| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Partial (Applicant views done) | **NEEDS WORK (0/2)** |
-| **IV.4 AI** | LLM System Interface | **2** (Major) | Partial | Missing | **NEEDS WORK (0/2)** |
-| **IV.1 Web** | File Upload & Management System | **1** (Minor) | Partial | Partial (PDF + progress + validation) | **NEEDS WORK (0/1)** |
+| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Partial (RBAC routing, Sidebar, Profile & Applicant views done; HR/Admin stubs) | **NEEDS WORK (0/2)** |
+| **IV.4 AI** | LLM System Interface | **2** (Major) | Partial (guarded async reanalysis + job skills) | Missing | **NEEDS WORK (0/2)** |
+| **IV.1 Web** | File Upload & Management System | **1** (Minor) | Partial (disk-streamed PDF + validation done; delete & avatars pending) | Partial (PDF + progress + validation) | **NEEDS WORK (0/1)** |
 | **IV.1 Web** | Complete Notification System | **1** (Minor) | Partial | Stub only | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Partial | Partial | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Server-Side Rendering (SSR) | **1** (Minor) | Done (`ATS_API_URL`) | Missing | **MISSING (0/1)** |
+| **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Partial (filters + pagination; sorting & `q` pending) | Partial | **NEEDS WORK (0/1)** |
 | **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (3/10 UI components) | **NEEDS WORK (0/1)** |
-| **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Partial (`GET /analytics`) | Missing | **NEEDS WORK (0/1)** |
-| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **12 pts Done** | **6 pts Done** | **8 / 20 Ready** |
+| **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Partial (`GET /analytics` + indexed `ActivityEvent.jobId`) | Missing | **NEEDS WORK (0/1)** |
+| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **13 pts Done** | **4 / 15 Frontend pts Done** | **9 / 20 Ready** |
 
 ---
 
@@ -72,6 +72,7 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 ### 1.3 Single-Command Startup, Browser Console & Input Validation Hygiene (`III.2` & `III.3`, pp. 8–9)
 * **Backend / DevOps Tasks:**
   * [x] Aligned `Makefile` with `ats_db`, `auth_db`, and `src/ats-service` (PR #75) and hardened `auth-ci.yml` + `frontend-ci.yml` with Docker Buildx & Next.js typecheck (PR #76). *(Note: host-executed Prisma targets in `Makefile` still require `ats_db` to be reachable from the host or run inside Docker.)*
+  * [x] **ATS Backend Cleanup & Hardening (`refactor/ats-cleanup-and-hardening`):** Removed 10 outdated root `.md` docs, split monolithic route files into `src/ats-service/src/routes/` (`jobs.ts`, `skills.ts`, `resumes.ts`, `applications.ts`, `notifications.ts`, `analytics.ts`), centralized error handling (`src/ats-service/src/middleware/errorHandler.ts`) and shared validation helpers (`src/ats-service/src/utils/validation.ts`), streamed resume uploads to disk, and indexed `ActivityEvent.jobId` with an overflow-safe backfill migration.
   * [ ] Verify `.env` on evaluation machine contains valid `LLM_API_KEY` and `FT_CLIENT_ID` / `FT_CLIENT_SECRET` (and optional `MAIL_USERNAME` / `MAIL_PASSWORD` if demonstrating live verification/reset emails).
 * **Frontend Tasks:**
   * [ ] Audit every route in **latest stable Google Chrome** with DevTools open: **zero** JavaScript/React hydration errors, **zero** console warnings, and **zero** `console.log` statements (`RULES.md`).
@@ -116,22 +117,24 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 * **Backend Tasks:**
   * Backend RBAC & User CRUD endpoints are complete.
 * **Frontend Tasks (Missing Rubric Sub-Bullets: `View, edit, delete users (CRUD)`, `Roles management`, `Different views and actions based on user role`):**
-  * [ ] Extend `UserContext` (`src/frontend/utils/UserContext.tsx` already loads `GET /api/auth/me` via `authFetch`) to include `id`, `role`, and `active`, and enforce role-based route guards.
-  * [ ] Update `Sidebar.tsx` to render distinct navigation menus for `ROLE_APPLICANT`, `ROLE_HR`, and `ROLE_ADMIN`.
-  * [ ] **Admin User & Role Management Page (`/dashboard/users` — `ROLE_ADMIN` only):**
+  * [x] **Role Context & RBAC Route Guards (PR #80 & PR #81):** Extended `UserContext` (`src/frontend/utils/UserContext.tsx`) with `role` and `department`, and enforced RS256 role-based route guards in both `src/frontend/proxy.ts` (`src/frontend/utils/roles.ts`, `src/frontend/utils/jwt.ts`) and Server Components (`getServerSession`, `requireServerRole` in `src/frontend/utils/serverFetch.ts`). *(Add `id`/`active` to `CurrentUser` if needed by client components.)*
+  * [x] **Role-Aware Navigation & Dashboard Dispatch (PR #81):** Updated `Sidebar.tsx` to render distinct menus for `ROLE_APPLICANT`, `ROLE_HR`, and `ROLE_ADMIN` (with `HR View` section for Admin), dispatched `/dashboard` to `ApplicantDashboard` vs `HrDashboard` (`isAdmin`), and adapted `/dashboard/profile` (`ProfileForm.tsx`) for applicants vs staff.
+  * [ ] **Admin User & Role Management Page (`/dashboard/users` — `ROLE_ADMIN` only):** *(Route & RBAC guard scaffolded as stub in `app/dashboard/(admin)/users/page.tsx`)*
     * List all users (`GET /api/auth/users`) with search/role filter.
     * Create new user modal (`POST /api/auth/create-user` with `ROLE_APPLICANT`, `ROLE_HR`, or `ROLE_ADMIN`).
     * Edit user role, `active` enable/disable toggle, department, and job title (`PATCH /api/auth/users/{id}`).
     * Delete user with confirmation modal (`DELETE /api/auth/users/{id}`).
-  * [ ] **HR & Admin Job Management Page (`/dashboard/jobs` — `ROLE_HR` & `ROLE_ADMIN`):**
+  * [ ] **Admin Audit Logs Page (`/dashboard/audit` — `ROLE_ADMIN` only):** *(Route & RBAC guard scaffolded as stub in `app/dashboard/(admin)/audit/page.tsx`)*
+    * Render paginated/filterable audit logs once `GET /api/ats/audit-logs` is exposed in `ats-api`.
+  * [ ] **HR & Admin Job Management Page (`/dashboard/jobs` — `ROLE_HR` & `ROLE_ADMIN`):** *(Route & RBAC guard scaffolded as stub in `app/dashboard/(hr)/jobs/page.tsx`)*
     * List `DRAFT`, `OPEN`, `CLOSED`, `ARCHIVED` jobs (including `workArrangement`: `HYBRID`, `ON_SITE`, `REMOTE`).
     * Create/Edit/Delete/Archive jobs (`POST /api/ats/jobs`, `PATCH /api/ats/jobs/:id`, `DELETE /api/ats/jobs/:id`) and manage attached skills (`POST/PATCH/DELETE /api/ats/jobs/:id/skills`) — accessible to all `ROLE_HR` and `ROLE_ADMIN` users.
-  * [ ] **HR & Admin Kanban Pipeline Page (`/dashboard/applications` — `ROLE_HR` & `ROLE_ADMIN`):**
+  * [ ] **HR & Admin Kanban Pipeline Page (`/dashboard/candidates` — `ROLE_HR` & `ROLE_ADMIN`):** *(Route & RBAC guard scaffolded as stub in `app/dashboard/(hr)/candidates/page.tsx`)*
     * Multi-column drag-and-drop Kanban board driven by `GET /api/ats/statuses` and `PATCH /api/ats/applications/:id/status` (passing `version` for optimistic concurrency control and handling `409 VERSION_CONFLICT` by refreshing state).
     * Application detail drawer/modal showing candidate info (`GET /api/auth/users/{userId}`), cover letter, resume preview/download, status transition history with HR comments, and AI evaluation panel.
   * **Applicant Views (`ROLE_APPLICANT`) & Shared Account Pages:**
-    * [x] `/dashboard/myapplications`: Lists applicant's submitted applications (`GET /api/ats/applications`), status progress (`AppProgress`), `All`/`In progress`/`Approved`/`Rejected`/`Withdrawn` tabs, and `"Withdraw"` action (`POST /api/ats/applications/:id/withdraw`).
-    * [x] `/dashboard/profile`: View & edit profile fields (`PATCH /api/auth/me` via `ProfileForm.tsx`), resume upload/download (`ResumeSection.tsx`), and `"Verify email"` trigger in `Topbar.tsx` (`POST /api/auth/send-verification`).
+    * [x] `/dashboard/myapplications`: Lists applicant's submitted applications (`GET /api/ats/applications`), status progress (`AppProgress`), `All`/`In progress`/`Approved`/`Rejected`/`Withdrawn` tabs, and `"Withdraw"` action (`POST /api/ats/applications/:id/withdraw`), guarded by `requireServerRole(["ROLE_APPLICANT"])`.
+    * [x] `/dashboard/profile`: Shared across all roles (`app/dashboard/profile/page.tsx`) — view & edit role-appropriate profile fields (`PATCH /api/auth/me` via `ProfileForm.tsx`), applicant-only resume upload/download (`ResumeSection.tsx`), and `"Verify email"` trigger in `Topbar.tsx` (`POST /api/auth/send-verification`).
     * [ ] `/dashboard/settings`: Change email (`PATCH /api/auth/me`), change password (`POST /api/auth/change-password`), and delete own account (`DELETE /api/auth/me`).
 
 ---
@@ -143,7 +146,7 @@ Subject p. 15 requires **all three** sub-bullets:
 3. *Implement error handling and rate limiting.*
 
 * **Backend Tasks:**
-  * [x] **Job Skills Attachment (`ats-api` — `feature/resume-upload`):** Added `GET /api/ats/skills` (authenticated catalog) and `GET/POST/PATCH/DELETE /api/ats/jobs/:id/skills` in `src/ats-service/src/jobs.ts` so HR/Admin can attach required skills and `ai-worker` receives real `required_skills`. *(Optional: add `POST /api/ats/skills` if HR needs to add skills beyond the 12 seeded skills.)*
+  * [x] **Job Skills Attachment & Guarded AI Reanalysis (`dev` + `refactor/ats-cleanup-and-hardening`):** Added `GET /api/ats/skills` (authenticated catalog) and `GET/POST/PATCH/DELETE /api/ats/jobs/:id/skills` (refactored into `src/ats-service/src/routes/skills.ts`) so HR/Admin can attach required skills and `ai-worker` receives real `required_skills`, and guarded async AI reanalysis failures in `src/ats-service/src/routes/applications.ts`. *(Optional: add `POST /api/ats/skills` if HR needs to add skills beyond the 12 seeded skills.)*
   * [ ] **Streaming User-Input LLM Endpoint (`ai-worker` + `ats-api` + `nginx`):**
     * In `src/ai-worker/main.py` & `aiEvaluation.py`: add `POST /generate/stream` using `AsyncOpenAI` with `stream=True` (`StreamingResponse(..., media_type="text/event-stream")`) that generates text from user input (e.g., interactive HR/Applicant AI assistant for drafting job descriptions, generating tailored interview questions for an application, or answering user prompts about a job/resume).
     * In `src/ats-service/`: expose authenticated `POST /api/ats/ai/stream` validating the user prompt (length, null bytes, RBAC context) and streaming SSE chunks (`data: {"token":"..."}\n\n` / `data: [DONE]\n\n`) with `X-Accel-Buffering: no` (and ensure `proxy_buffering off;` on the streaming route in `src/nginx/nginx.conf`).
@@ -165,14 +168,14 @@ Subject p. 13 requires **all six** sub-bullets:
 6. *Ability to delete uploaded files.*
 
 * **Backend Tasks:**
-  * [x] **NGINX Upload Gateway & Volume Permissions (`dev` + `feature/front-browsejobs`):** Aligned `11m` `client_max_body_size` and proxy headers for `/api/ats/resumes` and `/api/ats/avatars` in `src/nginx/nginx.conf`, and fixed `resume_uploads` volume `uid 1000` ownership in `docker-compose.yml` + `src/ai-worker/Dockerfile`.
-  * [ ] **Delete Uploaded Files:** Add `DELETE /api/ats/resumes/:id` in `src/ats-service/src/applications.ts` verifying ownership (`userId === req.user.sub` or `ROLE_ADMIN`), removing the file from `/resume-uploads` (or soft-deleting if attached to historical records while blocking further downloads and unlinking unreferenced files), and update `GET /api/ats/resumes` to filter `deletedAt: null`.
+  * [x] **NGINX Upload Gateway, Volume Permissions & Disk-Streamed Uploads (`dev` + `refactor/ats-cleanup-and-hardening`):** Aligned `11m` `client_max_body_size` and proxy headers for `/api/ats/resumes` and `/api/ats/avatars` in `src/nginx/nginx.conf`, fixed `resume_uploads` volume `uid 1000` ownership in `docker-compose.yml` + `src/ai-worker/Dockerfile`, and switched `POST /api/ats/resumes` in `src/ats-service/src/routes/resumes.ts` to stream PDF uploads directly to disk with magic-byte (`%PDF-` / `%%EOF`) validation instead of buffering in memory.
+  * [ ] **Delete Uploaded Files:** Add `DELETE /api/ats/resumes/:id` in `src/ats-service/src/routes/resumes.ts` verifying ownership (`userId === req.user.sub` or `ROLE_ADMIN`), removing the file from `/resume-uploads` (or soft-deleting if attached to historical records while blocking further downloads and unlinking unreferenced files), and update `GET /api/ats/resumes` to filter `deletedAt: null`.
   * [ ] **Multiple File Types Support (Images + Documents):**
-    * Add image upload, magic-byte validation (`PNG`, `JPEG`, `WEBP`, e.g. max 5 MiB), access-controlled serving, and deletion for **User Profile Avatars** (e.g., `POST / GET / DELETE /api/ats/avatars` or in `auth-api`/`ats-api` shared volume) **and/or** support `.txt` / `.docx` resume documents alongside `.pdf` in `resumesRouter` + `src/ai-worker/pdfExtractor.py`.
+    * Add image upload, magic-byte validation (`PNG`, `JPEG`, `WEBP`, e.g. max 5 MiB), access-controlled serving, and deletion for **User Profile Avatars** (e.g., `POST / GET / DELETE /api/ats/avatars` or in `auth-api`/`ats-api` shared volume) **and/or** support `.txt` / `.docx` resume documents alongside `.pdf` in `resumesRouter` (`src/ats-service/src/routes/resumes.ts`) + `src/ai-worker/pdfExtractor.py`.
 * **Frontend Tasks:**
-  * [x] **PDF Resume Upload & Apply Flow (`feature/front-browsejobs`):** Wired `"Apply"` modal in `JobDetails.tsx` (attached skills, resume selector/uploader, cover letter, `POST /api/ats/applications`) and PDF upload/download in `ResumeSection.tsx` on `/dashboard/profile`.
-  * [x] **Client-Side Validation (`feature/front-browsejobs`):** Added `validateResumeFile()` in `src/frontend/utils/resume.ts` (`.pdf`, `application/pdf`, non-empty, max `10 MB`) with immediate inline feedback before upload starts.
-  * [x] **Upload Progress Bar (`feature/front-browsejobs`):** Implemented real `0%–100%` upload progress via `XMLHttpRequest` (`xhr.upload.onprogress`) in `utils/resume.ts`, `ResumeSection.tsx`, and `JobDetails.tsx`.
+  * [x] **PDF Resume Upload & Apply Flow (`dev` — PR #79):** Wired `"Apply"` modal in `JobDetails.tsx` (attached skills, resume selector/uploader, cover letter, `POST /api/ats/applications`) and PDF upload/download in `ResumeSection.tsx` on `/dashboard/profile`.
+  * [x] **Client-Side Validation (`dev` — PR #79):** Added `validateResumeFile()` in `src/frontend/utils/resume.ts` (`.pdf`, `application/pdf`, non-empty, max `10 MB`) with immediate inline feedback before upload starts.
+  * [x] **Upload Progress Bar (`dev` — PR #79):** Implemented real `0%–100%` upload progress via `XMLHttpRequest` (`xhr.upload.onprogress`) in `utils/resume.ts`, `ResumeSection.tsx`, and `JobDetails.tsx`.
   * [ ] **Remaining File Management UI:** Wire Profile Avatar image upload/preview/delete (`ProfilePic.tsx`), inline PDF preview modal/new tab, and `"Delete file"` confirmation button once backend endpoints exist.
 
 ---
@@ -183,13 +186,13 @@ Subject p. 12: *"A complete notification system for **all creation, update, and 
 * **Backend Tasks:**
   * [x] Added `notification:deleted` typed WebSocket event, `emitNotificationDeleted` emitter, and multi-tab test (PR #77).
   * [ ] Expand `NotificationType` in `src/postgres/ats-db/prisma/schema.prisma` (create a Prisma migration) to cover creation, update, and **deletion** events across entities (e.g., `JOB_CREATED`, `JOB_UPDATED`, `JOB_DELETED`, `RESUME_UPLOADED`, `RESUME_DELETED`, `APPLICATION_WITHDRAWN`).
-  * [ ] Emit & persist notifications (`prisma.notification.create...` + `emitNotification(...)`) in `src/ats-service/src/jobs.ts` (on job create, update, delete) and `src/ats-service/src/applications.ts` (on resume upload and resume delete), in addition to the existing application/AI events.
-  * [ ] Add `DELETE /api/ats/notifications/:id` (and optional `DELETE /api/ats/notifications` clear-all) in `src/ats-service/src/notifications.ts` calling `emitNotificationDeleted(...)`.
+  * [ ] Emit & persist notifications (`prisma.notification.create...` + `emitNotification(...)`) in `src/ats-service/src/routes/jobs.ts` (on job create, update, delete) and `src/ats-service/src/routes/resumes.ts` (on resume upload and resume delete), in addition to the existing application/AI events.
+  * [ ] Add `DELETE /api/ats/notifications/:id` (and optional `DELETE /api/ats/notifications` clear-all) in `src/ats-service/src/routes/notifications.ts` calling `emitNotificationDeleted(...)`.
 * **Frontend Tasks:**
   * [ ] Replace the stub in `src/frontend/app/dashboard/notifications/page.tsx` with a complete Notifications Center:
     * Unread / All filter tabs, `"Mark as read"`, `"Mark all as read"`, `"Delete"` button, and pagination.
     * Deep-link navigation to the relevant job or application when clicking a notification.
-    * Live unread badge count in `Sidebar.tsx` / `Topbar.tsx` + real-time toast popup when `notification:new` arrives via Socket.io.
+    * Replace the hardcoded `count: 11` in `Sidebar.tsx` with the live unread badge count + real-time toast popup when `notification:new` arrives via Socket.io.
 
 ---
 
@@ -197,8 +200,8 @@ Subject p. 12: *"A complete notification system for **all creation, update, and 
 Subject p. 13: *"Implement advanced search functionality with **filters, sorting, and pagination**."*
 
 * **Backend Tasks:**
-  * [x] **Base Search Filters (`feature/resume-upload`):** Added `skillId`, `location` (case-insensitive substring), `employmentType`, `status`, `dateFrom`, and `dateTo` filters to both `GET /api/ats/jobs` and `GET /api/ats/applications` (plus `jobId` & `statusId` on applications) with pagination (`page`, `limit`, `total`).
-  * [ ] **Remaining Search & Sorting (`jobs.ts` & `applications.ts`):**
+  * [x] **Base Search Filters (`dev`):** Added `skillId`, `location` (case-insensitive substring), `employmentType`, `status`, `dateFrom`, and `dateTo` filters to both `GET /api/ats/jobs` and `GET /api/ats/applications` (plus `jobId` & `statusId` on applications) with pagination (`page`, `limit`, `total`).
+  * [ ] **Remaining Search & Sorting (`routes/jobs.ts` & `routes/applications.ts`):**
     * Add **sorting** (`sortBy`: `createdAt`, `salaryMin`, `salaryMax`, `deadline`, `title` / `appliedAt`, `updatedAt`, and `order`: `asc` | `desc`) — required by rubric.
     * Add keyword search (`q`), `salaryMin` / `salaryMax`, `workArrangement` filter on jobs, and `recommendation` filter on applications (plus `totalPages` convenience field).
 * **Frontend Tasks:**
@@ -206,15 +209,16 @@ Subject p. 13: *"Implement advanced search functionality with **filters, sorting
 
 ---
 
-## Part 3 — Completely Missing Scoped Modules (3 Minors = 3 pts)
+## Part 3 — Additional Scoped Minor Modules (1 Ready, 2 Remaining)
 
-### Module 8: Server-Side Rendering — SSR (`IV.1 Web` — Minor: 1 pt)
+### Module 8: Server-Side Rendering — SSR (`IV.1 Web` — Minor: 1 pt) — **READY (1/1)**
 Subject p. 12: *"Server-Side Rendering (SSR) for improved performance and SEO."*
 
-* **Backend Tasks:**
-  * [x] Added `ATS_API_URL=http://ats-api:3000` to `frontend` in `docker-compose.yml` and `.env.example` (PR #75) for internal Next.js server-to-server fetches.
+* **Backend / Infra Tasks:**
+  * [x] Added `ATS_API_URL=http://ats-api:3000`, `AUTH_API_URL`, and `JWT_PUBLIC_KEY` to `frontend` in `docker-compose.yml` and `.env.example` (PR #75 & PR #80) for internal Next.js server-to-server fetches and server-side RS256 verification.
 * **Frontend Tasks:**
-  * [ ] Server-render initial job listings / job details using Next.js `async` Server Components fetching from `process.env.ATS_API_URL` (either on `/` or on authenticated `/dashboard` routes forwarding the `accessToken` cookie, since unregistered guests do not navigate the app) with dynamic `generateMetadata` SEO tags.
+  * [x] **Authenticated Dashboard SSR & SEO Metadata (PR #80 & PR #81):** Implemented server-side data fetching (`src/frontend/utils/serverFetch.ts`: `getServerCurrentUser`, `getServerSession`, `requireServerRole`, `getServerJobs`, `getServerApplications`, `getServerResumes`) and RS256 session verification (`src/frontend/utils/jwt.ts`, `src/frontend/proxy.ts`, `/session/clear`) across `dashboard/layout.tsx`, `dashboard/page.tsx` (`ApplicantDashboard` / `HrDashboard`), `myapplications/page.tsx`, and `profile/page.tsx`, with route-level `metadata` / dynamic `generateMetadata` and `title.template` in `app/layout.tsx`.
+  * [ ] *(Optional enhancement)* Add a public unauthenticated SSR Job Board at `/` (currently redirects to `/login`) if guest browsing/SEO is desired.
 
 ---
 
@@ -246,11 +250,12 @@ Subject p. 12: *"Custom-made design system with reusable components, including a
 Subject p. 14: *"User activity analytics and insights dashboard."*
 
 * **Backend Tasks:**
-  * [x] **Activity & Audit Logging (`feature/resume-upload`):** Added `recordActivity()` in `src/ats-service/src/activity.ts` writing transactional `AuditLog` + `ActivityEvent` rows on job CRUD, job skill changes, and application create/move/withdraw. *(Extend to resume upload/delete and AI completion when those endpoints are updated.)*
-  * [x] **Core ATS Analytics (`feature/resume-upload`):** Exposed `GET /api/ats/analytics` (`ROLE_HR` / `ROLE_ADMIN`, optional `?jobId=`) in `src/ats-service/src/analytics.ts` returning `totalJobs`, `totalApplications`, `activeApplications`, `terminalApplications`, Kanban `pipeline` counts, `applicationsByJob`, and `activity` counts by `eventType`.
+  * [x] **Activity & Audit Logging (`dev`):** Added `recordActivity()` in `src/ats-service/src/activity.ts` writing transactional `AuditLog` + `ActivityEvent` rows on job CRUD, job skill changes, and application create/move/withdraw. *(Extend to resume upload/delete and AI completion when those endpoints are updated.)*
+  * [x] **Core ATS Analytics & Indexed `jobId` (`dev` + `refactor/ats-cleanup-and-hardening`):** Exposed `GET /api/ats/analytics` (`ROLE_HR` / `ROLE_ADMIN`, optional `?jobId=`) in `src/ats-service/src/routes/analytics.ts` returning `totalJobs`, `totalApplications`, `activeApplications`, `terminalApplications`, Kanban `pipeline` counts, `applicationsByJob`, and `activity` counts by `eventType`, backed by the new indexed `ActivityEvent.jobId` column (`@@index([jobId, eventType])`) and safe backfill migration.
+  * [ ] **Audit Logs Listing Endpoint (`ats-api`):** Expose `GET /api/ats/audit-logs` (`ROLE_ADMIN`, paginated + filterable by `entityType` / `action` / `userId` / date range) to power the scaffolded `/dashboard/audit` page.
   * [ ] *(Optional enrichments for richer charts)* Expose `GET /api/auth/stats` (`ROLE_HR` / `ROLE_ADMIN`) in `src/auth-service/` (user counts by role, verified/active breakdown) and add daily application volume trends / AI recommendation distribution to `GET /api/ats/analytics`.
 * **Frontend Tasks:**
-  * [ ] Create `/dashboard/analytics` (linked in `Sidebar.tsx`) displaying KPI metric cards, visual charts/bars (daily application volume trend, Kanban stage conversion funnel, user role & login activity breakdown, AI match breakdown), date-range filter (`7d` / `30d` / `All`), and recent activity feed.
+  * [ ] Populate `HrDashboard.tsx` (`/dashboard` for HR & Admin) and/or `/dashboard/analytics` with KPI metric cards, visual charts/bars (daily application volume trend, Kanban stage conversion funnel, user role & login activity breakdown, AI match breakdown), date-range filter (`7d` / `30d` / `All`), and wire `/dashboard/audit` to the audit log feed.
 
 ---
 
