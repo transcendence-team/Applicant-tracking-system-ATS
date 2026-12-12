@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
 import PageHeader from "@/components/dashboard/PageHeader";
+import UsersTable from "@/components/dashboard/admin/UsersTable";
 import { requireServerRole } from "@/utils/serverFetch";
 
-export const metadata: Metadata = {
-	title: "Users",
-};
-
 export default async function UsersPage() {
-	await requireServerRole(["ROLE_ADMIN"]);
+  await requireServerRole(["ROLE_ADMIN"]);
 
-	return <PageHeader title="Users" />;
+  return (
+    <>
+      <PageHeader title="Users" />
+      <UsersTable />
+    </>
+  );
 }
