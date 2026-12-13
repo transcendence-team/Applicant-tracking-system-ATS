@@ -57,6 +57,20 @@ public class EmailService {
         sendAsync(toEmail, subject, body);
     }
 
+    public void sendAdminCreatedAccountEmail(String toEmail, String firstName, String role, String password) {
+        String loginUrl = appBaseUrl + "/login";
+        String subject = "Welcome to ATS — Your Account Credentials";
+        String body = "Hi " + firstName + ",\n\n"
+                + "An administrator has created an ATS account for you.\n"
+                + "Role: " + role + "\n"
+                + "Email: " + toEmail + "\n"
+                + "Password: " + password + "\n\n"
+                + "You can sign in here: " + loginUrl + "\n\n"
+                + "For your security, please change your password after signing in.";
+
+        sendAsync(toEmail, subject, body);
+    }
+
     private void sendAsync(String toEmail, String subject, String body) {
         if (mailUsername == null || mailUsername.isBlank()) {
             log.warn("MAIL_USERNAME not configured; skipping email '{}' for {}", subject, toEmail);
