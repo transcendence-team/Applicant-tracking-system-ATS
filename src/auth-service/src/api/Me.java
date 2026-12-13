@@ -4,12 +4,15 @@ import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.AuthHelper;
+import com.ats.auth.service.TokenService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,6 +23,7 @@ public class Me {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthHelper authHelper;
+    private final TokenService tokenService;
 
     public record UpdateAccountRequest(
             String password,
@@ -105,7 +109,7 @@ public class Me {
     }
 
     @DeleteMapping("/api/auth/me")
-    public String deleteCurrentUser(
+    public ResponseEntity<String> deleteCurrentUser(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @Valid @RequestBody DeleteAccountRequest req) {
 
@@ -115,7 +119,10 @@ public class Me {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Current password is incorrect");
         }
 
+        tokenService.revokeAllRefreshTokens(user.getId());
         userRepository.delete(user);
-        return "User deleted successfully";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, tokenService.clearRefreshCookie().toString())
+                .body("User deleted successfully");
     }
 }
