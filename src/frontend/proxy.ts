@@ -16,6 +16,12 @@ export function proxy(request: NextRequest) {
 	}
 
 	if (!claims && pathname.startsWith("/dashboard")) {
+		if (request.cookies.has("refreshToken")) {
+			const nextPath = `${pathname}${request.nextUrl.search}`;
+			const refreshUrl = new URL("/session/refresh", request.url);
+			refreshUrl.searchParams.set("next", nextPath);
+			return NextResponse.redirect(refreshUrl);
+		}
 		const response = NextResponse.redirect(new URL("/login", request.url));
 		if (rawToken) {
 			response.cookies.delete("token");
