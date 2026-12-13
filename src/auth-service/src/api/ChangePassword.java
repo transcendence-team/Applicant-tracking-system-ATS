@@ -4,6 +4,7 @@ import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.AuthHelper;
+import com.ats.auth.service.TokenService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -22,6 +23,7 @@ public class ChangePassword {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthHelper authHelper;
+    private final TokenService tokenService;
 
     public record ChangePasswordRequest(
             @NotBlank(message = "Current password is required")
@@ -49,6 +51,7 @@ public class ChangePassword {
 
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         userRepository.save(user);
+        tokenService.revokeAllRefreshTokens(user.getId());
 
         return "Password changed successfully";
     }

@@ -4,6 +4,7 @@ import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.AuthHelper;
+import com.ats.auth.service.TokenService;
 import io.jsonwebtoken.Claims;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
@@ -20,6 +21,7 @@ public class AccountManagement {
 
     private final UserRepository userRepository;
     private final AuthHelper authHelper;
+    private final TokenService tokenService;
 
     public record AdminUpdateUserRequest(
             @Pattern(
@@ -67,7 +69,11 @@ public class AccountManagement {
         if (req.department() != null) user.setDepartment(req.department().trim());
         if (req.jobTitle() != null) user.setJobTitle(req.jobTitle().trim());
 
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        if (Boolean.FALSE.equals(req.active())) {
+            tokenService.revokeAllRefreshTokens(saved.getId());
+        }
+        return saved;
     }
 
     @DeleteMapping("/api/auth/users/{id}")
@@ -77,6 +83,7 @@ public class AccountManagement {
         authHelper.requireAdmin(authHeader);
         User user = authHelper.requireUserById(id);
 
+        tokenService.revokeAllRefreshTokens(user.getId());
         userRepository.delete(user);
         return "User deleted successfully";
     }

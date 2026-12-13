@@ -62,6 +62,7 @@ public class PasswordReset {
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         user.setEmailVerified(true);
         userRepository.save(user);
+        tokenService.revokeAllRefreshTokens(user.getId());
 
         return "Password reset successfully";
     }
