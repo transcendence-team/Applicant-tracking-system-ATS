@@ -121,3 +121,7 @@ export function emitNotification(payload: NotificationPayload): void {
 export function emitNotificationRead(userId: string, payload: NotificationReadPayload): void {
     emitToUser(userId, 'notification:read', payload);
 }
+
+export function emitNotificationDeleted(userId: string, notificationId: number): void {
+    emitToUser(userId, 'notification:deleted', { notificationId });
+}

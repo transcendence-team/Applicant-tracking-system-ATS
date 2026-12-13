@@ -93,6 +93,7 @@ export interface ServerToClientEvents {
     'ai:analysis_ready': (payload: AiAnalysisEventPayload) => void;
     'ai:analysis_failed': (payload: AiAnalysisEventPayload) => void;
     'notification:new': (payload: NotificationPayload) => void;
+    'notification:deleted': (payload: { notificationId: number }) => void;
     'notification:read': (payload: NotificationReadPayload) => void;
 }
 
