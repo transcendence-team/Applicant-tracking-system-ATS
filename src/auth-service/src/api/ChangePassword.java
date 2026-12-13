@@ -1,10 +1,10 @@
 package com.ats.auth.api;
 
-import com.ats.auth.AuthServiceApplication;
 import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
-import io.jsonwebtoken.Claims;
+import com.ats.auth.service.AuthHelper;
+import com.ats.auth.service.TokenService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -16,15 +16,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.security.PublicKey;
-
 @RestController
 @RequiredArgsConstructor
 public class ChangePassword {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final PublicKey jwtPublicKey;
+    private final AuthHelper authHelper;
+    private final TokenService tokenService;
 
     public record ChangePasswordRequest(
             @NotBlank(message = "Current password is required")
@@ -40,13 +39,7 @@ public class ChangePassword {
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @Valid @RequestBody ChangePasswordRequest req) {
 
-        Claims claims = AuthServiceApplication.verifyToken(authHeader, jwtPublicKey);
-
-        String email = claims.get("email", String.class);
-        User user = userRepository.findByEmail(email);
-        if (user == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found");
-        }
+        User user = authHelper.requireAuthenticatedUser(authHeader);
 
         if (!passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
             throw new ApiException(
@@ -58,6 +51,7 @@ public class ChangePassword {
 
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         userRepository.save(user);
+        tokenService.revokeAllRefreshTokens(user.getId());
 
         return "Password changed successfully";
     }

@@ -11,14 +11,18 @@ const AUTH_API_URL = process.env.AUTH_API_URL ?? "http://auth-api:8080";
 const ATS_API_URL = process.env.ATS_API_URL ?? "http://ats-api:3000";
 
 export async function getServerSession(): Promise<JwtClaims> {
-	const token = (await cookies()).get("token")?.value;
+	const cookieStore = await cookies();
+	const token = cookieStore.get("token")?.value;
 	if (!token) {
+		if (cookieStore.has("refreshToken")) {
+			redirect("/session/refresh");
+		}
 		redirect("/login");
 	}
 
 	const claims = verifyServerJwt(token);
 	if (!claims) {
-		redirect("/session/clear");
+		redirect(cookieStore.has("refreshToken") ? "/session/refresh" : "/session/clear");
 	}
 
 	return claims;
@@ -60,8 +64,12 @@ export async function serverFetch(
 }
 
 export async function getServerCurrentUser(): Promise<CurrentUser | null> {
-	const token = (await cookies()).get("token")?.value;
+	const cookieStore = await cookies();
+	const token = cookieStore.get("token")?.value;
 	if (!token) {
+		if (cookieStore.has("refreshToken")) {
+			redirect("/session/refresh");
+		}
 		redirect("/login");
 	}
 
@@ -72,7 +80,11 @@ export async function getServerCurrentUser(): Promise<CurrentUser | null> {
 		return null;
 	}
 
-	if (res.status === 401 || res.status === 404) {
+	if (res.status === 401) {
+		redirect(cookieStore.has("refreshToken") ? "/session/refresh" : "/session/clear");
+	}
+
+	if (res.status === 404) {
 		redirect("/session/clear");
 	}
 

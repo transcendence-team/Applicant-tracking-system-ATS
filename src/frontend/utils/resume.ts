@@ -1,4 +1,4 @@
-import { authFetch, clearToken, getToken } from "@/utils/auth";
+import { authFetch, clearToken, getToken, refreshAccessToken } from "@/utils/auth";
 
 export const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 
@@ -35,17 +35,23 @@ export async function getResumes(): Promise<Resume[]> {
 	return Array.isArray(data) ? data : data.items ?? [];
 }
 
-export function uploadResume(file: File, onProgress?: (percent: number) => void): Promise<Resume> {
-	const validationError = validateResumeFile(file);
-	if (validationError) return Promise.reject(new Error(validationError));
+type UploadAttemptResult = {
+	status: number;
+	resume?: Resume;
+	message?: string;
+};
 
+function sendResumeUpload(
+	file: File,
+	token: string | null,
+	onProgress?: (percent: number) => void,
+): Promise<UploadAttemptResult> {
 	return new Promise((resolve, reject) => {
 		const xhr = new XMLHttpRequest();
 		const body = new FormData();
 		body.append("file", file);
 
 		xhr.open("POST", "/api/ats/resumes");
-		const token = getToken();
 		if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
 
 		xhr.upload.onprogress = (event) => {
@@ -55,30 +61,56 @@ export function uploadResume(file: File, onProgress?: (percent: number) => void)
 		};
 
 		xhr.onload = () => {
-			if (xhr.status === 401) {
-				clearToken();
-				window.location.href = "/login";
-				reject(new Error("Session expired."));
-				return;
-			}
 			let data: { resume?: Resume; message?: string } | null = null;
 			try {
 				data = JSON.parse(xhr.responseText);
 			} catch {
 				data = null;
 			}
-			if (xhr.status >= 200 && xhr.status < 300) {
-				onProgress?.(100);
-				resolve((data?.resume ?? data) as Resume);
-			} else {
-				reject(new Error(data?.message ?? `Upload failed (${xhr.status})`));
-			}
+			resolve({
+				status: xhr.status,
+				resume: (data?.resume ?? data) as Resume | undefined,
+				message: data?.message,
+			});
 		};
 
 		xhr.onerror = () => reject(new Error("Network error while uploading resume."));
 		xhr.onabort = () => reject(new Error("Upload cancelled."));
 		xhr.send(body);
 	});
+}
+
+export async function uploadResume(file: File, onProgress?: (percent: number) => void): Promise<Resume> {
+	const validationError = validateResumeFile(file);
+	if (validationError) throw new Error(validationError);
+
+	let token = getToken();
+	if (!token) {
+		token = await refreshAccessToken();
+	}
+
+	let result = await sendResumeUpload(file, token, onProgress);
+
+	if (result.status === 401) {
+		const refreshedToken = await refreshAccessToken();
+		if (refreshedToken) {
+			onProgress?.(0);
+			result = await sendResumeUpload(file, refreshedToken, onProgress);
+		}
+	}
+
+	if (result.status === 401) {
+		clearToken();
+		window.location.href = "/login";
+		throw new Error("Session expired.");
+	}
+
+	if (result.status >= 200 && result.status < 300 && result.resume) {
+		onProgress?.(100);
+		return result.resume;
+	}
+
+	throw new Error(result.message ?? `Upload failed (${result.status})`);
 }
 
 export async function downloadResume(resume: Resume): Promise<void> {
