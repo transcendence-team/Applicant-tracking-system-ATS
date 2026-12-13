@@ -1,11 +1,8 @@
 package com.ats.auth.api;
 
-import com.ats.auth.AuthServiceApplication.ApiException;
-import com.ats.auth.document.AuthToken;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
-import com.ats.auth.service.EmailService;
-import com.ats.auth.service.TokenService;
+import com.ats.auth.service.AuthHelper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -18,16 +15,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Duration;
-
 @RestController
 @RequiredArgsConstructor
 public class Register {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final TokenService tokenService;
-    private final EmailService emailService;
+    private final AuthHelper authHelper;
 
     public record RegisterRequest(
             @NotBlank(message = "First name is required")
@@ -50,26 +44,15 @@ public class Register {
     @PostMapping("/api/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
     public String register(@Valid @RequestBody RegisterRequest req) {
-        String email = req.email().trim().toLowerCase();
-        if (userRepository.existsByEmail(email)) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "EMAIL_ALREADY_EXISTS",
-                    "Email is already registered: " + email
-            );
-        }
+        String email = authHelper.normalizeEmail(req.email());
+        authHelper.requireUniqueEmail(email);
 
         String hash = passwordEncoder.encode(req.password());
         String firstName = req.firstName().trim();
         String lastName = req.lastName().trim();
         User user = userRepository.save(new User(email, hash, "ROLE_APPLICANT", firstName, lastName));
 
-        String rawToken = tokenService.createToken(
-                user.getId(),
-                AuthToken.TokenType.EMAIL_VERIFICATION,
-                Duration.ofHours(24)
-        );
-        emailService.sendVerificationEmail(email, firstName, rawToken);
+        authHelper.sendVerificationEmail(user);
 
         return "User registered successfully";
     }

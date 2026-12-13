@@ -3,11 +3,10 @@ package com.ats.auth.api;
 import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
+import com.ats.auth.service.AuthHelper;
 import com.ats.auth.service.EmailService;
-import com.ats.auth.service.TokenService;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.jsonwebtoken.Jwts;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +14,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.LinkedMultiValueMap;
@@ -25,11 +23,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.security.PrivateKey;
 import java.security.SecureRandom;
-import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.Date;
 
 @RestController
 @RequiredArgsConstructor
@@ -40,9 +35,8 @@ public class OAuth42 {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final PrivateKey jwtPrivateKey;
     private final EmailService emailService;
-    private final TokenService tokenService;
+    private final AuthHelper authHelper;
     private final RestClient restClient = RestClient.create();
 
     @Value("${oauth.ft.client-id}")
@@ -53,12 +47,6 @@ public class OAuth42 {
 
     @Value("${oauth.ft.redirect-uri}")
     private String redirectUri;
-
-    @Value("${jwt.expiration-ms}")
-    private long expirationMs;
-
-    @Value("${jwt.refresh-expiration-ms}")
-    private long refreshExpirationMs;
 
     public record OAuth42Request(
             @NotBlank(message = "Authorization code is required")
@@ -96,7 +84,7 @@ public class OAuth42 {
     public ResponseEntity<Login.LoginResponse> loginWith42(@Valid @RequestBody OAuth42Request req) {
         IntraUserProfile profile = fetchIntraProfile(req.code());
 
-        String email = profile.email().trim().toLowerCase();
+        String email = authHelper.normalizeEmail(profile.email());
         User user = userRepository.findByEmail(email);
 
         if (user == null) {
@@ -105,36 +93,14 @@ public class OAuth42 {
             user = new User(email, hash, "ROLE_APPLICANT", profile.firstName(), profile.lastName());
             user.setEmailVerified(true);
             emailService.sendRandomPasswordForOAuth(email, profile.firstName(), tempPassword);
-        } else if (!user.isActive()) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "ACCOUNT_DISABLED",
-                    "This user account has been disabled"
-            );
+        } else {
+            authHelper.requireActive(user);
         }
 
         user.setLastLoginAt(LocalDateTime.now());
         userRepository.save(user);
 
-        long now = System.currentTimeMillis();
-        String token = Jwts.builder()
-                .subject(user.getId().toString())
-                .claim("email", user.getEmail())
-                .claim("role", user.getRole())
-                .claim("firstName", user.getFirstName())
-                .claim("lastName", user.getLastName())
-                .issuedAt(new Date(now))
-                .expiration(new Date(now + expirationMs))
-                .signWith(jwtPrivateKey, Jwts.SIG.RS256)
-                .compact();
-
-        Duration refreshTtl = Duration.ofMillis(refreshExpirationMs);
-        String rawRefreshToken = tokenService.createRefreshToken(user.getId(), refreshTtl);
-        ResponseCookie refreshCookie = tokenService.buildRefreshCookie(rawRefreshToken, refreshTtl);
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
-                .body(new Login.LoginResponse(token, "Bearer", expirationMs / 1000));
+        return authHelper.issueSessionResponse(user);
     }
 
     private IntraUserProfile fetchIntraProfile(String code) {

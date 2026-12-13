@@ -1,10 +1,9 @@
 package com.ats.auth.api;
 
-import com.ats.auth.AuthServiceApplication;
 import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
-import io.jsonwebtoken.Claims;
+import com.ats.auth.service.AuthHelper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -14,15 +13,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.PublicKey;
-
 @RestController
 @RequiredArgsConstructor
 public class Me {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final PublicKey jwtPublicKey;
+    private final AuthHelper authHelper;
 
     public record UpdateAccountRequest(
             String password,
@@ -68,16 +65,7 @@ public class Me {
     @GetMapping("/api/auth/me")
     public User getCurrentUser(
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
-
-        Claims claims = AuthServiceApplication.verifyToken(authHeader, jwtPublicKey);
-        String email = claims.get("email", String.class);
-
-        User user = userRepository.findByEmail(email);
-        if (user == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found");
-        }
-
-        return user;
+        return authHelper.requireAuthenticatedUser(authHeader);
     }
 
     @PatchMapping("/api/auth/me")
@@ -85,16 +73,10 @@ public class Me {
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @Valid @RequestBody UpdateAccountRequest req) {
 
-        Claims claims = AuthServiceApplication.verifyToken(authHeader, jwtPublicKey);
-        String email = claims.get("email", String.class);
-
-        User user = userRepository.findByEmail(email);
-        if (user == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found");
-        }
+        User user = authHelper.requireAuthenticatedUser(authHeader);
 
         if (req.email() != null && !req.email().isBlank()) {
-            String newEmail = req.email().trim().toLowerCase();
+            String newEmail = authHelper.normalizeEmail(req.email());
             if (!newEmail.equals(user.getEmail())) {
                 if (req.password() == null || req.password().isBlank()) {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Current password is required to change email");
@@ -102,9 +84,7 @@ public class Me {
                 if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
                     throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Current password is incorrect");
                 }
-                if (userRepository.existsByEmail(newEmail)) {
-                    throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email is already registered: " + newEmail);
-                }
+                authHelper.requireUniqueEmail(newEmail);
                 user.setEmail(newEmail);
                 user.setEmailVerified(false);
             }
@@ -129,13 +109,7 @@ public class Me {
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @Valid @RequestBody DeleteAccountRequest req) {
 
-        Claims claims = AuthServiceApplication.verifyToken(authHeader, jwtPublicKey);
-        String email = claims.get("email", String.class);
-
-        User user = userRepository.findByEmail(email);
-        if (user == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found");
-        }
+        User user = authHelper.requireAuthenticatedUser(authHeader);
 
         if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Current password is incorrect");

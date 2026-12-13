@@ -1,10 +1,8 @@
 package com.ats.auth.api;
 
-import com.ats.auth.AuthServiceApplication;
-import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
-import io.jsonwebtoken.Claims;
+import com.ats.auth.service.AuthHelper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -15,15 +13,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.PublicKey;
-
 @RestController
 @RequiredArgsConstructor
 public class CreateUser {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final PublicKey jwtPublicKey;
+    private final AuthHelper authHelper;
 
     public record CreateUserRequest(
             @NotBlank(message = "First name is required")
@@ -56,25 +52,10 @@ public class CreateUser {
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @Valid @RequestBody CreateUserRequest req) {
 
-        Claims claims = AuthServiceApplication.verifyToken(authHeader, jwtPublicKey);
+        authHelper.requireAdmin(authHeader);
 
-        String callerRole = claims.get("role", String.class);
-        if (!"ROLE_ADMIN".equals(callerRole)) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "FORBIDDEN",
-                    "Only admins can create users with specific roles"
-            );
-        }
-
-        String email = req.email().trim().toLowerCase();
-        if (userRepository.existsByEmail(email)) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "EMAIL_ALREADY_EXISTS",
-                    "Email is already registered: " + email
-            );
-        }
+        String email = authHelper.normalizeEmail(req.email());
+        authHelper.requireUniqueEmail(email);
 
         String hash = passwordEncoder.encode(req.password());
         String firstName = req.firstName().trim();
