@@ -65,6 +65,15 @@ enum SkillMatchType {
 }
 
 enum NotificationType {
+  JOB_CREATED
+  JOB_UPDATED
+  JOB_DELETED
+  RESUME_UPLOADED
+  RESUME_DELETED
+  APPLICATION_WITHDRAWN
+  AVATAR_UPLOADED
+  AVATAR_UPDATED
+  AVATAR_DELETED
   APPLICATION_RECEIVED
   STATUS_CHANGED
   NEW_APPLICANT
@@ -162,6 +171,15 @@ model ApplicationStatus {
   historyTo    ApplicationStatusHistory[] @relation("HistoryToStatus")
 
   @@map("application_statuses")
+}
+
+model Avatar {
+  userId    String @id @map("user_id") @db.Uuid
+  mimeType  String @map("mime_type")
+  content   Bytes
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("avatars")
 }
 
 model Resume {

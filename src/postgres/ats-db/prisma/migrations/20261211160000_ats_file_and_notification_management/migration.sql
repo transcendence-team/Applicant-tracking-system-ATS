@@ -1,0 +1,17 @@
+ALTER TYPE "NotificationType" ADD VALUE 'JOB_CREATED';
+ALTER TYPE "NotificationType" ADD VALUE 'JOB_UPDATED';
+ALTER TYPE "NotificationType" ADD VALUE 'JOB_DELETED';
+ALTER TYPE "NotificationType" ADD VALUE 'RESUME_UPLOADED';
+ALTER TYPE "NotificationType" ADD VALUE 'RESUME_DELETED';
+ALTER TYPE "NotificationType" ADD VALUE 'APPLICATION_WITHDRAWN';
+ALTER TYPE "NotificationType" ADD VALUE 'AVATAR_UPLOADED';
+ALTER TYPE "NotificationType" ADD VALUE 'AVATAR_UPDATED';
+ALTER TYPE "NotificationType" ADD VALUE 'AVATAR_DELETED';
+
+CREATE TABLE "avatars" (
+    "user_id" UUID NOT NULL,
+    "mime_type" TEXT NOT NULL,
+    "content" BYTEA NOT NULL,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "avatars_pkey" PRIMARY KEY ("user_id")
+);

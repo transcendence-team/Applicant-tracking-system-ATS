@@ -4,13 +4,14 @@ import type { Prisma } from './generated/prisma/client.js';
 type Invalid = (message: string) => never;
 
 export function jobSearchFilters(query: Record<string, unknown>, invalid: Invalid): Prisma.JobWhereInput {
-    const { skillId, location, employmentType } = query;
+    const { skillId, skill, location, employmentType } = query;
     const where: Prisma.JobWhereInput = {};
+    if (skill !== undefined) where.skills = { some: { skill: { name: { equals: searchText(skill, 'skill', invalid), mode: 'insensitive' } } } };
     if (skillId !== undefined) {
         if (typeof skillId !== 'string' || !/^\d+$/.test(skillId) || Number(skillId) < 1 || Number(skillId) > 2_147_483_647) {
             invalid('skillId must be a positive integer up to 2147483647.');
         }
-        where.skills = { some: { skillId: Number(skillId) } };
+        where.skills = { some: { ...where.skills?.some, skillId: Number(skillId) } };
     }
     if (location !== undefined) {
         if (typeof location !== 'string' || !location.trim() || location.length > 250 || location.includes('\0')) {
@@ -50,4 +51,27 @@ export function searchDateRange(query: Record<string, unknown>, invalid: Invalid
         invalid('dateFrom must not be after dateTo.');
     }
     return { gte: from, ...(to?.dateOnly ? { lt: to.date } : { lte: to?.date }) };
+}
+
+function searchText(value: unknown, field: string, invalid: Invalid) {
+    if (typeof value !== 'string' || !value.trim() || value.length > 250 || value.includes('\0')) {
+        invalid(`${field} must contain between 1 and 250 characters.`);
+    }
+    return value.trim();
+}
+
+export function keywordFilter(value: unknown, invalid: Invalid): Prisma.StringFilter | undefined {
+    if (value === undefined) return undefined;
+    return { contains: searchText(value, 'q', invalid).replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
+}
+
+export function searchOrder<T extends string>(
+    query: Record<string, unknown>, fields: readonly T[], invalid: Invalid,
+): { order: Prisma.SortOrder; field?: T } {
+    const { sortBy, order = 'desc' } = query;
+    if (order !== 'asc' && order !== 'desc') invalid('order must be asc or desc.');
+    if (sortBy === undefined) return { order, field: undefined };
+    const field = fields.find(option => option === sortBy);
+    if (!field) invalid(`sortBy must be one of: ${fields.join(', ')}.`);
+    return { order, field };
 }

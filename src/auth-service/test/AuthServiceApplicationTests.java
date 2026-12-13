@@ -21,6 +21,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.time.Duration;
 
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -653,5 +654,22 @@ class AuthServiceApplicationTests {
                 .andExpect(content().string("User deleted successfully"));
 
         authTokenRepository.deleteAll();
+    }
+    @Test
+    @Order(30)
+    void accountStatsRequireStaffAndReturnAggregateCounts() throws Exception {
+        mockMvc.perform(get("/api/auth/stats").header("Authorization", "Bearer " + authToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/auth/stats").param("days", "0").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/auth/stats").param("days", "7").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days").value(7))
+                .andExpect(jsonPath("$.total").value(is(userRepository.count()), Long.class))
+                .andExpect(jsonPath("$.byRole.ROLE_ADMIN").value(is(userRepository.countByRole("ROLE_ADMIN")), Long.class))
+                .andExpect(jsonPath("$.verified").value(is(userRepository.countByEmailVerifiedTrue()), Long.class))
+                .andExpect(jsonPath("$.active").isNumber())
+                .andExpect(jsonPath("$.recentRegistrations").isNumber())
+                .andExpect(jsonPath("$.recentLogins").isNumber());
     }
 }

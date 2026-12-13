@@ -32,3 +32,26 @@ day. Timestamp bounds are inclusive and must include a timezone.
 
 Run `npm test` from `src/ats-service`. The search API tests use
 loopback HTTP and mock the Prisma queries, so they require no running database.
+
+### Files, notifications, and analytics
+
+- `POST /api/ats/avatars` accepts one PNG, JPEG, or WebP in the multipart
+  `file` field (up to 5 MiB). `GET` and `DELETE` at the same path serve or
+  remove the authenticated user's avatar.
+- `DELETE /api/ats/resumes/:id` is available to the owner or an admin.
+  It hides the resume, unlinks its file, and preserves the application record.
+  A resume being processed returns `409 RESUME_IN_USE`.
+- `DELETE /api/ats/notifications/:id` deletes a notification owned by the
+  caller and emits `notification:deleted` to their connected sessions.
+- `GET /api/ats/analytics?days=30&jobId=123` gives HR and admins daily UTC
+  application counts, pipeline counts, recent activity, and a summary of stored
+  evaluations. `jobId` is optional and `days` accepts 1–90.
+- `GET /api/auth/stats?days=30` gives HR and admins aggregate account counts
+  by role and account status, and counts of recently registered and signed-in users.
+
+Both search endpoints support `q`, `skill` (exact skill name, case-insensitive),
+`sortBy`, and `order=asc|desc`, and return `totalPages`. Jobs accept
+`salaryMin` and `salaryMax` bounds and sorting by `createdAt`, `salaryMin`,
+`salaryMax`, `deadline`, or `title`. Applications accept sorting by
+`appliedAt` or `updatedAt`. HR and admins can filter applications by the latest
+stored `recommendation`. Omitting sorting parameters keeps newest IDs first.

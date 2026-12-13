@@ -12,7 +12,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.PublicKey;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -39,6 +41,35 @@ public class AccountManagement {
         if (!"ROLE_ADMIN".equals(role)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Admin privileges required");
         }
+    }
+
+    public record AccountStats(
+            long total, Map<String, Long> byRole, long verified, long unverified,
+            long active, long disabled, long recentRegistrations, long recentLogins, int days) {}
+
+    @GetMapping("/api/auth/stats")
+    public AccountStats accountStats(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(defaultValue = "30") int days) {
+        String role = AuthServiceApplication.verifyToken(authHeader, jwtPublicKey).get("role", String.class);
+        if (!"ROLE_HR".equals(role) && !"ROLE_ADMIN".equals(role)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "HR or admin access is required");
+        }
+        if (days < 1 || days > 90) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "days must be from 1 to 90");
+        }
+
+        LocalDateTime since = LocalDateTime.now().minusDays(days);
+        long total = userRepository.count();
+        long verified = userRepository.countByEmailVerifiedTrue();
+        long disabled = userRepository.countByActiveFalse();
+        return new AccountStats(total, Map.of(
+                "ROLE_APPLICANT", userRepository.countByRole("ROLE_APPLICANT"),
+                "ROLE_HR", userRepository.countByRole("ROLE_HR"),
+                "ROLE_ADMIN", userRepository.countByRole("ROLE_ADMIN")),
+                verified, total - verified, total - disabled, disabled,
+                userRepository.countByCreatedAtGreaterThanEqual(since),
+                userRepository.countByLastLoginAtGreaterThanEqual(since), days);
     }
 
     @GetMapping("/api/auth/users")

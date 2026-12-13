@@ -1,7 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import { applicationsRouter, resumesRouter } from '../src/applications.js';
+import { avatarsRouter } from '../src/avatars.js';
 import { analyticsRouter } from '../src/analytics.js';
 import { jobsRouter } from '../src/jobs.js';
 import type { UserRole } from '../src/middleware/verifyToken.js';
@@ -194,6 +195,7 @@ before(async () => {
     app.use('/api/ats/jobs', jobsRouter);
     app.use('/api/ats/analytics', analyticsRouter);
     app.use('/api/ats/resumes', resumesRouter);
+    app.use('/api/ats/avatars', avatarsRouter);
     app.use('/api/ats/applications', applicationsRouter);
     app.use('/api/ats/notifications', notificationsRouter);
     const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -240,6 +242,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const hrJobsCreated = collectEvents(hrSocket, 'job:created');
         const applicantJobsCreated = collectEvents(applicantSocket, 'job:created');
         const hrJobsDeleted = collectEvents(hrSocket, 'job:deleted');
+        const hrNotifications = collectEvents(hrSocket, 'notification:new');
 
         // Applicant cannot create jobs; invalid salary bounds are rejected
         const forbiddenCreate = await api('/api/ats/jobs', {
@@ -277,6 +280,8 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
                 workArrangement: 'HYBRID',
                 status: 'OPEN',
                 employmentType: 'FULL_TIME',
+                salaryMin: 1000,
+                salaryMax: 2000,
                 location: openTitle,
                 description: 'Build reliable ATS services',
             }),
@@ -327,6 +332,12 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const filters = new URLSearchParams({
             skillId: String(tsSkill.id),
             location: openTitle.toLowerCase(),
+            q: 'open backend',
+            skill: 'typescript',
+            salaryMin: '1000',
+            salaryMax: '2000',
+            sortBy: 'salaryMin',
+            order: 'asc',
             employmentType: 'FULL_TIME',
             status: 'OPEN',
             dateFrom: openJob.createdAt,
@@ -337,6 +348,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const result = await filtered.json();
         assert.deepEqual(result.items.map((job: { id: number }) => job.id), [openJobId]);
         assert.equal(result.total, 1);
+        assert.equal(result.totalPages, 1);
 
         // Non-creator HR cannot modify job, whereas ADMIN can
         const otherHrPatch = await api(`/api/ats/jobs/${draftJobId}`, {
@@ -371,6 +383,9 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(deleted.status, 204);
         await hrJobsDeleted.waitFor(e => e.jobId === tempJobId);
+        await hrNotifications.waitFor(n => n.type === 'JOB_CREATED' && n.message === openTitle);
+        await hrNotifications.waitFor(n => n.type === 'JOB_DELETED' && n.message?.startsWith('Temp ') === true);
+        assert.equal(await prisma.notification.count({ where: { userId: adminUserId, type: 'JOB_UPDATED', message: draftTitle } }), 1);
 
         assert.equal(
             applicantJobsCreated.events.some(e => e.jobId === draftJobId),
@@ -449,6 +464,51 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(hrDownload.status, 200);
         assert.match(hrDownload.headers.get('content-disposition') ?? '', /^inline;/);
+    });
+
+    it('manages private avatars, deletes stored resumes, and syncs notification deletion', async () => {
+        const fileOwnerId = randomUUID();
+        const owner = tokenFor(fileOwnerId, 'ROLE_APPLICANT');
+        const other = tokenFor(applicantBId, 'ROLE_APPLICANT');
+        const socket = await connectSocket(fileOwnerId, 'ROLE_APPLICANT');
+        const events = collectEvents(socket, 'notification:new');
+        const deleted = collectEvents(socket, 'notification:deleted');
+        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P8z8BQDwAFgQIApSxtxAAAAABJRU5ErkJggg==', 'base64');
+        const makeAvatar = (bytes: Uint8Array<ArrayBuffer> | string) => {
+            const body = new FormData();
+            body.set('file', new Blob([bytes], { type: 'image/png' }), 'avatar.png');
+            return body;
+        };
+        assert.equal((await api('/api/ats/avatars', { method: 'POST', token: owner, body: makeAvatar('fake') })).status, 415);
+        assert.equal((await api('/api/ats/avatars', { method: 'POST', token: owner, body: makeAvatar(new Uint8Array(png)) })).status, 201);
+        assert.equal((await api('/api/ats/avatars', { method: 'POST', token: owner, body: makeAvatar(new Uint8Array(png)) })).status, 200);
+        const avatar = await api('/api/ats/avatars', { token: owner });
+        assert.equal(avatar.headers.get('content-type'), 'image/png');
+        assert.deepEqual(Buffer.from(await avatar.arrayBuffer()), png);
+        assert.equal((await api('/api/ats/avatars', { token: other })).status, 404);
+        assert.equal((await api('/api/ats/avatars', { method: 'DELETE', token: owner })).status, 204);
+
+        const upload = await api('/api/ats/resumes', { method: 'POST', token: owner, body: pdfForm('delete-me.pdf') });
+        assert.equal(upload.status, 201);
+        const { resume } = await upload.json();
+        createdResumeIds.push(resume.id);
+        const stored = await prisma.resume.findUniqueOrThrow({ where: { id: resume.id } });
+        const path = `/api/ats/resumes/${resume.id}`;
+        assert.equal((await api(path, { method: 'DELETE', token: other })).status, 404);
+        assert.equal((await api(path, { method: 'DELETE', token: owner })).status, 204);
+        assert.equal((await api(path, { method: 'DELETE', token: owner })).status, 204);
+        await assert.rejects(access(join(uploadDir, stored.storagePath)), { code: 'ENOENT' });
+        assert.equal((await api(`${path}/download`, { token: owner })).status, 404);
+        const list = await (await api('/api/ats/resumes', { token: owner })).json();
+        assert.ok(!list.items.some((item: { id: number }) => item.id === resume.id));
+        const notification = await events.waitFor(event => event.type === 'RESUME_DELETED');
+        assert.equal(await prisma.auditLog.count({ where: { entityId: resume.id, action: 'RESUME_DELETED' } }), 1);
+        const notificationPath = `/api/ats/notifications/${notification.id}`;
+        assert.equal((await api(notificationPath, { method: 'DELETE', token: other })).status, 404);
+        assert.equal((await api(notificationPath, { method: 'DELETE', token: owner })).status, 204);
+        await deleted.waitFor(event => event.notificationId === notification.id);
+        assert.equal(await prisma.notification.findUnique({ where: { id: notification.id } }), null);
+        socket.disconnect();
     });
 
     it('streams application, AI SkillMatch, reanalyze failure, and notification sync end-to-end', async () => {
@@ -568,6 +628,17 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'NEW_APPLICANT');
         await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'AI_ANALYSIS_READY');
         await appANotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'APPLICATION_RECEIVED');
+        const staff = tokenFor(hrUserId, 'ROLE_HR');
+        const matchedPath = `/api/ats/applications?jobId=${openJobId}&q=excited&recommendation=STRONG_MATCH&sortBy=appliedAt&order=asc`;
+        const matched = await api(matchedPath, { token: staff });
+        assert.equal(matched.status, 200);
+        assert.deepEqual((await matched.json()).items.map((item: { id: number }) => item.id), [applicationAId]);
+        assert.equal((await api(matchedPath, { token: tokenFor(applicantAId, 'ROLE_APPLICANT') })).status, 403);
+        const metrics = await (await api(`/api/ats/analytics?jobId=${openJobId}&days=7`, { token: staff })).json();
+        assert.equal(metrics.applicationsByDay.length, 7);
+        assert.equal(metrics.applicationsByDay.at(-1).count, 1);
+        assert.equal(metrics.evaluation.averageMatchScore, 92);
+        assert.ok(metrics.recentActivity.some((event: { eventType: string }) => event.eventType === 'APPLICATION_CREATED'));
 
         // ApplicantB also applies for withdrawal & isolation checks
         const submitB = await api('/api/ats/applications', {
@@ -664,7 +735,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(listNotifsRes.status, 200);
         const listNotifs = await listNotifsRes.json();
-        assert.equal(listNotifs.unreadCount, 2);
+        assert.equal(listNotifs.unreadCount, 3);
         const firstNotifId: number = listNotifs.items[0].id;
 
         const wrongOwnerRead = await api(`/api/ats/notifications/${firstNotifId}/read`, {
@@ -693,7 +764,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
         });
         assert.equal(readAllRes.status, 200);
-        assert.equal((await readAllRes.json()).updatedCount, 1);
+        assert.equal((await readAllRes.json()).updatedCount, 2);
         await appANotificationRead.waitFor(e => e.all === true);
 
         const afterReadAll = await (
@@ -709,6 +780,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(withdrawRes.status, 200);
         assert.equal((await withdrawRes.json()).status.name, 'Withdrawn');
+        await hrNotifications.waitFor(n => n.applicationId === applicationBId && n.type === 'APPLICATION_WITHDRAWN');
 
         const withdrawTwice = await api(`/api/ats/applications/${applicationBId}/withdraw`, {
             method: 'POST',
@@ -717,5 +789,16 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(withdrawTwice.status, 409);
         assert.equal((await withdrawTwice.json()).error, 'INVALID_STATUS_TRANSITION');
+
+        const applicantBToken = tokenFor(applicantBId, 'ROLE_APPLICANT');
+        const removed = await api(`/api/ats/resumes/${resumeBId}`, { method: 'DELETE', token: applicantBToken });
+        assert.equal(removed.status, 204);
+        const savedApplication = await prisma.application.findUniqueOrThrow({ where: { id: applicationBId } });
+        assert.equal(savedApplication.resumeId, resumeBId);
+        const retryAnalysis = await api(`/api/ats/applications/${applicationBId}/reanalyze`, {
+            method: 'POST', token: staff,
+        });
+        assert.equal(retryAnalysis.status, 400);
+        assert.equal((await retryAnalysis.json()).error, 'RESUME_MISSING');
     });
 });
