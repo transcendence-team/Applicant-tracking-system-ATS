@@ -68,12 +68,24 @@ public class TokenService {
     }
 
     public UUID consumeToken(String rawToken, AuthToken.TokenType type) {
+        return consumeToken(rawToken, type, HttpStatus.BAD_REQUEST);
+    }
+
+    public UUID consumeToken(String rawToken, AuthToken.TokenType type, HttpStatus invalidStatus) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new ApiException(
+                    invalidStatus,
+                    "INVALID_OR_EXPIRED_TOKEN",
+                    "Token is invalid or has expired"
+            );
+        }
+
         String tokenHash = sha256(rawToken);
         AuthToken token = authTokenRepository.findByTokenHashAndType(tokenHash, type);
 
         if (token == null || token.isUsed() || token.getExpiresAt().isBefore(Instant.now())) {
             throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
+                    invalidStatus,
                     "INVALID_OR_EXPIRED_TOKEN",
                     "Token is invalid or has expired"
             );
@@ -83,6 +95,21 @@ public class TokenService {
         authTokenRepository.save(token);
 
         return token.getUserId();
+    }
+
+    public void revokeRefreshToken(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return;
+        }
+        String tokenHash = sha256(rawToken);
+        AuthToken token = authTokenRepository.findByTokenHashAndType(tokenHash, AuthToken.TokenType.REFRESH);
+        if (token != null) {
+            authTokenRepository.delete(token);
+        }
+    }
+
+    public void revokeAllRefreshTokens(UUID userId) {
+        authTokenRepository.deleteByUserIdAndType(userId, AuthToken.TokenType.REFRESH);
     }
 
     private String sha256(String value) {
