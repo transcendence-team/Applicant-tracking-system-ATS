@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler, type Request, type Response } from '
 import cors from "cors";
 import { verifyToken, AuthRequest } from './middleware/verifyToken.js';
 import { jobsRouter, skillsRouter } from './jobs.js';
+import { avatarsRouter } from './avatars.js';
 import { analyticsRouter } from './analytics.js';
 import { notificationsRouter } from './notifications.js';
 import { applicationsRouter, resumesRouter } from './applications.js';
@@ -24,6 +25,7 @@ app.use('/api/ats/jobs', jobsRouter);
 app.use('/api/ats/skills', skillsRouter);
 app.use('/api/ats/analytics', analyticsRouter);
 app.use('/api/ats/resumes', resumesRouter);
+app.use('/api/ats/avatars', avatarsRouter);
 app.use('/api/ats/applications', applicationsRouter);
 app.use('/api/ats/notifications', notificationsRouter);
 

@@ -3,8 +3,9 @@ import { EmploymentType, JobStatus, WorkArrangement } from './generated/prisma/e
 import { Prisma } from './generated/prisma/client.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
+import { publishNotifications, saveNotifications } from './notificationDelivery.js';
 import { recordActivity } from './activity.js';
-import { jobSearchFilters, searchDateRange } from './searchFilters.js';
+import { jobSearchFilters, keywordFilter, searchDateRange, searchOrder } from './searchFilters.js';
 import { emitJobEvent, emitNotification } from './websocket/events.js';
 
 const maxInt = 2_147_483_647;
@@ -49,6 +50,11 @@ function salary(value: unknown, field: string): number {
         invalid(`${field} must be an integer between 0 and ${maxInt}.`);
     }
     return value;
+}
+
+function salaryQuery(value: unknown, field: string) {
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) invalid(`${field} must be a nonnegative integer.`);
+    return salary(Number(value), field);
 }
 
 function timestamp(value: unknown, field: string): Date {
@@ -124,18 +130,28 @@ export const jobsRouter = Router();
 jobsRouter.get('/', optionalToken, async (req, res) => {
     const page = integer(req.query.page ?? '1', 'page', 100_000);
     const limit = integer(req.query.limit ?? '20', 'limit', 100);
-    const { status } = req.query;
+    const { status, salaryMin, salaryMax } = req.query;
+    const q = keywordFilter(req.query.q, invalid);
+    const min = salaryMin === undefined ? undefined : salaryQuery(salaryMin, 'salaryMin');
+    const max = salaryMax === undefined ? undefined : salaryQuery(salaryMax, 'salaryMax');
+    if (min !== undefined && max !== undefined && min > max) invalid('salaryMin must not exceed salaryMax.');
+    const { field, order } = searchOrder(req.query, ['createdAt', 'salaryMin', 'salaryMax', 'deadline', 'title'], invalid);
+    const orderBy: Prisma.JobOrderByWithRelationInput | Prisma.JobOrderByWithRelationInput[] =
+        field ? [{ [field]: order }, { id: order }] : { id: order };
     const where: Prisma.JobWhereInput = {
         ...visibleJobs(req),
         ...jobSearchFilters(req.query, invalid),
         createdAt: searchDateRange(req.query, invalid),
         AND: status === undefined ? undefined : { status: enumValue(status, Object.values(JobStatus), 'status') },
+        ...(min === undefined ? {} : { salaryMin: { gte: min } }),
+        ...(max === undefined ? {} : { salaryMax: { lte: max } }),
+        ...(q ? { OR: [{ title: q }, { description: q }, { location: q }] } : {}),
     };
     const [items, total] = await prisma.$transaction([
-        prisma.job.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { id: 'desc' } }),
+        prisma.job.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy }),
         prisma.job.count({ where }),
     ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, page, limit });
+    res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 jobsRouter.get('/:id', optionalToken, async (req, res) => {
@@ -165,14 +181,18 @@ jobsRouter.post('/', verifyToken, async (req, res) => {
     if (!title) invalid('title is required.');
     checkSalary(fields);
     if (!fields.workArrangement) invalid('workArrangement is required. Choose HYBRID or ON_SITE.');
-    const job = await prisma.$transaction(async tx => {
+    const { job, notifications } = await prisma.$transaction(async tx => {
         const job = await tx.job.create({ data: { title, ...fields, createdBy: user.sub } });
         await recordActivity(tx, {
             userId: user.sub, action: 'JOB_CREATED', entityType: 'job', entityId: job.id, jobId: job.id,
             newValues: { title: job.title, status: job.status, workArrangement: job.workArrangement },
         });
-        return job;
+        const notifications = await saveNotifications(tx, [job.createdBy], {
+            type: 'JOB_CREATED', title: 'Job created', message: job.title,
+        });
+        return { job, notifications };
     });
+    publishNotifications(notifications);
     broadcastJob('job:created', job);
     res.location(`/api/ats/jobs/${job.id}`).status(201).json(job);
 });
@@ -181,7 +201,7 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
     const user = staffUser(req);
     const id = integer(req.params.id, 'id');
     const data = jobFields(req.body);
-    const job = await prisma.$transaction(async tx => {
+    const { job, notifications } = await prisma.$transaction(async tx => {
         const current = await tx.job.findUnique({ where: { id } });
         if (!current) notFound();
         canManage(req, current.createdBy);
@@ -196,8 +216,13 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
             userId: user.sub, action: 'JOB_UPDATED', entityType: 'job', entityId: id, jobId: id,
             oldValues: values(current), newValues: values(updated), metadata: { fields: changed },
         });
-        return updated;
+        const recruiters = await tx.jobRecruiter.findMany({ where: { jobId: id }, select: { userId: true } });
+        const notifications = await saveNotifications(tx, [updated.createdBy, user.sub, ...recruiters.map(r => r.userId)], {
+            type: 'JOB_UPDATED', title: 'Job updated', message: updated.title,
+        });
+        return { job: updated, notifications };
     }, { isolationLevel: 'Serializable' });
+    publishNotifications(notifications);
     broadcastJob('job:updated', job);
     res.json(job);
 });
@@ -205,10 +230,10 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
 jobsRouter.delete('/:id', verifyToken, async (req, res) => {
     const user = staffUser(req);
     const id = integer(req.params.id, 'id');
-    const deletedJob = await prisma.$transaction(async tx => {
+    const { deletedJob, notifications } = await prisma.$transaction(async tx => {
         // Lock the parent before checking its foreign-key references.
         await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${id} FOR UPDATE`;
-        const job = await tx.job.findUnique({ where: { id } });
+        const job = await tx.job.findUnique({ where: { id }, include: { recruiters: true } });
         if (!job) notFound();
         canManage(req, job.createdBy);
         if (await tx.application.findFirst({ where: { jobId: id }, select: { id: true } })) {
@@ -219,8 +244,12 @@ jobsRouter.delete('/:id', verifyToken, async (req, res) => {
             userId: user.sub, action: 'JOB_DELETED', entityType: 'job', entityId: id, jobId: id,
             oldValues: { title: job.title, status: job.status },
         });
-        return job;
+        const notifications = await saveNotifications(tx, [job.createdBy, user.sub, ...job.recruiters.map(r => r.userId)], {
+            type: 'JOB_DELETED', title: 'Job deleted', message: job.title,
+        });
+        return { deletedJob: job, notifications };
     }, { isolationLevel: 'ReadCommitted' });
+    publishNotifications(notifications);
     broadcastJob('job:deleted', { ...deletedJob, updatedAt: new Date() });
     res.status(204).end();
 });

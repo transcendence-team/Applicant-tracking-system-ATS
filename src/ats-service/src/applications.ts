@@ -3,14 +3,14 @@ import { access, mkdir, open, unlink } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { Router, type ErrorRequestHandler, type RequestHandler } from 'express';
 import multer from 'multer';
-import { Prisma } from './generated/prisma/client.js';
+import { Prisma, Recommendation } from './generated/prisma/client.js';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
 import { analyzeApplication } from './resumeAnalysis.js';
+import { publishNotifications, saveNotifications } from './notificationDelivery.js';
 import { recordActivity } from './activity.js';
-import { jobSearchFilters, searchDateRange } from './searchFilters.js';
-import { emitApplicationEvent, emitApplicationMoved, emitNotification } from './websocket/events.js';
-import type { NotificationPayload } from './websocket/types.js';
+import { jobSearchFilters, keywordFilter, searchDateRange, searchOrder } from './searchFilters.js';
+import { emitApplicationEvent, emitApplicationMoved } from './websocket/events.js';
 import { isStaffRole } from './websocket/handlers.js';
 
 class SubmissionError extends Error {
@@ -75,35 +75,43 @@ resumesRouter.post('/', applicantOnly, (req, res, next) => {
     const filePath = join(directory, storagePath);
     await mkdir(directory, { recursive: true });
     const handle = await open(filePath, 'wx', 0o600);
-    let resume;
+    let result;
     try {
         try {
             await handle.writeFile(file.buffer);
         } finally {
             await handle.close();
         }
-        resume = await prisma.resume.create({
-            data: {
-                userId: req.user!.sub,
-                originalFilename: file.originalname,
-                storagePath,
-                mimeType: file.mimetype,
-                fileSize: file.size,
-                fileHash: createHash('sha256').update(file.buffer).digest('hex'),
-                extraction: { create: {} },
-            },
-            select: { id: true, userId: true, originalFilename: true, uploadedAt: true },
+        result = await prisma.$transaction(async tx => {
+            const resume = await tx.resume.create({
+                data: {
+                    userId: req.user!.sub,
+                    originalFilename: file.originalname,
+                    storagePath,
+                    mimeType: file.mimetype,
+                    fileSize: file.size,
+                    fileHash: createHash('sha256').update(file.buffer).digest('hex'),
+                    extraction: { create: {} },
+                },
+                select: { id: true, userId: true, originalFilename: true, uploadedAt: true },
+            });
+            await recordActivity(tx, { userId: resume.userId, action: 'RESUME_UPLOADED', entityType: 'resume', entityId: resume.id });
+            const notifications = await saveNotifications(tx, [resume.userId], {
+                type: 'RESUME_UPLOADED', title: 'Resume uploaded', message: resume.originalFilename,
+            });
+            return { resume, notifications };
         });
     } catch (error) {
         await unlink(filePath).catch(cleanupError => console.error('Resume cleanup failed:', cleanupError.code));
         throw error;
     }
-    res.status(201).json({ resume });
+    publishNotifications(result.notifications);
+    res.status(201).json({ resume: result.resume });
 });
 
 resumesRouter.get('/', applicantOnly, async (req: AuthRequest, res) => {
     const items = await prisma.resume.findMany({
-        where: { userId: req.user!.sub },
+        where: { userId: req.user!.sub, deletedAt: null },
         orderBy: [{ uploadedAt: 'desc' }, { id: 'desc' }],
         select: { id: true, userId: true, originalFilename: true, uploadedAt: true, fileSize: true },
     });
@@ -114,7 +122,7 @@ resumesRouter.get('/:id/download', async (req: AuthRequest, res) => {
     const user = req.user!;
     const id = positiveInt(req.params.id, 'id');
     const resume = await prisma.resume.findFirst({
-        where: isStaffRole(user.role) ? { id } : { id, userId: user.sub },
+        where: { id, deletedAt: null, ...(isStaffRole(user.role) ? {} : { userId: user.sub }) },
         select: { id: true, originalFilename: true, storagePath: true, mimeType: true },
     });
     if (!resume) throw new SubmissionError(404, 'RESUME_NOT_FOUND', 'Resume not found.');
@@ -135,6 +143,47 @@ resumesRouter.get('/:id/download', async (req: AuthRequest, res) => {
     res.setHeader('Content-Type', resume.mimeType || 'application/pdf');
     res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
     res.sendFile(filePath);
+});
+
+resumesRouter.delete('/:id', async (req: AuthRequest, res) => {
+    const user = req.user!;
+    const id = positiveInt(req.params.id, 'id');
+    const { filePath, notifications } = await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM resumes WHERE id = ${id} FOR UPDATE`;
+        const resume = await tx.resume.findFirst({
+            where: { id, ...(user.role === 'ROLE_ADMIN' ? {} : { userId: user.sub }) },
+        });
+        if (!resume) throw new SubmissionError(404, 'RESUME_NOT_FOUND', 'Resume not found.');
+        const root = resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads');
+        const filePath = resolve(root, resume.storagePath);
+        if (!filePath.startsWith(root + '/')) {
+            throw new SubmissionError(404, 'RESUME_NOT_FOUND', 'Resume file not found.');
+        }
+        if (resume.deletedAt) return { filePath, notifications: [] };
+        const pending = await tx.aiAnalysis.findFirst({
+            where: {
+                application: { resumeId: id },
+                analysisStatus: { in: ['PENDING', 'PROCESSING'] },
+            },
+            select: { id: true },
+        });
+        if (pending) throw new SubmissionError(409, 'RESUME_IN_USE', 'Resume processing is in progress. Try again when it finishes.');
+        await tx.resume.update({ where: { id }, data: { deletedAt: new Date() } });
+        await recordActivity(tx, { userId: user.sub, action: 'RESUME_DELETED', entityType: 'resume', entityId: id });
+        const notifications = await saveNotifications(tx, [resume.userId], {
+            type: 'RESUME_DELETED', title: 'Resume deleted', message: resume.originalFilename,
+        });
+        return { filePath, notifications };
+    });
+    publishNotifications(notifications);
+    try {
+        await unlink(filePath);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+            throw new SubmissionError(503, 'RESUME_CLEANUP_FAILED', 'The resume is hidden. Retry deletion to remove the file.');
+        }
+    }
+    res.status(204).end();
 });
 
 resumesRouter.use(submissionErrors);
@@ -169,12 +218,6 @@ function applicationEvent(application: ApplicationWithStatus) {
         version: application.version,
         timestamp: application.updatedAt.toISOString(),
     };
-}
-
-function publishNotifications(notifications: (Omit<NotificationPayload, 'createdAt'> & { createdAt: Date })[]) {
-    for (const notification of notifications) {
-        emitNotification({ ...notification, createdAt: notification.createdAt.toISOString() });
-    }
 }
 
 function jobRecipients(job: { createdBy: string; recruiters: { userId: string }[] }) {
@@ -232,22 +275,46 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
         invalid('status must be an application status name.');
     }
     const job = jobSearchFilters(req.query, invalid);
+    const q = keywordFilter(req.query.q, invalid);
+    const { field, order } = searchOrder(req.query, ['appliedAt', 'updatedAt'], invalid);
+    const orderBy: Prisma.ApplicationOrderByWithRelationInput | Prisma.ApplicationOrderByWithRelationInput[] =
+        field ? [{ [field]: order }, { id: order }] : { id: order };
+    const { recommendation } = req.query;
+    if (recommendation !== undefined && !staff) {
+        throw new SubmissionError(403, 'FORBIDDEN', 'HR or admin access is required to filter recommendations.');
+    }
+    const match = Object.values(Recommendation).find(option => option === recommendation);
+    if (recommendation !== undefined && !match) invalid('Invalid recommendation.');
     const where: Prisma.ApplicationWhereInput = {
         ...visibleApplications(req.user!),
+        ...(q ? { OR: [{ coverLetter: q }, { job: { is: { title: q } } }] } : {}),
         job: Object.keys(job).length ? { is: job } : undefined,
         appliedAt: searchDateRange(req.query, invalid),
         status: typeof status === 'string' ? { is: { name: { equals: status.trim(), mode: 'insensitive' } } } : undefined,
         ...(req.query.jobId === undefined ? {} : { jobId: positiveInt(req.query.jobId, 'jobId') }),
         ...(req.query.statusId === undefined ? {} : { statusId: positiveInt(req.query.statusId, 'statusId') }),
     };
-    const [items, total] = await prisma.$transaction([
-        prisma.application.findMany({
-            where, include: applicationInclude(staff), orderBy: { id: 'desc' },
-            skip: (page - 1) * limit, take: limit,
-        }),
-        prisma.application.count({ where }),
-    ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, page, limit });
+    const find = (db: Prisma.TransactionClient) => db.application.findMany({
+        where, include: applicationInclude(staff), orderBy, skip: (page - 1) * limit, take: limit,
+    });
+    const options = { isolationLevel: 'RepeatableRead' } as const;
+    const [items, total] = match
+        ? await prisma.$transaction(async tx => {
+            const rows = await tx.$queryRaw<{ id: number }[]>`
+                SELECT latest.application_id AS id
+                FROM (
+                    SELECT DISTINCT ON (application_id) application_id, recommendation
+                    FROM ai_analyses
+                    ORDER BY application_id, created_at DESC, id DESC
+                ) latest
+                WHERE latest.recommendation = ${match}::"Recommendation"
+            `;
+            where.id = { in: rows.map(row => row.id) };
+            const items = await find(tx);
+            return [items, await tx.application.count({ where })] as const;
+        }, options)
+        : await prisma.$transaction([find(prisma), prisma.application.count({ where })], options);
+    res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 applicationsRouter.get('/:id', async (req: AuthRequest, res) => {
@@ -287,6 +354,7 @@ applicationsRouter.post('/', applicantOnly, async (req: AuthRequest, res) => {
         if (job.deadline && job.deadline <= new Date()) {
             throw new SubmissionError(409, 'JOB_DEADLINE_PASSED', 'The application deadline has passed.');
         }
+        await tx.$queryRaw`SELECT id FROM resumes WHERE id = ${resumeId} FOR SHARE`;
         const resume = await tx.resume.findFirst({ where: { id: resumeId, userId, deletedAt: null } });
         if (!resume) throw new SubmissionError(404, 'RESUME_NOT_FOUND', 'Your resume was not found.');
         const initialStatus = { name: 'Applied' };
@@ -378,7 +446,7 @@ async function changeStatus(
             : [current.userId];
         const notifications = await tx.notification.createManyAndReturn({
             data: recipients.map(userId => ({
-                userId, applicationId: id, type: 'STATUS_CHANGED',
+                userId, applicationId: id, type: withdrawing ? 'APPLICATION_WITHDRAWN' : 'STATUS_CHANGED',
                 title: withdrawing ? 'Application withdrawn' : 'Application status changed',
                 message: `${current.job.title}: ${destination.name}`,
             })),
@@ -434,22 +502,23 @@ applicationsRouter.post('/:id/reanalyze', async (req: AuthRequest, res) => {
     const user = req.user!;
     if (!isStaffRole(user.role)) throw new SubmissionError(403, 'FORBIDDEN', 'HR or admin access is required.');
     const id = positiveInt(req.params.id, 'id');
-    const application = await prisma.application.findUnique({
-        where: { id },
-        include: {
-            job: { include: { skills: { include: { skill: true } }, recruiters: true } },
-            resume: true,
-        },
-    });
-    if (!application) applicationNotFound();
-    if (!application.resume) {
-        throw new SubmissionError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
-    }
-    const analysis = await prisma.aiAnalysis.create({
-        data: { applicationId: application.id, analysisStatus: 'PENDING' },
+    const { application, resume, analysis } = await prisma.$transaction(async tx => {
+        const application = await tx.application.findUnique({
+            where: { id },
+            include: { job: { include: { skills: { include: { skill: true } }, recruiters: true } } },
+        });
+        if (!application) applicationNotFound();
+        if (application.resumeId === null) throw new SubmissionError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
+        await tx.$queryRaw`SELECT id FROM resumes WHERE id = ${application.resumeId} FOR SHARE`;
+        const resume = await tx.resume.findFirst({ where: { id: application.resumeId, deletedAt: null } });
+        if (!resume) throw new SubmissionError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
+        const analysis = await tx.aiAnalysis.create({
+            data: { applicationId: application.id, analysisStatus: 'PENDING' },
+        });
+        return { application, resume, analysis };
     });
     res.status(202).json(analysis);
-    void analyzeApplication(analysis.id, application.id, application.job, application.resume);
+    void analyzeApplication(analysis.id, application.id, application.job, resume);
 });
 
 applicationsRouter.use(submissionErrors);
