@@ -22,6 +22,13 @@ export type CreateUserInput = {
   lastName: string;
 };
 
+export type UpdateUserInput = Partial<{
+  role: UserRole;
+  active: boolean;
+  department: string;
+  jobTitle: string;
+}>;
+
 export async function getUsers(): Promise<User[]> {
   const res = await authFetch("/api/auth/users");
   if (!res.ok) throw new Error("Failed to load users");
@@ -50,4 +57,23 @@ export async function createUser(input: CreateUserInput): Promise<void> {
     const data = await res.json().catch(() => null);
     throw new Error(data?.message ?? "Could not create user");
   }
+}
+
+async function throwApiError(res: Response, fallback: string): Promise<never> {
+  const data = await res.json().catch(() => null);
+  throw new Error(data?.message ?? fallback);
+}
+
+export async function updateUser(id: string, input: UpdateUserInput): Promise<void> {
+  const res = await authFetch(`/api/auth/users/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) await throwApiError(res, "Could not update user");
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  const res = await authFetch(`/api/auth/users/${id}`, { method: "DELETE" });
+  if (!res.ok) await throwApiError(res, "Could not delete user");
 }
