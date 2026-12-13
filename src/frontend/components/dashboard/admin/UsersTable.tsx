@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { getUsers, fullName, orDash, formatDate, type User } from "@/utils/users";
 import { UserRole } from "@/utils/roles";
 import Tag from "@/components/ui/Tag";
-
 import CreateUserModal from "./CreateUserModal";
+import EditUserModal from "./EditUserModal";
+import DeleteUserModal from "./DeleteUserModal";
 
 const ROLE_STYLES: Record<UserRole, string> = {
   ROLE_ADMIN: "border-purple-700 text-purple-700",
@@ -19,13 +20,15 @@ const ROLE_LABELS: Record<UserRole, string> = {
   ROLE_APPLICANT: "Applicant",
 };
 
-export default function UsersTable() {
+export default function UsersTable({currentUserId}: {currentUserId: string})
+{
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-
   const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<User | null>(null);
+  const [deleting, setDeleting] = useState<User | null>(null);
 
   function loadUsers() {
     getUsers()
@@ -74,6 +77,7 @@ export default function UsersTable() {
               <th className="py-2 pr-4">Department</th>
               <th className="py-2 pr-4">Job title</th>
               <th className="py-2 pr-4">Last login</th>
+              <th className="py-2 pr-4">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -92,11 +96,24 @@ export default function UsersTable() {
                 <td className="py-2 pr-4">{orDash(u.department)}</td>
                 <td className="py-2 pr-4">{orDash(u.jobTitle)}</td>
                 <td className="py-2 pr-4">{formatDate(u.lastLoginAt)}</td>
+                <td className="py-2 pr-4">
+                  <div className="flex gap-3">
+                    <button onClick={() => setEditing(u)} className="text-blue-700">
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => setDeleting(u)}
+                      disabled={u.id === currentUserId}
+                      className="text-red-600 disabled:opacity-40">
+                      Delete
+                    </button>
+                  </div>
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-6 text-center text-gray-500">
+                <td colSpan={8} className="py-6 text-center text-gray-500">
                   No users found.
                 </td>
               </tr>
@@ -105,6 +122,17 @@ export default function UsersTable() {
         </table>
       </div>
       {showCreate && (<CreateUserModal onClose={() => setShowCreate(false)} onCreated={loadUsers} />)}
+        {editing && (
+          <EditUserModal
+            user={editing}
+            isSelf={editing.id === currentUserId}
+            onClose={() => setEditing(null)}
+            onSaved={loadUsers}/>)}
+        {deleting && (
+          <DeleteUserModal
+            user={deleting}
+            onClose={() => setDeleting(null)}
+            onDeleted={loadUsers} />)}
     </div>
   );
 }
