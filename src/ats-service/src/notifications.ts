@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { verifyToken, type AuthRequest } from './middleware/verifyToken.js';
 import { prisma } from './prisma.js';
-import { emitNotificationRead } from './websocket/events.js';
+import { emitNotificationDeleted, emitNotificationRead } from './websocket/events.js';
 
 function positiveInt(value: unknown, max: number): number | undefined {
     if (typeof value !== 'string' || !/^\d+$/.test(value)) return;
@@ -68,4 +68,20 @@ notificationsRouter.patch('/:id/read', async (req: AuthRequest, res) => {
 
     if (updated) emitNotificationRead(userId, { notificationId: id, readAt });
     res.json(notification);
+});
+
+notificationsRouter.delete('/:id', async (req: AuthRequest, res) => {
+    const id = positiveInt(req.params.id, 2_147_483_647);
+    if (id === undefined) {
+        res.status(400).json({ error: 'VALIDATION_FAILED', message: 'Notification ID must be a positive integer.' });
+        return;
+    }
+    const userId = req.user!.sub;
+    const { count } = await prisma.notification.deleteMany({ where: { id, userId } });
+    if (!count) {
+        res.status(404).json({ error: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found.' });
+        return;
+    }
+    emitNotificationDeleted(userId, id);
+    res.status(204).end();
 });
