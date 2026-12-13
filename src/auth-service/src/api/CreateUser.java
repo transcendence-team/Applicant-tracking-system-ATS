@@ -3,6 +3,7 @@ package com.ats.auth.api;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.AuthHelper;
+import com.ats.auth.service.EmailService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -20,6 +21,7 @@ public class CreateUser {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthHelper authHelper;
+    private final EmailService emailService;
 
     public record CreateUserRequest(
             @NotBlank(message = "First name is required")
@@ -63,6 +65,8 @@ public class CreateUser {
         User user = new User(email, hash, req.role(), firstName, lastName);
         user.setEmailVerified(true);
         userRepository.save(user);
+
+        emailService.sendAdminCreatedAccountEmail(email, firstName, req.role(), req.password());
 
         return "User created successfully with role: " + req.role();
     }
