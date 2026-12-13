@@ -3,19 +3,24 @@ package com.ats.auth.api;
 import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
+import com.ats.auth.service.TokenService;
 import io.jsonwebtoken.Jwts;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.PrivateKey;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Date;
 
@@ -26,9 +31,13 @@ public class Login {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final PrivateKey jwtPrivateKey;
+    private final TokenService tokenService;
 
     @Value("${jwt.expiration-ms}")
     private long expirationMs;
+
+    @Value("${jwt.refresh-expiration-ms}")
+    private long refreshExpirationMs;
 
     public record LoginRequest(
             @NotBlank(message = "Email is required")
@@ -42,7 +51,7 @@ public class Login {
     public record LoginResponse(String accessToken, String tokenType, long expiresIn) {}
 
     @PostMapping("/api/auth/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
         String email = req.email().trim().toLowerCase();
         User user = userRepository.findByEmail(email);
 
@@ -76,7 +85,12 @@ public class Login {
                 .expiration(new Date(now + expirationMs))
                 .signWith(jwtPrivateKey, Jwts.SIG.RS256)
                 .compact();
+        Duration refreshTtl = Duration.ofMillis(refreshExpirationMs);
+        String rawRefreshToken = tokenService.createRefreshToken(user.getId(), refreshTtl);
+        ResponseCookie refreshCookie = tokenService.buildRefreshCookie(rawRefreshToken, refreshTtl);
 
-        return new LoginResponse(token, "Bearer", expirationMs / 1000);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
+                .body(new LoginResponse(token, "Bearer", expirationMs / 1000));
     }
 }
