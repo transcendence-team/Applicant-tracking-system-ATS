@@ -19,6 +19,7 @@ import {
     validationError,
 } from '../utils/validation.js';
 import { emitJobEvent } from '../websocket/events.js';
+import { jobRecruitersRouter } from './recruiters.js';
 import { jobSkillsRouter } from './skills.js';
 
 type JobFields = Omit<Prisma.JobUncheckedCreateInput,
@@ -161,4 +162,5 @@ jobsRouter.delete('/:id', verifyToken, async (req, res) => {
 });
 
 jobsRouter.use('/:id/skills', jobSkillsRouter);
+jobsRouter.use('/:id/recruiters', jobRecruitersRouter);
 jobsRouter.use(jobErrorHandler);
