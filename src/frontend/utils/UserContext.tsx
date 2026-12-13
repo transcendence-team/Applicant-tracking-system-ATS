@@ -7,6 +7,7 @@ import type { UserRole } from "@/utils/roles";
 export type CurrentUser = {
 	email: string;
 	role?: UserRole;
+	active?: boolean;
 	firstName?: string | null;
 	lastName?: string | null;
 	emailVerified?: boolean;

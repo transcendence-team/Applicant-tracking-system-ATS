@@ -102,7 +102,7 @@ export default function Login() {
 					setLoading(false);
 					return;
 				}
-				document.cookie = `token=${data.accessToken}; path=/; max-age=${data.expiresIn ?? 7200}; SameSite=Lax; Secure`;
+				document.cookie = `token=${data.accessToken}; path=/; max-age=${data.expiresIn ?? 900}; SameSite=Lax; Secure`;
 				router.push("/dashboard");
 			})
 			.catch(() => {
@@ -133,7 +133,7 @@ export default function Login() {
 			}
 
 			const data = await res.json();
-			document.cookie = `token=${data.accessToken}; path=/; max-age=${data.expiresIn ?? 7200}; SameSite=Lax; Secure`;
+			document.cookie = `token=${data.accessToken}; path=/; max-age=${data.expiresIn ?? 900}; SameSite=Lax; Secure`;
 
 			router.push("/dashboard");
 		} catch {

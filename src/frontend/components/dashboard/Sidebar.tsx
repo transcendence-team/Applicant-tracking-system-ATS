@@ -1,6 +1,8 @@
 "use client"
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { logout } from "@/utils/auth";
+import type { UserRole } from "@/utils/roles";
 import { useCurrentUser } from "@/utils/UserContext";
 
 type MenuItem = {
@@ -36,14 +38,14 @@ const adminMenu: MenuItem[] = [
 	{ label: "Notifications", href: "/dashboard/notifications" },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	const router = useRouter();
 	const path = usePathname();
 	const { user } = useCurrentUser();
-	const role = user?.role ?? "ROLE_APPLICANT";
+	const role = user?.role ?? initialRole ?? "ROLE_APPLICANT";
 
-	function HandleLogout() {
-		document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
+	async function HandleLogout() {
+		await logout();
 		router.push("/login");
 		router.refresh();
 	}
