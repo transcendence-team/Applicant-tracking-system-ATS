@@ -625,21 +625,49 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
 
         await hrAppCreated.waitFor(e => e.applicationId === applicationAId);
         await appAAppCreated.waitFor(e => e.applicationId === applicationAId);
+        await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'NEW_APPLICANT');
+        await appANotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'APPLICATION_RECEIVED');
+
+        // Applying must NOT auto-trigger AI analysis; HR requests it manually.
+        const beforeAnalyze = await (
+            await api(`/api/ats/applications/${applicationAId}`, { token: tokenFor(hrUserId, 'ROLE_HR') })
+        ).json();
+        assert.deepEqual(beforeAnalyze.aiAnalyses, []);
+        assert.equal(hrAiStarted.events.length, 0);
+        assert.equal(
+            (await api(`/api/ats/applications/${applicationAId}/analyze`, {
+                method: 'POST',
+                token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+            })).status,
+            403,
+        );
+
+        const analyzeA = await api(`/api/ats/applications/${applicationAId}/analyze`, {
+            method: 'POST',
+            token: tokenFor(otherHrUserId, 'ROLE_HR'),
+        });
+        assert.equal(analyzeA.status, 202);
         await hrAiStarted.waitFor(e => e.applicationId === applicationAId);
         const readyPayload = await hrAiReady.waitFor(e => e.applicationId === applicationAId);
         assert.equal(readyPayload.matchScore, 92);
         assert.equal(readyPayload.skillMatches?.[0]?.skillName, 'TypeScript');
         assert.equal(readyPayload.skillMatches?.[0]?.matchType, 'EXACT');
-        await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'NEW_APPLICANT');
         await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'AI_ANALYSIS_READY');
-        await appANotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'APPLICATION_RECEIVED');
+
+        // Any HR sees it is already analyzed and cannot accidentally duplicate-run /analyze
+        const duplicateAnalyze = await api(`/api/ats/applications/${applicationAId}/analyze`, {
+            method: 'POST',
+            token: tokenFor(hrUserId, 'ROLE_HR'),
+        });
+        assert.equal(duplicateAnalyze.status, 409);
+        assert.equal((await duplicateAnalyze.json()).error, 'ALREADY_ANALYZED');
 
         const search = '/api/ats/applications?recommendation=STRONG_MATCH&sortBy=updatedAt&order=desc';
         const matches = await (await api(search, { token: tokenFor(hrUserId, 'ROLE_HR') })).json();
         assert.ok(matches.items.some((item: { id: number }) => item.id === applicationAId));
         assert.equal((await api(search, { token: tokenFor(applicantAId, 'ROLE_APPLICANT') })).status, 403);
 
-        // ApplicantB also applies for withdrawal & isolation checks
+        // ApplicantB also applies for withdrawal & isolation checks, then HR manually triggers AI analysis
         const submitB = await api('/api/ats/applications', {
             method: 'POST',
             token: tokenFor(applicantBId, 'ROLE_APPLICANT'),
@@ -647,6 +675,13 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(submitB.status, 201);
         applicationBId = (await submitB.json()).id;
+        assert.equal(
+            (await api(`/api/ats/applications/${applicationBId}/analyze`, {
+                method: 'POST',
+                token: tokenFor(hrUserId, 'ROLE_HR'),
+            })).status,
+            202,
+        );
         await hrAiReady.waitFor(e => e.applicationId === applicationBId);
 
         // Move applicationA to Interview with comment; verify history redaction vs staff view

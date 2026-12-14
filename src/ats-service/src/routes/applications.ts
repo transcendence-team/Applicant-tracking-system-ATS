@@ -1,6 +1,6 @@
 import { Recommendation } from '../generated/prisma/enums.js';
 import { aiRateLimit } from './ai.js';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { recordActivity } from '../activity.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
@@ -227,11 +227,11 @@ applicationsRouter.post('/', requireApplicant, async (req: AuthRequest, res) => 
         validationError('Provide a job ID, resume ID, and an optional cover letter up to 10000 characters.');
     }
     const userId = req.user!.sub;
-    const { application, analysis, job, resume, notifications } = await prisma.$transaction(async tx => {
+    const { application, notifications } = await prisma.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${jobId} FOR SHARE`;
         const job = await tx.job.findUnique({
             where: { id: jobId, status: 'OPEN' },
-            include: { skills: { where: { isRequired: true }, include: { skill: true } }, recruiters: true },
+            include: { recruiters: true },
         });
         if (!job) throw new ApiError(404, 'JOB_NOT_FOUND', 'Open job not found.');
         if (job.deadline && job.deadline <= new Date()) {
@@ -253,7 +253,6 @@ applicationsRouter.post('/', requireApplicant, async (req: AuthRequest, res) => 
             },
             include: { status: true },
         });
-        const analysis = await tx.aiAnalysis.create({ data: { applicationId: application.id, resumeId } });
         const notifications = await tx.notification.createManyAndReturn({
             data: [
                 { userId, applicationId: application.id, type: 'APPLICATION_RECEIVED', title: 'Application received', message: job.title },
@@ -267,15 +266,12 @@ applicationsRouter.post('/', requireApplicant, async (req: AuthRequest, res) => 
             userId, action: 'APPLICATION_CREATED', entityType: 'application', entityId: application.id, jobId,
             newValues: { statusId: application.statusId, version: application.version },
         });
-        return { application, analysis, job, resume, notifications };
+        return { application, notifications };
     });
 
     res.status(201).json(application);
     emitApplicationEvent('application:created', applicationEvent(application));
     publishNotifications(notifications);
-    void analyzeApplication(analysis.id, application.id, job, resume).catch(error => {
-        console.error('Could not record AI analysis outcome:', analysis.id, error instanceof Error ? error.name : 'UnknownError');
-    });
 });
 
 applicationsRouter.post('/:id/withdraw', requireApplicant, async (req: AuthRequest, res) => {
@@ -315,28 +311,51 @@ applicationsRouter.patch('/:id/status', async (req: AuthRequest, res) => {
     publishNotifications(notifications);
 });
 
-applicationsRouter.post('/:id/reanalyze', aiRateLimit(), async (req: AuthRequest, res) => {
+const analysisRateLimit = aiRateLimit();
+
+async function handleAnalysisRequest(req: AuthRequest, res: Response, force: boolean) {
     const user = req.user!;
     if (!isStaffRole(user.role)) throw new ApiError(403, 'FORBIDDEN', 'HR or admin access is required.');
     const id = parsePositiveInt(req.params.id, 'id');
-    const application = await prisma.application.findUnique({
-        where: { id },
-        include: {
-            job: { include: { skills: { include: { skill: true } }, recruiters: true } },
-            resume: true,
-        },
-    });
-    if (!application) applicationNotFound();
-    if (!application.resume || application.resume.deletedAt) {
-        throw new ApiError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
-    }
-    const analysis = await prisma.aiAnalysis.create({
-        data: { applicationId: application.id, resumeId: application.resume.id, analysisStatus: 'PENDING' },
+    const { analysis, job, resume } = await prisma.$transaction(async tx => {
+        // Lock the application row so concurrent HR clicks cannot queue duplicate LLM calls.
+        await tx.$queryRaw`SELECT id FROM applications WHERE id = ${id} FOR UPDATE`;
+        const application = await tx.application.findUnique({
+            where: { id },
+            include: {
+                job: { include: { skills: { include: { skill: true } }, recruiters: true } },
+                resume: true,
+                aiAnalyses: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 },
+            },
+        });
+        if (!application) applicationNotFound();
+        const latest = application.aiAnalyses[0];
+        if (latest && (latest.analysisStatus === 'PENDING' || latest.analysisStatus === 'PROCESSING')) {
+            throw new ApiError(409, 'ANALYSIS_IN_PROGRESS', 'AI analysis is already running for this application.');
+        }
+        if (!force && latest?.analysisStatus === 'COMPLETED') {
+            throw new ApiError(409, 'ALREADY_ANALYZED', 'This application has already been analyzed by AI.');
+        }
+        if (!application.resume || application.resume.deletedAt) {
+            throw new ApiError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
+        }
+        const analysis = await tx.aiAnalysis.create({
+            data: { applicationId: application.id, resumeId: application.resume.id, analysisStatus: 'PENDING' },
+        });
+        return { analysis, job: application.job, resume: application.resume };
     });
     res.status(202).json(analysis);
-    void analyzeApplication(analysis.id, application.id, application.job, application.resume).catch(error => {
+    void analyzeApplication(analysis.id, id, job, resume, user.sub).catch(error => {
         console.error('Could not record AI analysis outcome:', analysis.id, error instanceof Error ? error.name : 'UnknownError');
     });
+}
+
+applicationsRouter.post('/:id/analyze', analysisRateLimit, async (req: AuthRequest, res) => {
+    await handleAnalysisRequest(req, res, false);
+});
+
+applicationsRouter.post('/:id/reanalyze', analysisRateLimit, async (req: AuthRequest, res) => {
+    await handleAnalysisRequest(req, res, true);
 });
 
 applicationsRouter.use(createErrorHandler({
