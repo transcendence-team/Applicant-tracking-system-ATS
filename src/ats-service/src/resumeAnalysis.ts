@@ -1,8 +1,9 @@
+import { recordActivity } from './activity.js';
 import { resolve } from 'node:path';
 import { Recommendation, SkillMatchType } from './generated/prisma/enums.js';
 import type { Prisma, Resume } from './generated/prisma/client.js';
 import { prisma } from './prisma.js';
-import { emitAiAnalysisEvent, emitNotification } from './websocket/events.js';
+import { emitAiAnalysisEvent, publishNotifications } from './websocket/events.js';
 
 type AnalysisJob = Prisma.JobGetPayload<{
     include: { skills: { include: { skill: true } }; recruiters: true };
@@ -39,7 +40,13 @@ function parseResult(value: unknown, applicationId: number, resumeId: number) {
     return { rawText: body.extracted_text, summary, matchScore: match_score, recommendation, matches };
 }
 
-export async function analyzeApplication(analysisId: number, applicationId: number, job: AnalysisJob, resume: Resume) {
+export async function analyzeApplication(
+    analysisId: number,
+    applicationId: number,
+    job: AnalysisJob,
+    resume: Resume,
+    requestedBy: string | null = null,
+) {
     const event = { analysisId, applicationId, jobId: job.id };
     const claimed = await prisma.aiAnalysis.updateMany({
         where: { id: analysisId, analysisStatus: 'PENDING' },
@@ -98,7 +105,15 @@ export async function analyzeApplication(analysisId: number, applicationId: numb
                 },
                 include: { skillMatches: { include: { skill: true } } },
             });
-            const recipients = new Set([job.createdBy, ...job.recruiters.map(({ userId }) => userId)]);
+            await recordActivity(tx, {
+                userId: requestedBy, entityType: 'application', entityId: applicationId, jobId: job.id,
+                action: 'AI_ANALYSIS_COMPLETED', metadata: { analysisId },
+            });
+            const recipients = new Set([
+                job.createdBy,
+                ...(requestedBy ? [requestedBy] : []),
+                ...job.recruiters.map(({ userId }) => userId),
+            ]);
             const notifications = await tx.notification.createManyAndReturn({
                 data: [...recipients].map(userId => ({
                     userId,
@@ -138,7 +153,5 @@ export async function analyzeApplication(analysisId: number, applicationId: numb
         })),
         timestamp: completed.analysis.completedAt!.toISOString(),
     });
-    for (const notification of completed.notifications) {
-        emitNotification({ ...notification, createdAt: notification.createdAt.toISOString() });
-    }
+    publishNotifications(completed.notifications);
 }

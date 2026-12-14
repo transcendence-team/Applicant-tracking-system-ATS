@@ -1,6 +1,7 @@
-
-
 const COOKIE_NAME = "token";
+const DEFAULT_MAX_AGE_SECONDS = 900;
+
+let refreshPromise: Promise<string | null> | null = null;
 
 export function getToken(): string | null {
 	const cookie = document.cookie
@@ -10,20 +11,70 @@ export function getToken(): string | null {
 	return cookie ? decodeURIComponent(cookie.slice(COOKIE_NAME.length + 1)) : null;
 }
 
-export function setToken(token: string) {
-	document.cookie = `${COOKIE_NAME}=${token}; path=/; max-age=7200; SameSite=Lax; Secure`;
+export function setToken(token: string, maxAgeSeconds = DEFAULT_MAX_AGE_SECONDS) {
+	document.cookie = `${COOKIE_NAME}=${token}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax; Secure`;
 }
 
 export function clearToken() {
 	document.cookie = `${COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax; Secure`;
 }
 
+export async function refreshAccessToken(): Promise<string | null> {
+	if (!refreshPromise) {
+		refreshPromise = fetch("/api/auth/refresh", {
+			method: "POST",
+			credentials: "include",
+		})
+			.then(async (res) => {
+				if (!res.ok) {
+					return null;
+				}
+				const data = (await res.json()) as { accessToken?: string; expiresIn?: number };
+				if (!data.accessToken) {
+					return null;
+				}
+				setToken(data.accessToken, data.expiresIn ?? DEFAULT_MAX_AGE_SECONDS);
+				return data.accessToken;
+			})
+			.catch(() => null)
+			.finally(() => {
+				refreshPromise = null;
+			});
+	}
+	return refreshPromise;
+}
+
+export async function logout(): Promise<void> {
+	try {
+		await fetch("/api/auth/logout", {
+			method: "POST",
+			credentials: "include",
+		});
+	} catch {
+		// Best-effort server revocation; always clear local token cookie.
+	}
+	clearToken();
+}
+
 export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
-	const token = getToken();
+	let token = getToken();
+	if (!token) {
+		token = await refreshAccessToken();
+	}
+
 	const headers = new Headers(init.headers);
 	if (token) headers.set("Authorization", `Bearer ${token}`);
 
-	const res = await fetch(url, { ...init, headers });
+	let res = await fetch(url, { ...init, headers });
+
+	if (res.status === 401) {
+		const refreshedToken = await refreshAccessToken();
+		if (refreshedToken) {
+			const retryHeaders = new Headers(init.headers);
+			retryHeaders.set("Authorization", `Bearer ${refreshedToken}`);
+			res = await fetch(url, { ...init, headers: retryHeaders });
+		}
+	}
 
 	if (res.status === 401) {
 		clearToken();

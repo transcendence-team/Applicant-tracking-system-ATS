@@ -208,6 +208,12 @@ test('resume upload, application submission, AI analysis, Kanban locking, and wi
     const duplicateBody = await jsonBody<{ error: string }>(duplicateRes);
     assert.equal(duplicateBody.error, 'ALREADY_APPLIED');
 
+    const analyzeRes = await fetch(`${baseUrl}/api/ats/applications/${created.id}/analyze`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${hrToken}` },
+    });
+    assert.equal(analyzeRes.status, 202);
+
     let completed = false;
     for (let attempt = 0; attempt < 50; attempt++) {
         const analysis = await prisma.aiAnalysis.findFirst({ where: { applicationId: created.id } });
