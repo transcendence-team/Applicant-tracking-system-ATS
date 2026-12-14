@@ -11,6 +11,7 @@ import jwt from 'jsonwebtoken';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import { avatarsRouter } from '../src/routes/avatars.js';
 import { auditLogsRouter } from '../src/routes/auditLogs.js';
+import { aiRouter } from '../src/routes/ai.js';
 import { analyticsRouter } from '../src/routes/analytics.js';
 import { applicationsRouter } from '../src/routes/applications.js';
 import { skillsRouter } from '../src/routes/skills.js';
@@ -41,6 +42,7 @@ const adminUserId = randomUUID();
 const applicantAId = randomUUID();
 const applicantBId = randomUUID();
 
+let streamClosed: () => void;
 let apiServer: HttpServer;
 let workerServer: HttpServer;
 let baseUrl: string;
@@ -165,6 +167,16 @@ before(async () => {
 
     const workerApp = express();
     workerApp.use(express.json());
+    workerApp.post('/generate/stream', (req, res) => {
+        if (req.body.prompt === 'offline') return res.sendStatus(500);
+        res.type('text/event-stream');
+        res.write('data: {"token":"one"}\n\n');
+        if (req.body.prompt === 'pause') {
+            res.once('close', () => streamClosed());
+            return;
+        }
+        res.end('data: [DONE]\n\n');
+    });
     workerApp.post('/parse', (req, res) => {
         if (workerMode === 'fail') {
             res.status(500).json({ error: 'WORKER_ERROR' });
@@ -198,6 +210,7 @@ before(async () => {
     app.use('/api/ats/skills', skillsRouter);
     app.use('/api/ats/jobs', jobsRouter);
     app.use('/api/ats/audit-logs', auditLogsRouter);
+    app.use('/api/ats/ai', aiRouter);
     app.use('/api/ats/analytics', analyticsRouter);
     app.use('/api/ats/avatars', avatarsRouter);
     app.use('/api/ats/resumes', resumesRouter);
@@ -751,6 +764,41 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(withdrawTwice.status, 409);
         assert.equal((await withdrawTwice.json()).error, 'INVALID_STATUS_TRANSITION');
+    });
+
+    it('delivers the first token before completion and cancels the worker on disconnect', { timeout: 5000 }, async () => {
+        const closed = new Promise<void>(resolve => { streamClosed = resolve; });
+        const response = await api('/api/ats/ai/stream', {
+            method: 'POST', token: tokenFor(randomUUID(), 'ROLE_HR'), body: JSON.stringify({ prompt: 'pause' }),
+        });
+        const reader = response.body!.getReader();
+        assert.match(new TextDecoder().decode((await reader.read()).value), /one/);
+        await reader.cancel();
+        await closed;
+    });
+
+    it('streams authenticated prompts and limits both AI endpoints per user', async () => {
+        const token = tokenFor(randomUUID(), 'ROLE_HR');
+        const stream = (prompt: string, auth = token) => api('/api/ats/ai/stream', {
+            method: 'POST', token: auth, body: JSON.stringify({ prompt }),
+        });
+        assert.equal((await stream('test', '')).status, 401);
+        for (const prompt of [' ', 'x\0', 'x'.repeat(4001)]) assert.equal((await stream(prompt)).status, 400);
+        assert.equal((await stream('offline')).status, 502);
+        for (let i = 0; i < 6; i++) {
+            const response = await stream('test');
+            assert.match(response.headers.get('content-type')!, /text\/event-stream/);
+            assert.equal(response.headers.get('x-accel-buffering'), 'no');
+            assert.equal(await response.text(), 'data: {"token":"one"}\n\ndata: [DONE]\n\n');
+        }
+        const retry = () => api('/api/ats/applications/999999/reanalyze', { method: 'POST', token });
+        for (let i = 0; i < 10; i++) assert.equal((await retry()).status, 404);
+        for (const limited of [await stream('test'), await retry()]) {
+            assert.equal(limited.status, 429);
+            assert.ok(Number(limited.headers.get('retry-after')) > 0);
+            assert.equal((await limited.json()).error, 'RATE_LIMIT_EXCEEDED');
+        }
+        assert.equal((await stream('test', tokenFor(applicantBId, 'ROLE_APPLICANT'))).status, 200);
     });
 
     it('creates skills for staff and rejects concurrent case variants', async () => {

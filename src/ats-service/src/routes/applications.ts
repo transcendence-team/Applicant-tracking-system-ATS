@@ -1,5 +1,5 @@
 import { Recommendation } from '../generated/prisma/enums.js';
-import { parseEnumValue } from '../utils/validation.js';
+import { aiRateLimit } from './ai.js';
 import { Router } from 'express';
 import { recordActivity } from '../activity.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -11,6 +11,7 @@ import { jobSearchFilters, searchDateRange, searchOrder } from '../searchFilters
 import {
     isPositiveInt,
     parsePagination,
+    parseEnumValue,
     parsePositiveInt,
     requireApplicant,
     validationError,
@@ -301,7 +302,7 @@ applicationsRouter.patch('/:id/status', async (req: AuthRequest, res) => {
     publishNotifications(notifications);
 });
 
-applicationsRouter.post('/:id/reanalyze', async (req: AuthRequest, res) => {
+applicationsRouter.post('/:id/reanalyze', aiRateLimit(), async (req: AuthRequest, res) => {
     const user = req.user!;
     if (!isStaffRole(user.role)) throw new ApiError(403, 'FORBIDDEN', 'HR or admin access is required.');
     const id = parsePositiveInt(req.params.id, 'id');
