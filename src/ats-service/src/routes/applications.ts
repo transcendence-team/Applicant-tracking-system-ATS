@@ -1,21 +1,23 @@
-import { Router } from 'express';
+import { Recommendation } from '../generated/prisma/enums.js';
+import { aiRateLimit } from './ai.js';
+import { Router, type Response } from 'express';
 import { recordActivity } from '../activity.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { analyzeApplication } from '../resumeAnalysis.js';
-import { jobSearchFilters, searchDateRange } from '../searchFilters.js';
+import { jobSearchFilters, searchDateRange, searchOrder } from '../searchFilters.js';
 import {
     isPositiveInt,
     parsePagination,
+    parseEnumValue,
     parsePositiveInt,
     requireApplicant,
     validationError,
 } from '../utils/validation.js';
-import { emitApplicationEvent, emitApplicationMoved, emitNotification } from '../websocket/events.js';
+import { emitApplicationEvent, emitApplicationMoved, publishNotifications } from '../websocket/events.js';
 import { isStaffRole } from '../websocket/handlers.js';
-import type { NotificationPayload } from '../websocket/types.js';
 
 const applicationRelations = {
     status: true,
@@ -35,12 +37,6 @@ function applicationEvent(application: ApplicationWithStatus) {
         version: application.version,
         timestamp: application.updatedAt.toISOString(),
     };
-}
-
-function publishNotifications(notifications: (Omit<NotificationPayload, 'createdAt'> & { createdAt: Date })[]) {
-    for (const notification of notifications) {
-        emitNotification({ ...notification, createdAt: notification.createdAt.toISOString() });
-    }
 }
 
 function jobRecipients(job: { createdBy: string; recruiters: { userId: string }[] }) {
@@ -135,7 +131,7 @@ async function changeStatus(
             : [current.userId];
         const notifications = await tx.notification.createManyAndReturn({
             data: recipients.map(userId => ({
-                userId, applicationId: id, type: 'STATUS_CHANGED',
+                userId, applicationId: id, type: withdrawing ? 'APPLICATION_WITHDRAWN' : 'STATUS_CHANGED',
                 title: withdrawing ? 'Application withdrawn' : 'Application status changed',
                 message: `${current.job.title}: ${destination.name}`,
             })),
@@ -161,22 +157,47 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
         validationError('status must be an application status name.');
     }
     const job = jobSearchFilters(req.query);
+    const jobId = req.query.jobId === undefined ? undefined : parsePositiveInt(req.query.jobId, 'jobId');
+    const statusId = req.query.statusId === undefined ? undefined : parsePositiveInt(req.query.statusId, 'statusId');
+    let recommendation: Recommendation | undefined;
+    if (req.query.recommendation !== undefined) {
+        if (!staff) throw new ApiError(403, 'FORBIDDEN', 'Staff access required.');
+        recommendation = parseEnumValue(req.query.recommendation, Object.values(Recommendation), 'recommendation');
+    }
+    const orderBy = searchOrder(req.query, ['appliedAt', 'updatedAt'] as const);
     const where: Prisma.ApplicationWhereInput = {
         ...visibleApplications(req.user!),
         job: Object.keys(job).length ? { is: job } : undefined,
         appliedAt: searchDateRange(req.query),
         status: typeof status === 'string' ? { is: { name: { equals: status.trim(), mode: 'insensitive' } } } : undefined,
-        ...(req.query.jobId === undefined ? {} : { jobId: parsePositiveInt(req.query.jobId, 'jobId') }),
-        ...(req.query.statusId === undefined ? {} : { statusId: parsePositiveInt(req.query.statusId, 'statusId') }),
+        ...(jobId === undefined ? {} : { jobId }),
+        ...(statusId === undefined ? {} : { statusId }),
     };
-    const [items, total] = await prisma.$transaction([
-        prisma.application.findMany({
-            where, include: applicationInclude(staff), orderBy: { id: 'desc' },
+    const [items, total] = await prisma.$transaction(async tx => {
+        if (recommendation !== undefined) {
+            // Match only the assessment displayed by the staff list, inside the same RepeatableRead snapshot.
+            const matches = await tx.$queryRaw<{ application_id: number }[]>`
+                SELECT a.id AS application_id
+                FROM applications a
+                JOIN LATERAL (
+                    SELECT recommendation FROM ai_analyses
+                    WHERE application_id = a.id
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 1
+                ) latest ON true
+                WHERE latest.recommendation::text = ${recommendation}
+                  AND (${jobId ?? null}::int IS NULL OR a.job_id = ${jobId ?? null}::int)
+                  AND (${statusId ?? null}::int IS NULL OR a.status_id = ${statusId ?? null}::int)`;
+            where.id = { in: matches.map(row => row.application_id) };
+        }
+        const found = await tx.application.findMany({
+            where, include: applicationInclude(staff), orderBy,
             skip: (page - 1) * limit, take: limit,
-        }),
-        prisma.application.count({ where }),
-    ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, page, limit });
+        });
+        const count = await tx.application.count({ where });
+        return [found, count] as const;
+    }, { isolationLevel: 'RepeatableRead' });
+    res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 applicationsRouter.get('/:id', async (req: AuthRequest, res) => {
@@ -206,16 +227,17 @@ applicationsRouter.post('/', requireApplicant, async (req: AuthRequest, res) => 
         validationError('Provide a job ID, resume ID, and an optional cover letter up to 10000 characters.');
     }
     const userId = req.user!.sub;
-    const { application, analysis, job, resume, notifications } = await prisma.$transaction(async tx => {
+    const { application, notifications } = await prisma.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${jobId} FOR SHARE`;
         const job = await tx.job.findUnique({
             where: { id: jobId, status: 'OPEN' },
-            include: { skills: { where: { isRequired: true }, include: { skill: true } }, recruiters: true },
+            include: { recruiters: true },
         });
         if (!job) throw new ApiError(404, 'JOB_NOT_FOUND', 'Open job not found.');
         if (job.deadline && job.deadline <= new Date()) {
             throw new ApiError(409, 'JOB_DEADLINE_PASSED', 'The application deadline has passed.');
         }
+        await tx.$queryRaw`SELECT id FROM resumes WHERE id = ${resumeId} FOR SHARE`;
         const resume = await tx.resume.findFirst({ where: { id: resumeId, userId, deletedAt: null } });
         if (!resume) throw new ApiError(404, 'RESUME_NOT_FOUND', 'Your resume was not found.');
         const initialStatus = { name: 'Applied' };
@@ -231,7 +253,6 @@ applicationsRouter.post('/', requireApplicant, async (req: AuthRequest, res) => 
             },
             include: { status: true },
         });
-        const analysis = await tx.aiAnalysis.create({ data: { applicationId: application.id, resumeId } });
         const notifications = await tx.notification.createManyAndReturn({
             data: [
                 { userId, applicationId: application.id, type: 'APPLICATION_RECEIVED', title: 'Application received', message: job.title },
@@ -245,15 +266,12 @@ applicationsRouter.post('/', requireApplicant, async (req: AuthRequest, res) => 
             userId, action: 'APPLICATION_CREATED', entityType: 'application', entityId: application.id, jobId,
             newValues: { statusId: application.statusId, version: application.version },
         });
-        return { application, analysis, job, resume, notifications };
+        return { application, notifications };
     });
 
     res.status(201).json(application);
     emitApplicationEvent('application:created', applicationEvent(application));
     publishNotifications(notifications);
-    void analyzeApplication(analysis.id, application.id, job, resume).catch(error => {
-        console.error('Could not record AI analysis outcome:', analysis.id, error instanceof Error ? error.name : 'UnknownError');
-    });
 });
 
 applicationsRouter.post('/:id/withdraw', requireApplicant, async (req: AuthRequest, res) => {
@@ -293,28 +311,51 @@ applicationsRouter.patch('/:id/status', async (req: AuthRequest, res) => {
     publishNotifications(notifications);
 });
 
-applicationsRouter.post('/:id/reanalyze', async (req: AuthRequest, res) => {
+const analysisRateLimit = aiRateLimit();
+
+async function handleAnalysisRequest(req: AuthRequest, res: Response, force: boolean) {
     const user = req.user!;
     if (!isStaffRole(user.role)) throw new ApiError(403, 'FORBIDDEN', 'HR or admin access is required.');
     const id = parsePositiveInt(req.params.id, 'id');
-    const application = await prisma.application.findUnique({
-        where: { id },
-        include: {
-            job: { include: { skills: { include: { skill: true } }, recruiters: true } },
-            resume: true,
-        },
-    });
-    if (!application) applicationNotFound();
-    if (!application.resume) {
-        throw new ApiError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
-    }
-    const analysis = await prisma.aiAnalysis.create({
-        data: { applicationId: application.id, analysisStatus: 'PENDING' },
+    const { analysis, job, resume } = await prisma.$transaction(async tx => {
+        // Lock the application row so concurrent HR clicks cannot queue duplicate LLM calls.
+        await tx.$queryRaw`SELECT id FROM applications WHERE id = ${id} FOR UPDATE`;
+        const application = await tx.application.findUnique({
+            where: { id },
+            include: {
+                job: { include: { skills: { include: { skill: true } }, recruiters: true } },
+                resume: true,
+                aiAnalyses: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 },
+            },
+        });
+        if (!application) applicationNotFound();
+        const latest = application.aiAnalyses[0];
+        if (latest && (latest.analysisStatus === 'PENDING' || latest.analysisStatus === 'PROCESSING')) {
+            throw new ApiError(409, 'ANALYSIS_IN_PROGRESS', 'AI analysis is already running for this application.');
+        }
+        if (!force && latest?.analysisStatus === 'COMPLETED') {
+            throw new ApiError(409, 'ALREADY_ANALYZED', 'This application has already been analyzed by AI.');
+        }
+        if (!application.resume || application.resume.deletedAt) {
+            throw new ApiError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
+        }
+        const analysis = await tx.aiAnalysis.create({
+            data: { applicationId: application.id, resumeId: application.resume.id, analysisStatus: 'PENDING' },
+        });
+        return { analysis, job: application.job, resume: application.resume };
     });
     res.status(202).json(analysis);
-    void analyzeApplication(analysis.id, application.id, application.job, application.resume).catch(error => {
+    void analyzeApplication(analysis.id, id, job, resume, user.sub).catch(error => {
         console.error('Could not record AI analysis outcome:', analysis.id, error instanceof Error ? error.name : 'UnknownError');
     });
+}
+
+applicationsRouter.post('/:id/analyze', analysisRateLimit, async (req: AuthRequest, res) => {
+    await handleAnalysisRequest(req, res, false);
+});
+
+applicationsRouter.post('/:id/reanalyze', analysisRateLimit, async (req: AuthRequest, res) => {
+    await handleAnalysisRequest(req, res, true);
 });
 
 applicationsRouter.use(createErrorHandler({

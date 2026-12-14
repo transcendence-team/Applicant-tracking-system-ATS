@@ -3,7 +3,7 @@ import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { parsePagination, parseQueryPositiveInt } from '../utils/validation.js';
-import { emitNotificationRead } from '../websocket/events.js';
+import { emitNotificationRead, emitNotificationDeleted } from '../websocket/events.js';
 
 export const notificationsRouter = Router();
 notificationsRouter.use(verifyToken);
@@ -22,7 +22,7 @@ notificationsRouter.get('/', async (req: AuthRequest, res) => {
         prisma.notification.count({ where }),
         prisma.notification.count({ where: { ...where, isRead: false } }),
     ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, unreadCount, page, limit });
+    res.json({ items, total, unreadCount, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 notificationsRouter.patch('/read-all', async (req: AuthRequest, res) => {
@@ -54,6 +54,23 @@ notificationsRouter.patch('/:id/read', async (req: AuthRequest, res) => {
 
     if (updated) emitNotificationRead(userId, { notificationId: id, readAt });
     res.json(notification);
+});
+
+notificationsRouter.delete('/read', async (req: AuthRequest, res) => {
+    const userId = req.user!.sub;
+    const deletedAt = new Date().toISOString();
+    const { count } = await prisma.notification.deleteMany({ where: { userId, isRead: true } });
+    if (count > 0) emitNotificationDeleted(userId, { allRead: true, deletedAt });
+    res.json({ deletedCount: count, deletedAt: count > 0 ? deletedAt : null });
+});
+
+notificationsRouter.delete('/:id', async (req: AuthRequest, res) => {
+    const id = parseQueryPositiveInt(req.params.id, 'id');
+    const userId = req.user!.sub;
+    const { count } = await prisma.notification.deleteMany({ where: { id, userId } });
+    if (!count) throw new ApiError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found.');
+    emitNotificationDeleted(userId, { notificationId: id, deletedAt: new Date().toISOString() });
+    res.status(204).end();
 });
 
 notificationsRouter.use(createErrorHandler({

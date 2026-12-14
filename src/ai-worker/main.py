@@ -1,16 +1,19 @@
 import asyncio
+import json
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 import time
 import traceback
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from openai import RateLimitError
 from prometheus_client import Counter, Histogram
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel
 from pdfExtractor import extractPdf
-from aiEvaluation import close_cloud_client, evaluate_candidate
+from aiEvaluation import close_cloud_client, evaluate_candidate, get_cloud_client
+from prompts import HR_ASSISTANT_SYSTEM_PROMPT
 
 
 @asynccontextmanager
@@ -43,11 +46,73 @@ AI_EVALUATION_DURATION = Histogram(
 
 MAX_CONCURRENT_EVALUATIONS = int(os.getenv("MAX_CONCURRENT_EVALUATIONS", "10"))
 evaluation_semaphore = asyncio.Semaphore(MAX_CONCURRENT_EVALUATIONS)
+MAX_CONCURRENT_STREAMS = int(os.getenv("MAX_CONCURRENT_STREAMS", "10"))
+stream_semaphore = asyncio.Semaphore(MAX_CONCURRENT_STREAMS)
 
 
 @app.get("/health")
 async def health_check():
     return {"status": "ok", "service": "ai-worker"}
+
+
+class GenerationRequest(BaseModel):
+    prompt: str
+
+
+@app.post("/generate/stream")
+async def generate_stream(data: GenerationRequest):
+    if not data.prompt.strip() or len(data.prompt) > 4000 or "\x00" in data.prompt:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "INVALID_PROMPT",
+                "message": "Prompt must contain between 1 and 4000 characters without null bytes.",
+            },
+        )
+    await stream_semaphore.acquire()
+    try:
+        stream = await get_cloud_client().chat.completions.create(
+            model=os.getenv("LLM_MODEL", "qwen/qwen3.8-27b"),
+            messages=[
+                {"role": "system", "content": HR_ASSISTANT_SYSTEM_PROMPT},
+                {"role": "user", "content": data.prompt},
+            ],
+            stream=True,
+            max_tokens=1024,
+        )
+    except RateLimitError:
+        stream_semaphore.release()
+        return JSONResponse(
+            status_code=429,
+            content={
+                "error": "RATE_LIMIT_EXCEEDED",
+                "message": "AI provider rate limit exceeded. Try again later.",
+            },
+        )
+    except Exception:
+        stream_semaphore.release()
+        return JSONResponse(
+            status_code=502,
+            content={
+                "error": "AI_UNAVAILABLE",
+                "message": "AI generation is currently unavailable.",
+            },
+        )
+
+    async def events():
+        try:
+            async with stream:
+                async for chunk in stream:
+                    token = chunk.choices[0].delta.content if chunk.choices else None
+                    if token:
+                        yield "data: " + json.dumps({"token": token}) + "\n\n"
+            yield "data: [DONE]\n\n"
+        except Exception:
+            yield 'data: {"error":"AI_STREAM_FAILED"}\n\n'
+        finally:
+            stream_semaphore.release()
+
+    return StreamingResponse(events(), media_type="text/event-stream")
 
 
 class ParseRequest(BaseModel):

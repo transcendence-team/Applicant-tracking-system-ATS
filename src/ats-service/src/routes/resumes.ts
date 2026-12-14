@@ -1,3 +1,4 @@
+import { recordActivity } from '../activity.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, chmod, mkdir, open, unlink } from 'node:fs/promises';
@@ -8,6 +9,7 @@ import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { parsePositiveInt, requireApplicant } from '../utils/validation.js';
+import { publishNotifications } from '../websocket/events.js';
 import { isStaffRole } from '../websocket/handlers.js';
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
@@ -79,7 +81,7 @@ resumesRouter.post('/', requireApplicant, (req, res, next) => {
         throw new ApiError(400, 'INVALID_PDF', 'A PDF with a valid header and end marker is required.');
     }
 
-    let resume;
+    let result;
     try {
         await chmod(file.path, 0o600);
         if (!(await hasValidPdfMarkers(file.path, file.size))) {
@@ -87,17 +89,26 @@ resumesRouter.post('/', requireApplicant, (req, res, next) => {
         }
 
         const fileHash = await computeFileSha256(file.path);
-        resume = await prisma.resume.create({
-            data: {
-                userId: req.user!.sub,
-                originalFilename: file.originalname,
-                storagePath: file.filename,
-                mimeType: file.mimetype,
-                fileSize: file.size,
-                fileHash,
-                extraction: { create: {} },
-            },
-            select: { id: true, userId: true, originalFilename: true, uploadedAt: true },
+        result = await prisma.$transaction(async tx => {
+            const resume = await tx.resume.create({
+                data: {
+                    userId: req.user!.sub,
+                    originalFilename: file.originalname,
+                    storagePath: file.filename,
+                    mimeType: file.mimetype,
+                    fileSize: file.size,
+                    fileHash,
+                    extraction: { create: {} },
+                },
+                select: { id: true, userId: true, originalFilename: true, uploadedAt: true },
+            });
+            await recordActivity(tx, {
+                userId: resume.userId, action: 'RESUME_UPLOADED', entityType: 'resume', entityId: resume.id,
+            });
+            const notification = await tx.notification.create({
+                data: { userId: resume.userId, type: 'RESUME_UPLOADED', title: 'Resume uploaded', message: resume.originalFilename },
+            });
+            return { resume, notification };
         });
     } catch (error) {
         await unlink(file.path).catch(cleanupError => {
@@ -107,23 +118,55 @@ resumesRouter.post('/', requireApplicant, (req, res, next) => {
         });
         throw error;
     }
-    res.status(201).json({ resume });
+    publishNotifications([result.notification]);
+    res.status(201).json({ resume: result.resume });
 });
 
 resumesRouter.get('/', requireApplicant, async (req: AuthRequest, res) => {
     const items = await prisma.resume.findMany({
-        where: { userId: req.user!.sub },
+        where: { userId: req.user!.sub, deletedAt: null },
         orderBy: [{ uploadedAt: 'desc' }, { id: 'desc' }],
         select: { id: true, userId: true, originalFilename: true, uploadedAt: true, fileSize: true },
     });
     res.json({ items });
 });
 
+resumesRouter.delete('/:id', async (req: AuthRequest, res) => {
+    const user = req.user!;
+    const id = parsePositiveInt(req.params.id, 'id');
+    const { notification, path } = await prisma.$transaction(async tx => {
+        const [resume] = await tx.resume.updateManyAndReturn({
+            where: { id, deletedAt: null, userId: user.role === 'ROLE_ADMIN' ? undefined : user.sub },
+            data: { deletedAt: new Date() },
+        });
+        if (!resume) throw new ApiError(404, 'RESUME_NOT_FOUND', 'Resume not found.');
+        if (basename(resume.storagePath) !== resume.storagePath) {
+            throw new ApiError(500, 'INVALID_STORAGE_PATH', 'Invalid resume path.');
+        }
+        const path = resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads', resume.storagePath);
+        await tx.application.updateMany({ where: { resumeId: id }, data: { resumeId: null } });
+        await tx.aiAnalysis.updateMany({ where: { resumeId: id }, data: { resumeId: null } });
+        await tx.resumeExtraction.deleteMany({ where: { resumeId: id } });
+        await recordActivity(tx, { userId: user.sub, action: 'RESUME_DELETED', entityType: 'resume', entityId: id });
+        const notification = await tx.notification.create({
+            data: { userId: resume.userId, type: 'RESUME_DELETED', title: 'Resume deleted', message: resume.originalFilename },
+        });
+        return { notification, path };
+    });
+    publishNotifications([notification]);
+    await unlink(path).catch(error => {
+        if (error.code !== 'ENOENT') {
+            console.error('Resume file cleanup failed:', error.code);
+        }
+    });
+    res.status(204).end();
+});
+
 resumesRouter.get('/:id/download', async (req: AuthRequest, res) => {
     const user = req.user!;
     const id = parsePositiveInt(req.params.id, 'id');
     const resume = await prisma.resume.findFirst({
-        where: isStaffRole(user.role) ? { id } : { id, userId: user.sub },
+        where: { id, deletedAt: null, userId: isStaffRole(user.role) ? undefined : user.sub },
         select: { id: true, originalFilename: true, storagePath: true, mimeType: true },
     });
     if (!resume) throw new ApiError(404, 'RESUME_NOT_FOUND', 'Resume not found.');

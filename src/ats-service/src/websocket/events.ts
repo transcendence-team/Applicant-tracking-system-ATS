@@ -117,6 +117,17 @@ export function emitNotification(payload: NotificationPayload): void {
 }
 
 /**
+ * Serializes and emits persisted Prisma notification records after a commit.
+ */
+export function publishNotifications(
+    notifications: (Omit<NotificationPayload, 'createdAt'> & { createdAt: Date })[],
+): void {
+    for (const notification of notifications) {
+        emitNotification({ ...notification, createdAt: notification.createdAt.toISOString() });
+    }
+}
+
+/**
  * Syncs notification read state across all active connections for a user.
  */
 export function emitNotificationRead(userId: string, payload: NotificationReadPayload): void {

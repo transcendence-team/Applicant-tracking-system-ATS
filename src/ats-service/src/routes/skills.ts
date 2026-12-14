@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { recordActivity } from '../activity.js';
-import { ApiError } from '../middleware/errorHandler.js';
+import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { jobErrorHandler, jobNotFound, lockManagedJob, visibleJobs } from '../utils/jobHelpers.js';
@@ -9,6 +9,7 @@ import {
     isPositiveInt,
     optionalToken,
     parsePagination,
+    parseRequiredText,
     parseQueryPositiveInt,
     requireStaffUser,
     validationError,
@@ -38,10 +39,33 @@ skillsRouter.get('/', verifyToken, async (req, res) => {
         prisma.skill.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit }),
         prisma.skill.count(),
     ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, page, limit });
+    res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
-skillsRouter.use(jobErrorHandler);
+skillsRouter.post('/', verifyToken, async (req, res) => {
+    const user = requireStaffUser(req);
+    const name = parseRequiredText(req.body?.name, 'name', 100);
+    const skill = await prisma.$transaction(async tx => {
+        // Serialize case variants without changing existing catalog rows or their unique constraint.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(lower(${name})))`;
+        const existing = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM skills WHERE lower(name) = lower(${name}) LIMIT 1`;
+        if (existing.length) {
+            throw new ApiError(409, 'SKILL_EXISTS', 'Skill already exists.');
+        }
+        const created = await tx.skill.create({ data: { name } });
+        await recordActivity(tx, {
+            userId: user.sub, entityType: 'skill', entityId: created.id, action: 'SKILL_CREATED', newValues: { name },
+        });
+        return created;
+    });
+    res.status(201).json(skill);
+});
+
+skillsRouter.use(createErrorHandler({
+    uniqueConflict: { code: 'SKILL_EXISTS', message: 'Skill already exists.' },
+    notFound: { code: 'SKILL_NOT_FOUND', message: 'Skill not found.' },
+    passThroughUnknown: true,
+}));
 
 export const jobSkillsRouter = Router({ mergeParams: true });
 
