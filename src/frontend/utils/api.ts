@@ -1,4 +1,8 @@
-export type UserRole = "ROLE_APPLICANT" | "ROLE_HR" | "ROLE_ADMIN";
+import { authFetch, clearToken, getToken, setToken } from "@/utils/auth";
+import type { UserRole } from "@/utils/roles";
+
+export type { UserRole };
+export { clearToken, getToken, setToken };
 
 export type UserProfile = {
 	id: string;
@@ -31,25 +35,6 @@ export class ApiError extends Error {
 	}
 }
 
-export function getToken(): string | null {
-	if (typeof document === "undefined") return null;
-	const cookie = document.cookie
-		.split(";")
-		.map((c) => c.trim())
-		.find((c) => c.startsWith("token="));
-	return cookie ? decodeURIComponent(cookie.slice("token=".length)) : null;
-}
-
-export function setToken(token: string, expiresInSeconds = 7200): void {
-	if (typeof document === "undefined") return;
-	document.cookie = `token=${encodeURIComponent(token)}; path=/; max-age=${expiresInSeconds}; SameSite=Lax; Secure`;
-}
-
-export function clearToken(): void {
-	if (typeof document === "undefined") return;
-	document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
-}
-
 export function isStaffRole(role?: UserRole | null): boolean {
 	return role === "ROLE_HR" || role === "ROLE_ADMIN";
 }
@@ -65,13 +50,17 @@ export function formatRoleLabel(role: UserRole): string {
 	}
 }
 
-export function userDisplayName(user?: Pick<UserProfile, "firstName" | "lastName" | "email"> | null): string {
+export function userDisplayName(
+	user?: { firstName?: string | null; lastName?: string | null; email: string } | null
+): string {
 	if (!user) return "";
 	const full = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
 	return full || user.email;
 }
 
-export function userInitials(user?: Pick<UserProfile, "firstName" | "lastName" | "email"> | null): string {
+export function userInitials(
+	user?: { firstName?: string | null; lastName?: string | null; email: string } | null
+): string {
 	if (!user) return "";
 	const parts = ((user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? "")).toUpperCase();
 	return parts || (user.email[0]?.toUpperCase() ?? "");
@@ -84,22 +73,13 @@ export async function apiFetch<T = unknown>(
 	const { auth = true, headers: initHeaders, body, ...rest } = options;
 	const headers = new Headers(initHeaders);
 
-	if (auth) {
-		const token = getToken();
-		if (token && !headers.has("Authorization")) {
-			headers.set("Authorization", `Bearer ${token}`);
-		}
-	}
-
 	if (typeof body === "string" && !headers.has("Content-Type")) {
 		headers.set("Content-Type", "application/json");
 	}
 
-	const res = await fetch(path, {
-		...rest,
-		headers,
-		body,
-	});
+	const res = auth
+		? await authFetch(path, { ...rest, headers, body })
+		: await fetch(path, { ...rest, headers, body });
 
 	if (res.status === 204) {
 		return undefined as T;

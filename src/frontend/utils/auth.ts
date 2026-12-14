@@ -4,6 +4,7 @@ const DEFAULT_MAX_AGE_SECONDS = 900;
 let refreshPromise: Promise<string | null> | null = null;
 
 export function getToken(): string | null {
+	if (typeof document === "undefined") return null;
 	const cookie = document.cookie
 		.split(";")
 		.map((c) => c.trim())
@@ -12,10 +13,12 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string, maxAgeSeconds = DEFAULT_MAX_AGE_SECONDS) {
+	if (typeof document === "undefined") return;
 	document.cookie = `${COOKIE_NAME}=${token}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax; Secure`;
 }
 
 export function clearToken() {
+	if (typeof document === "undefined") return;
 	document.cookie = `${COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax; Secure`;
 }
 

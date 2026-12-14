@@ -5,6 +5,7 @@ import { authFetch, clearToken } from "@/utils/auth";
 import type { UserRole } from "@/utils/roles";
 
 export type CurrentUser = {
+	id: string;
 	email: string;
 	role?: UserRole;
 	active?: boolean;
@@ -19,12 +20,15 @@ export type CurrentUser = {
 	githubUrl?: string | null;
 	portfolioUrl?: string | null;
 	bio?: string | null;
+	lastLoginAt?: string | null;
+	createdAt?: string;
+	updatedAt?: string;
 };
 
 type UserContextValue = {
 	user: CurrentUser | null;
 	loading: boolean;
-	setUser: (user: CurrentUser) => void;
+	setUser: (user: CurrentUser | null) => void;
 };
 
 const UserContext = createContext<UserContextValue>({
