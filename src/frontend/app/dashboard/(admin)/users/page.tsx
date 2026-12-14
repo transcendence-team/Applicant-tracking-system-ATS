@@ -1,15 +1,9 @@
-import PageHeader from "@/components/dashboard/PageHeader";
-import UsersTable from "@/components/dashboard/admin/UsersTable";
+import AdminUsersPage from "@/components/dashboard/admin/UserManagement";
 import { requireServerRole } from "@/utils/serverFetch";
 
 export default async function UsersPage()
 {
   const { sub } = await requireServerRole(["ROLE_ADMIN"]);
 
-  return (
-    <>
-      <PageHeader title="Users" />
-      <UsersTable currentUserId={sub} />
-    </>
-  );
+  return <AdminUsersPage />;
 }
