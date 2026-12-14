@@ -158,32 +158,46 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
         validationError('status must be an application status name.');
     }
     const job = jobSearchFilters(req.query);
+    const jobId = req.query.jobId === undefined ? undefined : parsePositiveInt(req.query.jobId, 'jobId');
+    const statusId = req.query.statusId === undefined ? undefined : parsePositiveInt(req.query.statusId, 'statusId');
+    let recommendation: Recommendation | undefined;
+    if (req.query.recommendation !== undefined) {
+        if (!staff) throw new ApiError(403, 'FORBIDDEN', 'Staff access required.');
+        recommendation = parseEnumValue(req.query.recommendation, Object.values(Recommendation), 'recommendation');
+    }
+    const orderBy = searchOrder(req.query, ['appliedAt', 'updatedAt'] as const);
     const where: Prisma.ApplicationWhereInput = {
         ...visibleApplications(req.user!),
         job: Object.keys(job).length ? { is: job } : undefined,
         appliedAt: searchDateRange(req.query),
         status: typeof status === 'string' ? { is: { name: { equals: status.trim(), mode: 'insensitive' } } } : undefined,
-        ...(req.query.jobId === undefined ? {} : { jobId: parsePositiveInt(req.query.jobId, 'jobId') }),
-        ...(req.query.statusId === undefined ? {} : { statusId: parsePositiveInt(req.query.statusId, 'statusId') }),
+        ...(jobId === undefined ? {} : { jobId }),
+        ...(statusId === undefined ? {} : { statusId }),
     };
-    if (req.query.recommendation !== undefined) {
-        if (!staff) throw new ApiError(403, 'FORBIDDEN', 'Staff access required.');
-        const recommendation = parseEnumValue(req.query.recommendation, Object.values(Recommendation), 'recommendation');
-        // Match only the assessment displayed by the staff list, including after reanalysis.
-        const matches = await prisma.$queryRaw<{ application_id: number }[]>`
-            SELECT application_id FROM (
-                SELECT DISTINCT ON (application_id) application_id, recommendation
-                FROM ai_analyses ORDER BY application_id, created_at DESC, id DESC
-            ) latest WHERE recommendation::text = ${recommendation}`;
-        where.id = { in: matches.map(row => row.application_id) };
-    }
-    const [items, total] = await prisma.$transaction([
-        prisma.application.findMany({
-            where, include: applicationInclude(staff), orderBy: searchOrder(req.query, ['appliedAt', 'updatedAt']),
+    const [items, total] = await prisma.$transaction(async tx => {
+        if (recommendation !== undefined) {
+            // Match only the assessment displayed by the staff list, inside the same RepeatableRead snapshot.
+            const matches = await tx.$queryRaw<{ application_id: number }[]>`
+                SELECT a.id AS application_id
+                FROM applications a
+                JOIN LATERAL (
+                    SELECT recommendation FROM ai_analyses
+                    WHERE application_id = a.id
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 1
+                ) latest ON true
+                WHERE latest.recommendation::text = ${recommendation}
+                  AND (${jobId ?? null}::int IS NULL OR a.job_id = ${jobId ?? null}::int)
+                  AND (${statusId ?? null}::int IS NULL OR a.status_id = ${statusId ?? null}::int)`;
+            where.id = { in: matches.map(row => row.application_id) };
+        }
+        const found = await tx.application.findMany({
+            where, include: applicationInclude(staff), orderBy,
             skip: (page - 1) * limit, take: limit,
-        }),
-        prisma.application.count({ where }),
-    ], { isolationLevel: 'RepeatableRead' });
+        });
+        const count = await tx.application.count({ where });
+        return [found, count] as const;
+    }, { isolationLevel: 'RepeatableRead' });
     res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 

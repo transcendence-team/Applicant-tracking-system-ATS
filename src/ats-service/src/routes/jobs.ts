@@ -72,19 +72,35 @@ function broadcastJob(
     });
 }
 
+const nullableJobSortFields = new Set(['salaryMin', 'salaryMax', 'deadline'] as const);
+
 export const jobsRouter = Router();
 
 jobsRouter.get('/', optionalToken, async (req, res) => {
     const { page, limit } = parsePagination(req.query);
     const { status } = req.query;
+    const filters = jobSearchFilters(req.query);
+    const andConditions: Prisma.JobWhereInput[] = [];
+    if (filters.AND) {
+        andConditions.push(...(Array.isArray(filters.AND) ? filters.AND : [filters.AND]));
+        delete filters.AND;
+    }
+    if (status !== undefined) {
+        andConditions.push({ status: parseEnumValue(status, Object.values(JobStatus), 'status') });
+    }
     const where: Prisma.JobWhereInput = {
         ...visibleJobs(req),
-        ...jobSearchFilters(req.query),
+        ...filters,
         createdAt: searchDateRange(req.query),
-        AND: status === undefined ? undefined : { status: parseEnumValue(status, Object.values(JobStatus), 'status') },
+        AND: andConditions.length === 0 ? undefined : andConditions.length === 1 ? andConditions[0] : andConditions,
     };
+    const orderBy = searchOrder(
+        req.query,
+        ['createdAt', 'salaryMin', 'salaryMax', 'deadline', 'title'] as const,
+        nullableJobSortFields,
+    );
     const [items, total] = await prisma.$transaction([
-        prisma.job.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: searchOrder(req.query, ['createdAt', 'salaryMin', 'salaryMax', 'deadline', 'title']) }),
+        prisma.job.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy }),
         prisma.job.count({ where }),
     ], { isolationLevel: 'RepeatableRead' });
     res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
