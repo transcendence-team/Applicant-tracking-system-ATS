@@ -140,11 +140,13 @@ resumesRouter.delete('/:id', async (req: AuthRequest, res) => {
             data: { deletedAt: new Date() },
         });
         if (!resume) throw new ApiError(404, 'RESUME_NOT_FOUND', 'Resume not found.');
-        const attached = await tx.application.findFirst({ where: { resumeId: id }, select: { id: true } });
-        const path = attached ? null : resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads', resume.storagePath);
-        if (path && basename(resume.storagePath) !== resume.storagePath) {
+        if (basename(resume.storagePath) !== resume.storagePath) {
             throw new ApiError(500, 'INVALID_STORAGE_PATH', 'Invalid resume path.');
         }
+        const path = resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads', resume.storagePath);
+        await tx.application.updateMany({ where: { resumeId: id }, data: { resumeId: null } });
+        await tx.aiAnalysis.updateMany({ where: { resumeId: id }, data: { resumeId: null } });
+        await tx.resumeExtraction.deleteMany({ where: { resumeId: id } });
         await recordActivity(tx, { userId: user.sub, action: 'RESUME_DELETED', entityType: 'resume', entityId: id });
         const notification = await tx.notification.create({
             data: { userId: resume.userId, type: 'RESUME_DELETED', title: 'Resume deleted', message: resume.originalFilename },
@@ -152,8 +154,10 @@ resumesRouter.delete('/:id', async (req: AuthRequest, res) => {
         return { notification, path };
     });
     publishNotifications([notification]);
-    if (path) await unlink(path).catch(error => {
-        if (error.code !== 'ENOENT') throw error;
+    await unlink(path).catch(error => {
+        if (error.code !== 'ENOENT') {
+            console.error('Resume file cleanup failed:', error.code);
+        }
     });
     res.status(204).end();
 });

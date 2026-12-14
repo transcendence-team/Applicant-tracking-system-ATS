@@ -331,7 +331,7 @@ applicationsRouter.post('/:id/reanalyze', aiRateLimit(), async (req: AuthRequest
         throw new ApiError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
     }
     const analysis = await prisma.aiAnalysis.create({
-        data: { applicationId: application.id, analysisStatus: 'PENDING' },
+        data: { applicationId: application.id, resumeId: application.resume.id, analysisStatus: 'PENDING' },
     });
     res.status(202).json(analysis);
     void analyzeApplication(analysis.id, application.id, application.job, application.resume).catch(error => {

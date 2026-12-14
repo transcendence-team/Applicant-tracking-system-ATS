@@ -1009,7 +1009,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.equal((await api('/api/ats/analytics', { token })).status, 200);
     });
 
-    it('restricts resume deletion and preserves only attached files', async () => {
+    it('restricts resume deletion, detaches applications, and removes PDFs from disk', async () => {
         const token = tokenFor(applicantAId, 'ROLE_APPLICANT');
         const admin = tokenFor(adminUserId, 'ROLE_ADMIN');
         const upload = await api('/api/ats/resumes', { method: 'POST', token, body: pdfForm('unused.pdf') });
@@ -1025,9 +1025,11 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             assert.equal((await api(path, { method: 'DELETE', token })).status, 404);
             assert.equal((await api(path + '/download', { token: admin })).status, 404);
             const file = join(uploadDir, row.storagePath);
-            if (id === unused) await assert.rejects(access(file), { code: 'ENOENT' });
-            else await access(file);
+            await assert.rejects(access(file), { code: 'ENOENT' });
+            assert.equal(await prisma.resumeExtraction.count({ where: { resumeId: id } }), 0);
         }
+        const appAfter = await prisma.application.findUniqueOrThrow({ where: { id: applicationAId } });
+        assert.equal(appAfter.resumeId, null);
         assert.equal((await (await api('/api/ats/resumes', { token })).json()).items.length, 0);
         assert.equal(await prisma.notification.count({ where: { userId: applicantAId, type: 'RESUME_DELETED' } }), 2);
         assert.equal((await api('/api/ats/applications/' + applicationAId + '/reanalyze', {
