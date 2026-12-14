@@ -223,6 +223,7 @@ applicationsRouter.post('/', requireApplicant, async (req: AuthRequest, res) => 
         if (job.deadline && job.deadline <= new Date()) {
             throw new ApiError(409, 'JOB_DEADLINE_PASSED', 'The application deadline has passed.');
         }
+        await tx.$queryRaw`SELECT id FROM resumes WHERE id = ${resumeId} FOR SHARE`;
         const resume = await tx.resume.findFirst({ where: { id: resumeId, userId, deletedAt: null } });
         if (!resume) throw new ApiError(404, 'RESUME_NOT_FOUND', 'Your resume was not found.');
         const initialStatus = { name: 'Applied' };
@@ -312,7 +313,7 @@ applicationsRouter.post('/:id/reanalyze', async (req: AuthRequest, res) => {
         },
     });
     if (!application) applicationNotFound();
-    if (!application.resume) {
+    if (!application.resume || application.resume.deletedAt) {
         throw new ApiError(400, 'RESUME_MISSING', 'Application has no resume to analyze.');
     }
     const analysis = await prisma.aiAnalysis.create({
