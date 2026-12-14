@@ -1,11 +1,19 @@
-
-
-
-export default function PageHeader({title, subtitle}: {title: string, subtitle?: string}) {
+export default function PageHeader({
+	title,
+	subtitle,
+	action,
+}: {
+	title: string;
+	subtitle?: string;
+	action?: React.ReactNode;
+}) {
 	return (
-		<div className="mb-6 pt-6 pb-6 pl-6">
-			<h1 className="font-bold text-2xl md:text-3xl">{title}</h1>
-			{subtitle && <p className="text-xm">{subtitle}</p>}
+		<div className="mb-6 pt-2 pb-4 border-b border-[#EDEDED]">
+			<div className="md:pr-56">
+				<h1 className="font-bold text-2xl md:text-3xl text-[#1A1A1A]">{title}</h1>
+				{subtitle && <p className="text-sm text-[#1A1A1A]/65 mt-0.5">{subtitle}</p>}
+			</div>
+			{action && <div className="mt-4 flex flex-wrap items-center gap-3">{action}</div>}
 		</div>
-	)
+	);
 }

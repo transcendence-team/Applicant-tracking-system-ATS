@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authFetch } from "@/utils/auth";
 import type { UserRole } from "@/utils/roles";
@@ -28,12 +28,14 @@ export default function ProfileForm({ initialRole }: { initialRole?: UserRole })
 	const effectiveRole = user?.role ?? initialRole;
 	const isStaff = effectiveRole === "ROLE_HR" || effectiveRole === "ROLE_ADMIN";
 	const [form, setForm] = useState(() => toForm(user));
+	const [formUser, setFormUser] = useState(user);
 	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
 
-	useEffect(() => {
+	if (formUser !== user) {
+		setFormUser(user);
 		setForm(toForm(user));
-	}, [user]);
+	}
 
 	const changed = JSON.stringify(form) !== JSON.stringify(toForm(user));
 

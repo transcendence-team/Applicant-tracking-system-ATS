@@ -1,6 +1,7 @@
 "use client"
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useSocket } from "@/hooks/useSocket";
 import { logout } from "@/utils/auth";
 import type { UserRole } from "@/utils/roles";
 import { useCurrentUser } from "@/utils/UserContext";
@@ -15,11 +16,12 @@ const applicantMenu: MenuItem[] = [
 	{ label: "Browse jobs", href: "/dashboard" },
 	{ label: "My applications", href: "/dashboard/myapplications" },
 	{ label: "Profile", href: "/dashboard/profile" },
-	{ label: "Notifications", href: "/dashboard/notifications", count: 11 },
+	{ label: "Notifications", href: "/dashboard/notifications" },
 ];
 
 const hrViewMenu: MenuItem[] = [
 	{ label: "Job postings", href: "/dashboard/jobs" },
+	{ label: "Applications", href: "/dashboard/applications" },
 	{ label: "Candidates", href: "/dashboard/candidates" },
 ];
 
@@ -42,6 +44,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	const router = useRouter();
 	const path = usePathname();
 	const { user } = useCurrentUser();
+	const { unreadCount } = useSocket();
 	const role = user?.role ?? initialRole ?? "ROLE_APPLICANT";
 
 	async function HandleLogout() {
@@ -84,7 +87,11 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	return (
 		<aside className="w-48 text-white p-6 flex flex-col">
 			<nav className="flex flex-col gap-4 w-fit mt-30">
-				{primaryMenu.map(renderMenuItem)}
+				{primaryMenu.map((item) =>
+					item.href === "/dashboard/notifications"
+						? renderMenuItem({ ...item, count: unreadCount })
+						: renderMenuItem(item)
+				)}
 
 				{showHrViewSection && (
 					<>
