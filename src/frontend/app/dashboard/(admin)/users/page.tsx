@@ -3,7 +3,7 @@ import { requireServerRole } from "@/utils/serverFetch";
 
 export default async function UsersPage()
 {
-  const { sub } = await requireServerRole(["ROLE_ADMIN"]);
+  await requireServerRole(["ROLE_ADMIN"]);
 
   return <AdminUsersPage />;
 }

@@ -42,12 +42,19 @@ export function UserProvider({
 }) {
 	const router = useRouter();
 	const [user, setUser] = useState<CurrentUser | null>(initialUser);
+	const [prevInitialUser, setPrevInitialUser] = useState(initialUser);
 	const [loading, setLoading] = useState(initialUser === null);
 
-	useEffect(() => {
+	if (prevInitialUser !== initialUser) {
+		setPrevInitialUser(initialUser);
 		if (initialUser !== null) {
 			setUser(initialUser);
 			setLoading(false);
+		}
+	}
+
+	useEffect(() => {
+		if (initialUser !== null) {
 			return;
 		}
 

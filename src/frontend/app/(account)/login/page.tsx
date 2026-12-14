@@ -1,16 +1,27 @@
 "use client";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function Login() {
+	const searchParams = useSearchParams();
+	const verifyToken = searchParams.get("verifyToken");
+	const reset = searchParams.get("reset");
+	const registered = searchParams.get("registered");
+	const code = searchParams.get("code");
+	const oauthError = searchParams.get("error");
+
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
-	const [error, setError] = useState("");
-	const [message, setMessage] = useState("");
+	const [error, setError] = useState(() => oauthError ? "42 authentication was cancelled or denied." : "");
+	const [message, setMessage] = useState(() => {
+		if (reset === "success") return "Password reset successfully! You can now log in.";
+		if (registered === "true") return "Account created! You can log in now — check your inbox if you'd like to confirm your email.";
+		return "";
+	});
 	const [unverified, setUnverified] = useState(false);
 	const [resending, setResending] = useState(false);
-	const [loading, setLoading] = useState(false);
+	const [loading, setLoading] = useState(Boolean(verifyToken || code));
 
 	const router = useRouter();
 	const paramsHandled = useRef(false);
@@ -18,19 +29,9 @@ export default function Login() {
 	useEffect(() => {
 		if (paramsHandled.current) return;
 
-		const params = new URLSearchParams(window.location.search);
-		const verifyToken = params.get("verifyToken");
-		const reset = params.get("reset");
-		const registered = params.get("registered");
-		const code = params.get("code");
-		const oauthError = params.get("error");
-
 		if (verifyToken) {
 			paramsHandled.current = true;
 			window.history.replaceState({}, "", "/login");
-			setLoading(true);
-			setError("");
-			setMessage("");
 
 			fetch("/api/auth/verify-email", {
 				method: "POST",
@@ -65,21 +66,18 @@ export default function Login() {
 		if (reset === "success") {
 			paramsHandled.current = true;
 			window.history.replaceState({}, "", "/login");
-			setMessage("Password reset successfully! You can now log in.");
 			return;
 		}
 
 		if (registered === "true") {
 			paramsHandled.current = true;
 			window.history.replaceState({}, "", "/login");
-			setMessage("Account created! You can log in now — check your inbox if you'd like to confirm your email.");
 			return;
 		}
 
 		if (oauthError) {
 			paramsHandled.current = true;
 			window.history.replaceState({}, "", "/login");
-			setError("42 authentication was cancelled or denied.");
 			return;
 		}
 
@@ -87,8 +85,6 @@ export default function Login() {
 
 		paramsHandled.current = true;
 		window.history.replaceState({}, "", "/login");
-		setLoading(true);
-		setError("");
 
 		fetch("/api/auth/oauth/42", {
 			method: "POST",
@@ -109,7 +105,7 @@ export default function Login() {
 				setError("Something went wrong with 42 login. Please try again.");
 				setLoading(false);
 			});
-	}, [router]);
+	}, [router, verifyToken, reset, registered, code, oauthError]);
 
 	async function HandleSubmit(e: SubmitEvent<HTMLFormElement>) {
 		e.preventDefault();
