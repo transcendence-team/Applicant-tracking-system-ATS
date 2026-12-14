@@ -15,9 +15,9 @@ import {
     requireApplicant,
     validationError,
 } from '../utils/validation.js';
-import { emitApplicationEvent, emitApplicationMoved, emitNotification } from '../websocket/events.js';
+import { emitApplicationEvent, emitApplicationMoved } from '../websocket/events.js';
 import { isStaffRole } from '../websocket/handlers.js';
-import type { NotificationPayload } from '../websocket/types.js';
+import { publishNotifications } from '../notifications.js';
 
 const applicationRelations = {
     status: true,
@@ -37,12 +37,6 @@ function applicationEvent(application: ApplicationWithStatus) {
         version: application.version,
         timestamp: application.updatedAt.toISOString(),
     };
-}
-
-function publishNotifications(notifications: (Omit<NotificationPayload, 'createdAt'> & { createdAt: Date })[]) {
-    for (const notification of notifications) {
-        emitNotification({ ...notification, createdAt: notification.createdAt.toISOString() });
-    }
 }
 
 function jobRecipients(job: { createdBy: string; recruiters: { userId: string }[] }) {
@@ -137,7 +131,7 @@ async function changeStatus(
             : [current.userId];
         const notifications = await tx.notification.createManyAndReturn({
             data: recipients.map(userId => ({
-                userId, applicationId: id, type: 'STATUS_CHANGED',
+                userId, applicationId: id, type: withdrawing ? 'APPLICATION_WITHDRAWN' : 'STATUS_CHANGED',
                 title: withdrawing ? 'Application withdrawn' : 'Application status changed',
                 message: `${current.job.title}: ${destination.name}`,
             })),

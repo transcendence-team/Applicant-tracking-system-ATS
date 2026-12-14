@@ -1,3 +1,4 @@
+import { publishNotifications } from '../notifications.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, chmod, mkdir, open, unlink } from 'node:fs/promises';
@@ -79,7 +80,7 @@ resumesRouter.post('/', requireApplicant, (req, res, next) => {
         throw new ApiError(400, 'INVALID_PDF', 'A PDF with a valid header and end marker is required.');
     }
 
-    let resume;
+    let result;
     try {
         await chmod(file.path, 0o600);
         if (!(await hasValidPdfMarkers(file.path, file.size))) {
@@ -87,17 +88,23 @@ resumesRouter.post('/', requireApplicant, (req, res, next) => {
         }
 
         const fileHash = await computeFileSha256(file.path);
-        resume = await prisma.resume.create({
-            data: {
-                userId: req.user!.sub,
-                originalFilename: file.originalname,
-                storagePath: file.filename,
-                mimeType: file.mimetype,
-                fileSize: file.size,
-                fileHash,
-                extraction: { create: {} },
-            },
-            select: { id: true, userId: true, originalFilename: true, uploadedAt: true },
+        result = await prisma.$transaction(async tx => {
+            const resume = await tx.resume.create({
+                data: {
+                    userId: req.user!.sub,
+                    originalFilename: file.originalname,
+                    storagePath: file.filename,
+                    mimeType: file.mimetype,
+                    fileSize: file.size,
+                    fileHash,
+                    extraction: { create: {} },
+                },
+                select: { id: true, userId: true, originalFilename: true, uploadedAt: true },
+            });
+            const notification = await tx.notification.create({
+                data: { userId: resume.userId, type: 'RESUME_UPLOADED', title: 'Resume uploaded', message: resume.originalFilename },
+            });
+            return { resume, notification };
         });
     } catch (error) {
         await unlink(file.path).catch(cleanupError => {
@@ -107,7 +114,8 @@ resumesRouter.post('/', requireApplicant, (req, res, next) => {
         });
         throw error;
     }
-    res.status(201).json({ resume });
+    publishNotifications([result.notification]);
+    res.status(201).json({ resume: result.resume });
 });
 
 resumesRouter.get('/', requireApplicant, async (req: AuthRequest, res) => {
