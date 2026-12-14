@@ -890,7 +890,8 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             assert.ok(Number(limited.headers.get('retry-after')) > 0);
             assert.equal((await limited.json()).error, 'RATE_LIMIT_EXCEEDED');
         }
-        assert.equal((await stream('test', tokenFor(applicantBId, 'ROLE_APPLICANT'))).status, 200);
+        assert.equal((await stream('test', tokenFor(applicantBId, 'ROLE_APPLICANT'))).status, 403);
+        assert.equal((await stream('test', tokenFor(randomUUID(), 'ROLE_ADMIN'))).status, 200);
     });
 
     function createSkill(name: unknown, token?: string) {
