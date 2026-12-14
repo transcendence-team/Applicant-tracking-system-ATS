@@ -13,6 +13,7 @@ import { avatarsRouter } from '../src/routes/avatars.js';
 import { auditLogsRouter } from '../src/routes/auditLogs.js';
 import { analyticsRouter } from '../src/routes/analytics.js';
 import { applicationsRouter } from '../src/routes/applications.js';
+import { skillsRouter } from '../src/routes/skills.js';
 import { jobsRouter } from '../src/routes/jobs.js';
 import type { UserRole } from '../src/middleware/verifyToken.js';
 import { notificationsRouter } from '../src/routes/notifications.js';
@@ -194,6 +195,7 @@ before(async () => {
 
     const app = express();
     app.use(express.json());
+    app.use('/api/ats/skills', skillsRouter);
     app.use('/api/ats/jobs', jobsRouter);
     app.use('/api/ats/audit-logs', auditLogsRouter);
     app.use('/api/ats/analytics', analyticsRouter);
@@ -749,6 +751,19 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(withdrawTwice.status, 409);
         assert.equal((await withdrawTwice.json()).error, 'INVALID_STATUS_TRANSITION');
+    });
+
+    it('creates skills for staff and rejects concurrent case variants', async () => {
+        const create = (name: string, token = tokenFor(hrUserId, 'ROLE_HR')) =>
+            api('/api/ats/skills', { method: 'POST', token, body: JSON.stringify({ name }) });
+        assert.equal((await create(' ', tokenFor(applicantAId, 'ROLE_APPLICANT'))).status, 403);
+        assert.equal((await create(' ')).status, 400);
+        const name = 'API-' + randomUUID();
+        const responses = await Promise.all([create(' ' + name), create(name.toLowerCase(), tokenFor(adminUserId, 'ROLE_ADMIN'))]);
+        assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+        const skill = await responses.find(r => r.status === 201)!.json();
+        assert.equal(skill.name.toLowerCase(), name.toLowerCase());
+        await prisma.skill.delete({ where: { id: skill.id } });
     });
 
     it('restricts audit records to admins and scopes analytics to a job', async () => {
