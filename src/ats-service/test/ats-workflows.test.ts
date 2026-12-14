@@ -12,7 +12,7 @@ import { io as createClient, type Socket as ClientSocket } from 'socket.io-clien
 import { avatarsRouter } from '../src/routes/avatars.js';
 import { auditLogsRouter } from '../src/routes/auditLogs.js';
 import { aiRouter } from '../src/routes/ai.js';
-import { analyticsRouter } from '../src/routes/analytics.js';
+import { analyticsRouter, recentActivityRouter } from '../src/routes/analytics.js';
 import { applicationsRouter } from '../src/routes/applications.js';
 import { skillsRouter } from '../src/routes/skills.js';
 import { jobsRouter } from '../src/routes/jobs.js';
@@ -212,6 +212,7 @@ before(async () => {
     app.use('/api/ats/audit-logs', auditLogsRouter);
     app.use('/api/ats/ai', aiRouter);
     app.use('/api/ats/analytics', analyticsRouter);
+    app.use('/api/ats/recent-activity', recentActivityRouter);
     app.use('/api/ats/avatars', avatarsRouter);
     app.use('/api/ats/resumes', resumesRouter);
     app.use('/api/ats/applications', applicationsRouter);
@@ -847,6 +848,69 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const skill = await responses.find(r => r.status === 201)!.json();
         assert.equal(skill.name.toLowerCase(), name.toLowerCase());
         await prisma.skill.delete({ where: { id: skill.id } });
+    });
+
+    it('keeps audit data private and paginates recent staff activity deterministically', async () => {
+        const admin = tokenFor(adminUserId, 'ROLE_ADMIN');
+        const hr = tokenFor(hrUserId, 'ROLE_HR');
+        const applicant = tokenFor(applicantAId, 'ROLE_APPLICANT');
+        const audit = '/api/ats/audit-logs';
+        const feed = '/api/ats/recent-activity';
+        for (const path of [audit, feed]) {
+            assert.equal((await api(path)).status, 401);
+            assert.equal((await api(path, { token: applicant })).status, 403);
+            for (const query of ['limit=101', 'dateFrom=2026-02-30', 'dateFrom=2026-02-01&dateTo=2026-01-01']) {
+                assert.equal((await api(path + '?' + query, { token: admin })).status, 400);
+            }
+        }
+        for (const query of ['jobId=0', 'eventType=', 'entityType=x&entityType=y']) {
+            assert.equal((await api(feed + '?' + query, { token: hr })).status, 400);
+        }
+
+        const action = randomUUID();
+        const userId = randomUUID();
+        const fields = { entityType: 'job', userId };
+        try {
+            for (const [entityId, timestamp] of ['23:59:59.999', '23:59:59.999', '00:00:00.000'].entries()) {
+                const day = entityId === 2 ? '02' : '01';
+                const data = { ...fields, entityId, createdAt: new Date('2026-05-' + day + 'T' + timestamp + 'Z') };
+                await prisma.auditLog.create({ data: { ...data, action, newValues: { private: true } } });
+                await prisma.activityEvent.create({
+                    data: { ...data, eventType: action, jobId: openJobId, metadata: { private: true } },
+                });
+            }
+            const filters = '&entityType=job&dateFrom=2026-05-01&dateTo=2026-05-01&limit=1';
+            for (const [path, token] of [
+                [audit + '?action=' + action + '&userId=' + userId, admin],
+                [feed + '?eventType=' + action + '&jobId=' + openJobId, hr],
+            ]) {
+                for (const page of [1, 2, 3]) {
+                    const response = await api(path + filters + '&page=' + page, { token });
+                    assert.equal(response.status, 200);
+                    const result = await response.json();
+                    assert.equal(result.total, 2);
+                    assert.equal(result.totalPages, 2);
+                    assert.equal(result.page, page);
+                    if (page === 3) {
+                        assert.deepEqual(result.items, []);
+                        continue;
+                    }
+                    const item = result.items[0];
+                    assert.equal(item.entityId, 2 - page);
+                    if (token === hr) {
+                        assert.deepEqual(Object.keys(item).sort(), ['createdAt', 'entityId', 'entityType', 'eventType', 'id', 'jobId']);
+                    } else {
+                        assert.deepEqual(item.newValues, { private: true });
+                    }
+                }
+            }
+            const otherJob = await api(feed + '?eventType=' + action + '&jobId=' + draftJobId, { token: admin });
+            assert.equal(otherJob.status, 200);
+            assert.equal((await otherJob.json()).total, 0);
+        } finally {
+            await prisma.activityEvent.deleteMany({ where: { eventType: action } });
+            await prisma.auditLog.deleteMany({ where: { action } });
+        }
     });
 
     it('restricts audit records to admins and scopes analytics to a job', async () => {
