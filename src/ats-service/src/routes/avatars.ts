@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises
 import { join } from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
+import sharp from 'sharp';
 import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 
@@ -15,6 +16,21 @@ function mime(data: Buffer) {
     if (data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
     if (data.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
     if (data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+}
+
+async function validPhoto(file: Express.Multer.File) {
+    if (mime(file.buffer) !== file.mimetype) return false;
+    try {
+        // Bound decoded size independently of the compressed upload limit.
+        const image = sharp(file.buffer, { limitInputPixels: 16_777_216, failOn: 'warning' });
+        const metadata = await image.metadata();
+        if ((metadata.pages ?? 1) > 1 || 'image/' + metadata.format !== file.mimetype) return false;
+        // Reading the header alone cannot detect truncated pixel data.
+        await image.raw().toBuffer();
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function missing(error: NodeJS.ErrnoException): never {
@@ -32,8 +48,8 @@ avatarsRouter.post('/', (req, res, next) => {
     });
 }, async (req: AuthRequest, res) => {
     const file = req.file;
-    if (!file || mime(file.buffer) !== file.mimetype) {
-        throw new ApiError(415, 'INVALID_IMAGE', 'Expected a PNG, JPEG or WebP image.');
+    if (!file || !(await validPhoto(file))) {
+        throw new ApiError(415, 'INVALID_IMAGE', 'Expected a valid static PNG, JPEG or WebP image up to 16 megapixels.');
     }
     await mkdir(directory(), { recursive: true, mode: 0o700 });
     const temporary = join(directory(), randomUUID() + '.tmp');

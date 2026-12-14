@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express, { type ErrorRequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
+import sharp from 'sharp';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import { avatarsRouter } from '../src/routes/avatars.js';
 import { auditLogsRouter } from '../src/routes/auditLogs.js';
@@ -963,10 +964,36 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         })).status, 400);
     });
 
+    it('deletes an unused resume once across concurrent requests and prevents reuse', async () => {
+        const userId = randomUUID();
+        const token = tokenFor(userId, 'ROLE_APPLICANT');
+        const upload = await api('/api/ats/resumes', { method: 'POST', token, body: pdfForm('concurrent.pdf') });
+        assert.equal(upload.status, 201);
+        const id = (await upload.json()).resume.id;
+        createdResumeIds.push(id);
+        const path = '/api/ats/resumes/' + id;
+        assert.equal((await api(path, { method: 'DELETE' })).status, 401);
+        assert.equal((await api('/api/ats/resumes/0', { method: 'DELETE', token })).status, 400);
+        const remove = () => api(path, { method: 'DELETE', token });
+        const results = await Promise.all([remove(), remove()]);
+        assert.deepEqual(results.map(r => r.status).sort(), [204, 404]);
+        const row = await prisma.resume.findUniqueOrThrow({ where: { id } });
+        assert.ok(row.deletedAt);
+        await assert.rejects(access(join(uploadDir, row.storagePath)), { code: 'ENOENT' });
+        assert.equal(await prisma.auditLog.count({ where: { userId, entityId: id, action: 'RESUME_DELETED' } }), 1);
+        assert.equal(await prisma.notification.count({ where: { userId, type: 'RESUME_DELETED' } }), 1);
+        assert.equal((await api('/api/ats/applications', {
+            method: 'POST', token, body: JSON.stringify({ jobId: openJobId, resumeId: id }),
+        })).status, 404);
+        await prisma.notification.deleteMany({ where: { userId } });
+    });
+
     it('validates avatar signatures, size, replacement and ownership', async () => {
         const path = '/api/ats/avatars';
         const token = tokenFor(applicantAId, 'ROLE_APPLICANT');
-        assert.equal((await api(path)).status, 401);
+        for (const method of ['GET', 'POST', 'DELETE']) {
+            assert.equal((await api(path, { method })).status, 401);
+        }
         async function send(data: Uint8Array<ArrayBuffer>, type: string) {
             const body = new FormData();
             body.set('file', new Blob([data], { type }), 'image');
@@ -975,14 +1002,22 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.equal((await send(Buffer.from('fake'), 'image/png')).status, 415);
         assert.equal((await send(new Uint8Array(5242881), 'image/png')).status, 413);
         for (const [type, signature] of [['image/png', '89504e470d0a1a0a'], ['image/jpeg', 'ffd8ff'], ['image/webp', '524946460000000057454250']]) {
-            const data = Buffer.from(signature, 'hex');
+            assert.equal((await send(Buffer.from(signature, 'hex'), type)).status, 415);
+            const image = sharp({ create: { width: 32, height: 32, channels: 3, background: '#159876' } });
+            const data = await (type === 'image/png' ? image.png() : type === 'image/jpeg' ? image.jpeg() : image.webp()).toBuffer();
             assert.equal((await send(data, type)).status, 201);
+            assert.equal((await send(data, type === 'image/png' ? 'image/jpeg' : 'image/png')).status, 415);
+            assert.equal((await send(data.subarray(0, data.length / 2), type)).status, 415);
             const response = await api(path, { token });
             assert.equal(response.headers.get('content-type'), type);
             assert.deepEqual(Buffer.from(await response.arrayBuffer()), data);
         }
-        assert.equal((await api(path, { token: tokenFor(applicantBId, 'ROLE_APPLICANT') })).status, 404);
+        const other = tokenFor(applicantBId, 'ROLE_APPLICANT');
+        assert.equal((await api(path, { token: other })).status, 404);
+        assert.equal((await api(path, { method: 'DELETE', token: other })).status, 404);
         assert.equal((await api(path, { method: 'DELETE', token })).status, 204);
+        await assert.rejects(access(join(uploadDir, 'avatars', applicantAId)), { code: 'ENOENT' });
+        assert.equal((await api(path, { method: 'DELETE', token })).status, 404);
         assert.equal((await api(path, { token })).status, 404);
     });
 });
