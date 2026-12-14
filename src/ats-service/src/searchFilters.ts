@@ -1,6 +1,19 @@
-import { EmploymentType } from './generated/prisma/enums.js';
+import { EmploymentType, WorkArrangement } from './generated/prisma/enums.js';
 import type { Prisma } from './generated/prisma/client.js';
-import { parseEnumValue, parseQueryPositiveInt, parseRequiredText, validationError } from './utils/validation.js';
+import { parseEnumValue, parseSalary, parseQueryPositiveInt, parseRequiredText, validationError } from './utils/validation.js';
+
+export function searchOrder(query: Record<string, unknown>, fields: string[]) {
+    if (query.sortBy === undefined && query.order === undefined) return { id: 'desc' as const };
+    const key = parseEnumValue(query.sortBy ?? fields[0], fields, 'sortBy');
+    const direction = parseEnumValue(query.order ?? 'desc', ['asc', 'desc'] as const, 'order');
+    return [{ [key]: direction }, { id: direction }];
+}
+
+function salary(value: unknown, field: string) {
+    if (value === undefined) return;
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) validationError('Invalid ' + field);
+    return parseSalary(Number(value), field);
+}
 
 export function jobSearchFilters(query: Record<string, unknown>): Prisma.JobWhereInput {
     const { skillId, location, employmentType } = query;
@@ -14,6 +27,18 @@ export function jobSearchFilters(query: Record<string, unknown>): Prisma.JobWher
     if (employmentType !== undefined) {
         where.employmentType = parseEnumValue(employmentType, Object.values(EmploymentType), 'employmentType');
     }
+    if (query.q !== undefined) {
+        const contains = parseRequiredText(query.q, 'q', 250).replace(/[\\%_]/g, '\\$&');
+        where.OR = [{ title: { contains, mode: 'insensitive' } }, { description: { contains, mode: 'insensitive' } }];
+    }
+    if (query.workArrangement !== undefined) {
+        where.workArrangement = parseEnumValue(query.workArrangement, Object.values(WorkArrangement), 'workArrangement');
+    }
+    const min = salary(query.salaryMin, 'salaryMin');
+    const max = salary(query.salaryMax, 'salaryMax');
+    if (min !== undefined && max !== undefined && min > max) validationError('Invalid salary range.');
+    if (min !== undefined) where.salaryMin = { gte: min };
+    if (max !== undefined) where.salaryMax = { lte: max };
     return where;
 }
 

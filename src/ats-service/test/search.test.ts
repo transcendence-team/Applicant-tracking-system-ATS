@@ -58,7 +58,7 @@ test('job filters apply to results and total while retaining public visibility',
     const path = '/jobs?skillId=3&location=Casa&employmentType=FULL_TIME&status=CLOSED&dateFrom=2026-06-01&dateTo=2026-06-30&page=2&limit=1';
     const response = await get(path);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { items: [{ id: 12 }], total: 7, page: 2, limit: 1 });
+    assert.deepEqual(await response.json(), { items: [{ id: 12 }], total: 7, totalPages: 7, page: 2, limit: 1 });
     const where = {
         status: 'OPEN',
         skills: { some: { skillId: 3 } },
@@ -86,7 +86,7 @@ test('application filters use related jobs and retain applicant scope and status
         token('ROLE_APPLICANT'),
     );
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { items: [], total: 0, page: 1, limit: 20 });
+    assert.deepEqual(await response.json(), { items: [], total: 0, totalPages: 0, page: 1, limit: 20 });
     const expected = {
         userId,
         jobId: 4,
@@ -106,6 +106,8 @@ test('application filters use related jobs and retain applicant scope and status
 test('search rejects malformed filters and unauthenticated application requests', async () => {
     for (const path of [
         '/jobs?status=UNKNOWN',
+        '/jobs?sortBy=secret', '/jobs?order=bad', '/jobs?salaryMin=-1', '/jobs?salaryMin=2&salaryMax=1',
+        '/jobs?workArrangement=unknown', '/jobs?q=', '/applications?sortBy=salaryMin',
         '/jobs?skillId=0',
         '/jobs?employmentType=UNKNOWN',
         '/jobs?location=a&location=b',

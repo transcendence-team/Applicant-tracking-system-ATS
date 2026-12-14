@@ -275,7 +275,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             token: tokenFor(hrUserId, 'ROLE_HR'),
             body: JSON.stringify({
                 title: openTitle,
-                workArrangement: 'HYBRID',
+                workArrangement: 'HYBRID', salaryMin: 500, salaryMax: 900,
                 status: 'OPEN',
                 employmentType: 'FULL_TIME',
                 location: openTitle,
@@ -328,6 +328,8 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const filters = new URLSearchParams({
             skillId: String(tsSkill.id),
             location: openTitle.toLowerCase(),
+            q: openTitle.toUpperCase(), salaryMin: '500', salaryMax: '900',
+            workArrangement: 'HYBRID', sortBy: 'title', order: 'asc',
             employmentType: 'FULL_TIME',
             status: 'OPEN',
             dateFrom: openJob.createdAt,
@@ -577,6 +579,11 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'NEW_APPLICANT');
         await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'AI_ANALYSIS_READY');
         await appANotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'APPLICATION_RECEIVED');
+
+        const search = '/api/ats/applications?recommendation=STRONG_MATCH&sortBy=updatedAt&order=desc';
+        const matches = await (await api(search, { token: tokenFor(hrUserId, 'ROLE_HR') })).json();
+        assert.ok(matches.items.some((item: { id: number }) => item.id === applicationAId));
+        assert.equal((await api(search, { token: tokenFor(applicantAId, 'ROLE_APPLICANT') })).status, 403);
 
         // ApplicantB also applies for withdrawal & isolation checks
         const submitB = await api('/api/ats/applications', {

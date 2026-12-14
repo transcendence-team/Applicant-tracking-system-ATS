@@ -5,7 +5,7 @@ import { EmploymentType, JobStatus, WorkArrangement } from '../generated/prisma/
 import { ApiError } from '../middleware/errorHandler.js';
 import { verifyToken } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
-import { jobSearchFilters, searchDateRange } from '../searchFilters.js';
+import { jobSearchFilters, searchDateRange, searchOrder } from '../searchFilters.js';
 import { jobErrorHandler, jobNotFound, visibleJobs } from '../utils/jobHelpers.js';
 import {
     optionalToken,
@@ -83,10 +83,10 @@ jobsRouter.get('/', optionalToken, async (req, res) => {
         AND: status === undefined ? undefined : { status: parseEnumValue(status, Object.values(JobStatus), 'status') },
     };
     const [items, total] = await prisma.$transaction([
-        prisma.job.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { id: 'desc' } }),
+        prisma.job.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: searchOrder(req.query, ['createdAt', 'salaryMin', 'salaryMax', 'deadline', 'title']) }),
         prisma.job.count({ where }),
     ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, page, limit });
+    res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 jobsRouter.get('/:id', optionalToken, async (req, res) => {
