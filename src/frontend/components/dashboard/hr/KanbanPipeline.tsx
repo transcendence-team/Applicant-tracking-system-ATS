@@ -27,6 +27,7 @@ import {
 	type UserProfile,
 } from "@/utils/api";
 import {
+	analyzeApplication,
 	fetchAllApplications,
 	fetchApplicationById,
 	fetchStatuses,
@@ -39,8 +40,24 @@ import {
 	type ApplicationItem,
 	type ApplicationStatusItem,
 } from "@/utils/applicationPipeline";
+import { getJobs, type Job } from "@/utils/jobs";
 
-const BOARD_COLUMN_NAMES = ["Applied", "Interview", "Offer", "Hired", "Rejected"] as const;
+type RecommendationFilter = "ALL" | Recommendation | "NOT_ANALYZED";
+
+function safeExternalUrl(raw?: string | null): string | null {
+	if (!raw) return null;
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	try {
+		const parsed = new URL(trimmed);
+		if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+			return parsed.href;
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
 
 function recommendationBadge(rec: Recommendation | null): {
 	label: string;
@@ -111,16 +128,20 @@ function KanbanPipelineContent() {
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const { loading: authLoading, isStaff } = useAuth();
-	const { connected, onSocketEvent } = useSocket();
+	const { connected, onSocketEvent, subscribeJob, unsubscribeJob } = useSocket();
 
 	const jobIdParam = searchParams.get("jobId");
 	const selectedJobId =
 		jobIdParam && /^\d+$/.test(jobIdParam) ? Number(jobIdParam) : null;
 
+	const [jobs, setJobs] = useState<Job[]>([]);
 	const [statuses, setStatuses] = useState<ApplicationStatusItem[]>([]);
 	const [applications, setApplications] = useState<ApplicationItem[]>([]);
 	const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
 	const requestedProfilesRef = useRef<Set<string>>(new Set());
+
+	const [search, setSearch] = useState("");
+	const [recFilter, setRecFilter] = useState<RecommendationFilter>("ALL");
 
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
@@ -137,7 +158,7 @@ function KanbanPipelineContent() {
 	const [drawerLoading, setDrawerLoading] = useState(false);
 	const [drawerTargetStatusId, setDrawerTargetStatusId] = useState<number | "">("");
 	const [drawerComment, setDrawerComment] = useState("");
-	const [reanalyzingId, setReanalyzingId] = useState<number | null>(null);
+	const [analyzingId, setAnalyzingId] = useState<number | null>(null);
 	const deepLinkHandledRef = useRef(false);
 	const drawerIdRef = useRef<number | null>(null);
 
@@ -187,6 +208,29 @@ function KanbanPipelineContent() {
 		},
 		[ensureProfiles]
 	);
+
+	useEffect(() => {
+		if (authLoading || !isStaff) return;
+		let cancelled = false;
+
+		getJobs({ auth: true })
+			.then((list) => {
+				if (!cancelled) setJobs(list);
+			})
+			.catch(() => {});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [authLoading, isStaff]);
+
+	useEffect(() => {
+		if (!isStaff || selectedJobId === null) return;
+		void subscribeJob(selectedJobId);
+		return () => {
+			void unsubscribeJob(selectedJobId);
+		};
+	}, [isStaff, selectedJobId, subscribeJob, unsubscribeJob]);
 
 	useEffect(() => {
 		if (authLoading || !isStaff) return;
@@ -471,6 +515,56 @@ function KanbanPipelineContent() {
 		void performMove(app, column.id);
 	}
 
+	async function handleRunAiAnalysis(appId: number, force: boolean) {
+		setAnalyzingId(appId);
+		setFeedback(null);
+		try {
+			const analysis = force
+				? await reanalyzeApplication(appId)
+				: await analyzeApplication(appId);
+			setDrawerDetail((prev) =>
+				prev && prev.id === appId ? { ...prev, aiAnalyses: [analysis] } : prev
+			);
+			setApplications((prev) =>
+				prev.map((a) => (a.id === appId ? { ...a, aiAnalyses: [analysis] } : a))
+			);
+			setFeedback({
+				type: "success",
+				text: force
+					? "AI re-analysis queued. Results will appear automatically."
+					: "AI resume analysis queued. Results will appear automatically.",
+			});
+		} catch (err) {
+			if (
+				err instanceof ApiError &&
+				(err.code === "ALREADY_ANALYZED" || err.code === "ANALYSIS_IN_PROGRESS")
+			) {
+				void openDrawer(appId);
+				void loadBoard(selectedJobId);
+			}
+			setFeedback({
+				type: "error",
+				text:
+					err instanceof ApiError
+						? err.message
+						: "Could not start AI analysis.",
+			});
+		} finally {
+			setAnalyzingId(null);
+		}
+	}
+
+	function handleSelectJobFilter(nextJobId: string) {
+		const params = new URLSearchParams(searchParams.toString());
+		if (nextJobId) {
+			params.set("jobId", nextJobId);
+		} else {
+			params.delete("jobId");
+		}
+		const qs = params.toString();
+		router.replace(qs ? `/dashboard/applications?${qs}` : "/dashboard/applications");
+	}
+
 	async function handleDrawerMoveSubmit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		if (!drawerDetail || drawerTargetStatusId === "") return;
@@ -495,27 +589,98 @@ function KanbanPipelineContent() {
 	}
 
 	const sortedStatuses = [...statuses].sort((a, b) => a.position - b.position);
-	const boardColumns = BOARD_COLUMN_NAMES.flatMap((name) => {
-		const status = sortedStatuses.find((item) => item.name === name);
-		return status ? [status] : [];
-	});
 	const movableColumns = sortedStatuses.filter((status) => status.name !== "Withdrawn");
+	const boardColumns = movableColumns;
 	const statusNameById = new Map(sortedStatuses.map((status) => [status.id, status.name]));
+
+	const query = search.trim().toLowerCase();
+	const filteredApplications = applications.filter((app) => {
+		if (app.status.name === "Withdrawn") return false;
+		const ai = app.aiAnalyses?.[0];
+		if (recFilter === "NOT_ANALYZED") {
+			if (ai) return false;
+		} else if (recFilter !== "ALL") {
+			if (ai?.recommendation !== recFilter) return false;
+		}
+		if (!query) return true;
+		const candidate = profiles[app.userId];
+		const candidateName = candidate ? userDisplayName(candidate).toLowerCase() : "";
+		const candidateEmail = candidate?.email.toLowerCase() ?? "";
+		return (
+			candidateName.includes(query) ||
+			candidateEmail.includes(query) ||
+			app.job.title.toLowerCase().includes(query) ||
+			String(app.id).includes(query)
+		);
+	});
+
 	const withdrawnCount = applications.filter((app) => app.status.name === "Withdrawn").length;
 	const activeCount = applications.length - withdrawnCount;
+	const selectedJob =
+		selectedJobId !== null ? jobs.find((j) => j.id === selectedJobId) ?? null : null;
 
 	return (
 		<div className="h-full flex flex-col min-h-0">
 			<PageHeader
-				title="Kanban pipeline"
+				title={selectedJob ? `Pipeline · ${selectedJob.title}` : "Kanban pipeline"}
 				subtitle={
 					loading
 						? "Loading..."
-						: `${activeCount} active application${activeCount === 1 ? "" : "s"}${
+						: `${filteredApplications.length} of ${activeCount} active application${
+								activeCount === 1 ? "" : "s"
+							}${
 								withdrawnCount > 0
 									? ` · ${withdrawnCount} withdrawn excluded`
 									: ""
 							} · ${connected ? "Live updates active" : "Reconnecting..."}`
+				}
+				action={
+					<>
+						<select
+							aria-label="Filter by job posting"
+							value={selectedJobId !== null ? String(selectedJobId) : ""}
+							onChange={(e) => handleSelectJobFilter(e.target.value)}
+							className="h-10 max-w-xs rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
+						>
+							<option value="">All job postings</option>
+							{jobs.map((job) => (
+								<option key={job.id} value={job.id}>
+									{job.title}
+								</option>
+							))}
+						</select>
+
+						<select
+							aria-label="Filter by AI recommendation"
+							value={recFilter}
+							onChange={(e) => setRecFilter(e.target.value as RecommendationFilter)}
+							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
+						>
+							<option value="ALL">All AI ratings</option>
+							<option value="STRONG_MATCH">Strong match</option>
+							<option value="MATCH">Match</option>
+							<option value="PARTIAL_MATCH">Partial match</option>
+							<option value="NO_MATCH">No match</option>
+							<option value="NOT_ANALYZED">Not analyzed</option>
+						</select>
+
+						<input
+							type="search"
+							value={search}
+							onChange={(e) => setSearch(e.target.value)}
+							placeholder="Search candidate or job..."
+							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-xs outline-none focus:border-[#1A1A1A]"
+						/>
+
+						<button
+							type="button"
+							disabled={loading}
+							onClick={() => void loadBoard(selectedJobId)}
+							className="h-10 px-4 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
+						>
+							Refresh
+						</button>
+					</>
 				}
 			/>
 
@@ -552,10 +717,8 @@ function KanbanPipelineContent() {
 				) : (
 					<div className="flex gap-4 h-full min-w-max items-stretch">
 						{boardColumns.map((column) => {
-							const columnApps = applications.filter(
-								(app) =>
-									app.statusId === column.id ||
-									(column.name === "Applied" && app.status.name === "Screening")
+							const columnApps = filteredApplications.filter(
+								(app) => app.statusId === column.id
 							);
 							const isDropTarget = dragOverStatusId === column.id;
 
@@ -588,11 +751,6 @@ function KanbanPipelineContent() {
 											{columnApps.length}
 										</span>
 									</div>
-									{column.name === "Applied" && (
-										<p className="px-1 -mt-2 mb-3 text-[11px] text-[#1A1A1A]/55">
-											Screening applications are grouped here.
-										</p>
-									)}
 
 									<div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
 										{columnApps.length === 0 ? (
@@ -653,37 +811,39 @@ function KanbanPipelineContent() {
 														</div>
 
 														{/* AI Evaluation Pill */}
-														{ai && (
-																<div
-																onClick={() => void openDrawer(app.id)}
-																className="rounded-[10px] bg-white px-3 py-2 cursor-pointer"
-															>
-																{ai.analysisStatus === "PENDING" ||
-																ai.analysisStatus === "PROCESSING" ? (
-																	<div className="flex items-center gap-2 text-xs text-indigo-700 font-medium">
-																		<span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-																		AI analyzing resume...
-																	</div>
-																) : ai.analysisStatus === "FAILED" ? (
-																	<p className="text-xs text-red-600 font-medium">
-																		AI evaluation failed
-																	</p>
-																) : (
-																	<div className="flex flex-wrap items-center justify-between gap-1.5">
-																		<span className="text-xs font-bold text-[#1A1A1A]">
-																			AI Score: {score !== null ? `${score}%` : "—"}
+														<div
+															onClick={() => void openDrawer(app.id)}
+															className="rounded-[10px] bg-white px-3 py-2 cursor-pointer"
+														>
+															{!ai ? (
+																<p className="text-xs text-[#1A1A1A]/55 font-medium">
+																	{app.resume ? "AI review not requested" : "No resume attached"}
+																</p>
+															) : ai.analysisStatus === "PENDING" ||
+															  ai.analysisStatus === "PROCESSING" ? (
+																<div className="flex items-center gap-2 text-xs text-indigo-700 font-medium">
+																	<span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+																	AI analyzing resume...
+																</div>
+															) : ai.analysisStatus === "FAILED" ? (
+																<p className="text-xs text-red-600 font-medium">
+																	AI evaluation failed
+																</p>
+															) : (
+																<div className="flex flex-wrap items-center justify-between gap-1.5">
+																	<span className="text-xs font-bold text-[#1A1A1A]">
+																		AI Score: {score !== null ? `${score}%` : "—"}
+																	</span>
+																	{recBadge && (
+																		<span
+																			className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${recBadge.className}`}
+																		>
+																			{recBadge.label}
 																		</span>
-																		{recBadge && (
-																			<span
-																				className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${recBadge.className}`}
-																			>
-																				{recBadge.label}
-																			</span>
-																		)}
-																	</div>
-																)}
-															</div>
-														)}
+																	)}
+																</div>
+															)}
+														</div>
 
 														<div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F2F2F2]">
 															<button
@@ -793,38 +953,46 @@ function KanbanPipelineContent() {
 												{profiles[drawerDetail.userId].bio}
 											</p>
 										)}
-										<div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
-											{profiles[drawerDetail.userId].linkedinUrl && (
-												<a
-													href={profiles[drawerDetail.userId].linkedinUrl!}
-													target="_blank"
-													rel="noreferrer"
-													className="text-blue-700 hover:underline"
-												>
-													LinkedIn ↗
-												</a>
-											)}
-											{profiles[drawerDetail.userId].githubUrl && (
-												<a
-													href={profiles[drawerDetail.userId].githubUrl!}
-													target="_blank"
-													rel="noreferrer"
-													className="text-[#1A1A1A] hover:underline"
-												>
-													GitHub ↗
-												</a>
-											)}
-											{profiles[drawerDetail.userId].portfolioUrl && (
-												<a
-													href={profiles[drawerDetail.userId].portfolioUrl!}
-													target="_blank"
-													rel="noreferrer"
-													className="text-emerald-700 hover:underline"
-												>
-													Portfolio ↗
-												</a>
-											)}
-										</div>
+										{(() => {
+											const linkedin = safeExternalUrl(profiles[drawerDetail.userId].linkedinUrl);
+											const github = safeExternalUrl(profiles[drawerDetail.userId].githubUrl);
+											const portfolio = safeExternalUrl(profiles[drawerDetail.userId].portfolioUrl);
+											if (!linkedin && !github && !portfolio) return null;
+											return (
+												<div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
+													{linkedin && (
+														<a
+															href={linkedin}
+															target="_blank"
+															rel="noopener noreferrer"
+															className="text-blue-700 hover:underline"
+														>
+															LinkedIn ↗
+														</a>
+													)}
+													{github && (
+														<a
+															href={github}
+															target="_blank"
+															rel="noopener noreferrer"
+															className="text-[#1A1A1A] hover:underline"
+														>
+															GitHub ↗
+														</a>
+													)}
+													{portfolio && (
+														<a
+															href={portfolio}
+															target="_blank"
+															rel="noopener noreferrer"
+															className="text-emerald-700 hover:underline"
+														>
+															Portfolio ↗
+														</a>
+													)}
+												</div>
+											);
+										})()}
 									</>
 								) : (
 									<p className="text-xs text-[#1A1A1A]/65">
@@ -835,138 +1003,133 @@ function KanbanPipelineContent() {
 
 							{/* AI Evaluation */}
 							<section className="p-5 rounded-[18px] bg-[#F6F6F6] border border-[#EAEAEA] space-y-3">
-								<div className="flex items-center justify-between gap-2">
-									<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
-										AI Resume Evaluation
-									</h3>
-									{(!drawerDetail.aiAnalyses?.[0] ||
-										drawerDetail.aiAnalyses[0].analysisStatus === "FAILED") && (
-										<button
-											type="button"
-											disabled={reanalyzingId === drawerDetail.id}
-											onClick={() => {
-												const appId = drawerDetail.id;
-												setReanalyzingId(appId);
-												void reanalyzeApplication(appId)
-													.then((analysis) => {
-														setDrawerDetail((prev) =>
-															prev && prev.id === appId
-																? { ...prev, aiAnalyses: [analysis] }
-																: prev
-														);
-														setApplications((prev) =>
-															prev.map((a) =>
-																a.id === appId ? { ...a, aiAnalyses: [analysis] } : a
-															)
-														);
-														setFeedback({
-															type: "success",
-															text: "AI resume analysis queued.",
-														});
-													})
-													.catch((err) => {
-														setFeedback({
-															type: "error",
-															text:
-																err instanceof ApiError
-																	? err.message
-																	: "Could not start AI analysis.",
-														});
-													})
-													.finally(() => setReanalyzingId(null));
-											}}
-											className="px-3 py-1 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-										>
-											{reanalyzingId === drawerDetail.id
-												? "Starting..."
-												: "Retry AI analysis"}
-										</button>
-									)}
-								</div>
 								{(() => {
 									const ai = drawerDetail.aiAnalyses?.[0];
-									if (!ai) {
-										return (
-											<p className="text-sm text-[#1A1A1A]/65">
-												No AI evaluation available for this application yet.
-											</p>
-										);
-									}
-									if (
-										ai.analysisStatus === "PENDING" ||
-										ai.analysisStatus === "PROCESSING"
-									) {
-										return (
-											<div className="flex items-center gap-2 text-sm text-indigo-700 font-medium">
-												<span className="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse" />
-												Evaluation is currently {ai.analysisStatus.toLowerCase()}...
-											</div>
-										);
-									}
-									if (ai.analysisStatus === "FAILED") {
-										return (
-											<p className="text-sm text-red-600 font-medium">
-												AI evaluation failed for this resume.
-											</p>
-										);
-									}
+									const hasResume = Boolean(drawerDetail.resume);
+									const isRunning =
+										ai?.analysisStatus === "PENDING" ||
+										ai?.analysisStatus === "PROCESSING";
+									const isBusy = analyzingId === drawerDetail.id;
 
-									const score = numericScore(ai.matchScore);
-									const rec = recommendationBadge(ai.recommendation);
 									return (
 										<>
-											<div className="flex flex-wrap items-center justify-between gap-2">
-												<div>
-													<span className="text-2xl font-bold text-[#1A1A1A]">
-														{score !== null ? `${score}%` : "N/A"}
-													</span>
-													<span className="text-xs text-[#1A1A1A]/60 ml-2">
-														match score
-													</span>
-												</div>
-												{rec && (
-													<span
-														className={`px-3 py-1 rounded-full text-xs font-semibold border ${rec.className}`}
+											<div className="flex items-center justify-between gap-2">
+												<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
+													AI Resume Evaluation
+												</h3>
+												{hasResume && !isRunning && !ai && (
+													<button
+														type="button"
+														disabled={isBusy}
+														onClick={() => void handleRunAiAnalysis(drawerDetail.id, false)}
+														className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
 													>
-														{rec.label}
-													</span>
+														{isBusy ? "Starting..." : "Run AI analysis"}
+													</button>
+												)}
+												{hasResume && !isRunning && ai?.analysisStatus === "FAILED" && (
+													<button
+														type="button"
+														disabled={isBusy}
+														onClick={() => void handleRunAiAnalysis(drawerDetail.id, true)}
+														className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+													>
+														{isBusy ? "Starting..." : "Retry AI analysis"}
+													</button>
+												)}
+												{hasResume && !isRunning && ai?.analysisStatus === "COMPLETED" && (
+													<button
+														type="button"
+														disabled={isBusy}
+														onClick={() => void handleRunAiAnalysis(drawerDetail.id, true)}
+														className="px-3 py-1 rounded-[10px] bg-white border border-[#DEDEDE] hover:bg-[#EDEDED] text-xs font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
+													>
+														{isBusy ? "Starting..." : "Re-analyze"}
+													</button>
 												)}
 											</div>
 
-											{score !== null && (
-												<div className="w-full h-2 rounded-full bg-[#E2E2E2] overflow-hidden">
-													<div
-														className="h-full bg-[#1A1A1A] rounded-full transition-all"
-														style={{ width: `${Math.min(100, Math.max(0, score))}%` }}
-													/>
-												</div>
-											)}
-
-											{ai.summary && (
-												<p className="text-sm text-[#1A1A1A]/85 leading-relaxed">
-													{ai.summary}
+											{!ai ? (
+												<p className="text-sm text-[#1A1A1A]/65">
+													{hasResume
+														? "No AI review has been requested yet. Click \"Run AI analysis\" to evaluate this resume against the job requirements."
+														: "No resume is attached to this application (removed by candidate)."}
 												</p>
-											)}
-
-											{ai.skillMatches && ai.skillMatches.length > 0 && (
-												<div className="pt-1">
-													<p className="text-[11px] font-semibold uppercase tracking-wide text-[#1A1A1A]/55 mb-2">
-														Skill Matches
-													</p>
-													<div className="flex flex-wrap gap-1.5">
-														{ai.skillMatches.map((m, idx) => (
-															<span
-																key={`${m.skillId}-${idx}`}
-																className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${skillMatchClass(
-																	m.matchType
-																)}`}
-															>
-																{m.skill?.name ?? m.skillName ?? `Skill #${m.skillId}`} ·{" "}
-																{m.matchType.toLowerCase()}
-															</span>
-														))}
-													</div>
+											) : isRunning ? (
+												<div className="flex items-center gap-2 text-sm text-indigo-700 font-medium">
+													<span className="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse" />
+													Evaluation is currently {ai.analysisStatus.toLowerCase()}...
 												</div>
+											) : ai.analysisStatus === "FAILED" ? (
+												<p className="text-sm text-red-600 font-medium">
+													AI evaluation failed for this resume.
+												</p>
+											) : (
+												(() => {
+													const score = numericScore(ai.matchScore);
+													const rec = recommendationBadge(ai.recommendation);
+													return (
+														<>
+															<div className="flex flex-wrap items-center justify-between gap-2">
+																<div>
+																	<span className="text-2xl font-bold text-[#1A1A1A]">
+																		{score !== null ? `${score}%` : "N/A"}
+																	</span>
+																	<span className="text-xs text-[#1A1A1A]/60 ml-2">
+																		match score
+																	</span>
+																</div>
+																{rec && (
+																	<span
+																		className={`px-3 py-1 rounded-full text-xs font-semibold border ${rec.className}`}
+																	>
+																		{rec.label}
+																	</span>
+																)}
+															</div>
+
+															{score !== null && (
+																<div className="w-full h-2 rounded-full bg-[#E2E2E2] overflow-hidden">
+																	<div
+																		className="h-full bg-[#1A1A1A] rounded-full transition-all"
+																		style={{
+																			width: `${Math.min(100, Math.max(0, score))}%`,
+																		}}
+																	/>
+																</div>
+															)}
+
+															{ai.summary && (
+																<p className="text-sm text-[#1A1A1A]/85 leading-relaxed">
+																	{ai.summary}
+																</p>
+															)}
+
+															{ai.skillMatches && ai.skillMatches.length > 0 && (
+																<div className="pt-1">
+																	<p className="text-[11px] font-semibold uppercase tracking-wide text-[#1A1A1A]/55 mb-2">
+																		Skill Matches
+																	</p>
+																	<div className="flex flex-wrap gap-1.5">
+																		{ai.skillMatches.map((m, idx) => (
+																			<span
+																				key={`${m.skillId}-${idx}`}
+																				className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${skillMatchClass(
+																					m.matchType
+																				)}`}
+																			>
+																				{m.skill?.name ??
+																					m.skillName ??
+																					`Skill #${m.skillId}`}{" "}
+																				· {m.matchType.toLowerCase()}
+																			</span>
+																		))}
+																	</div>
+																</div>
+															)}
+														</>
+													);
+												})()
 											)}
 										</>
 									);
