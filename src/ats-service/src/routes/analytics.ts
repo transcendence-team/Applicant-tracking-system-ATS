@@ -2,7 +2,33 @@ import { Router } from 'express';
 import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
-import { parseQueryPositiveInt, requireStaffUser } from '../utils/validation.js';
+import { searchDateRange } from '../searchFilters.js';
+import { parsePagination, parseQueryPositiveInt, parseRequiredText, requireStaffUser } from '../utils/validation.js';
+
+// Use the same public fields for both staff feeds. Audit details stay admin-only.
+const recentActivityQuery = {
+    orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+    select: { id: true, eventType: true, entityType: true, entityId: true, jobId: true, createdAt: true },
+};
+
+export const recentActivityRouter = Router();
+recentActivityRouter.get('/', verifyToken, async (req, res) => {
+    requireStaffUser(req);
+    const { page, limit } = parsePagination(req.query);
+    const { jobId, eventType, entityType } = req.query;
+    const where = {
+        jobId: jobId === undefined ? undefined : parseQueryPositiveInt(jobId, 'jobId'),
+        eventType: eventType === undefined ? undefined : parseRequiredText(eventType, 'eventType', 100),
+        entityType: entityType === undefined ? undefined : parseRequiredText(entityType, 'entityType', 100),
+        createdAt: searchDateRange(req.query),
+    };
+    const [items, total] = await prisma.$transaction([
+        prisma.activityEvent.findMany({ ...recentActivityQuery, where, skip: (page - 1) * limit, take: limit }),
+        prisma.activityEvent.count({ where }),
+    ], { isolationLevel: 'RepeatableRead' });
+    res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
+});
+recentActivityRouter.use(createErrorHandler({ passThroughUnknown: true }));
 
 export const analyticsRouter = Router();
 
@@ -43,10 +69,7 @@ analyticsRouter.get('/', verifyToken, async (req: AuthRequest, res) => {
             WHERE latest.recommendation IS NOT NULL
                 AND (${jobId ?? null}::int IS NULL OR a.job_id = ${jobId ?? null}::int)
             GROUP BY 1 ORDER BY 1`;
-        const recentActivity = await tx.activityEvent.findMany({
-            where: { jobId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 20,
-            select: { id: true, eventType: true, entityType: true, entityId: true, jobId: true, createdAt: true },
-        });
+        const recentActivity = await tx.activityEvent.findMany({ ...recentActivityQuery, where: { jobId }, take: 20 });
 
         const byStatus = new Map<number, number>();
         const byJob = new Map<number, number>();
