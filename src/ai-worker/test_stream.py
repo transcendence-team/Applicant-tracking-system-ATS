@@ -16,7 +16,9 @@ class WorkerStream(unittest.IsolatedAsyncioTestCase):
         def provider(request):
             body = json.loads(request.content)
             self.assertTrue(body["stream"])
-            if body["messages"][0]["content"] == "busy":
+            self.assertEqual(body["messages"][0]["role"], "system")
+            self.assertEqual(body["messages"][1]["role"], "user")
+            if body["messages"][1]["content"] == "busy":
                 return httpx.Response(429, json={"error": {"message": "busy"}})
             chunks = [
                 {"id": "test", "object": "chat.completion.chunk", "created": 1, "model": "test",
@@ -34,6 +36,10 @@ class WorkerStream(unittest.IsolatedAsyncioTestCase):
                 for prompt, status in [(" ", 400), ("busy", 429), ("hello", 200)]:
                     response = await api.post("/generate/stream", json={"prompt": prompt})
                     self.assertEqual(response.status_code, status)
+                    if status != 200:
+                        payload = response.json()
+                        self.assertIn("error", payload)
+                        self.assertIn("message", payload)
                 self.assertTrue(response.headers["content-type"].startswith("text/event-stream"))
                 self.assertEqual(response.text, 'data: {"token": "hello"}\n\ndata: {"token": "\\nworld"}\n\ndata: [DONE]\n\n')
 

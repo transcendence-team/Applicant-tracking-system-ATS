@@ -2,7 +2,7 @@ import { pipeline } from 'node:stream/promises';
 import { Router, type RequestHandler } from 'express';
 import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
-import { parseRequiredText } from '../utils/validation.js';
+import { parseRequiredText, requireStaffUser } from '../utils/validation.js';
 
 // Each route gets a separate per-user quota in the single ATS process.
 export function aiRateLimit(): RequestHandler {
@@ -28,8 +28,13 @@ export function aiRateLimit(): RequestHandler {
     };
 }
 
+const requireStaff: RequestHandler = (req: AuthRequest, _res, next) => {
+    requireStaffUser(req);
+    next();
+};
+
 export const aiRouter = Router();
-aiRouter.post('/stream', verifyToken, aiRateLimit(), async (req, res) => {
+aiRouter.post('/stream', verifyToken, requireStaff, aiRateLimit(), async (req, res) => {
     const prompt = parseRequiredText(req.body?.prompt, 'prompt', 4000);
     const controller = new AbortController();
     res.once('close', () => controller.abort());
@@ -55,8 +60,11 @@ aiRouter.post('/stream', verifyToken, aiRateLimit(), async (req, res) => {
         'X-Accel-Buffering': 'no',
     });
     res.flushHeaders();
-    await pipeline(upstream.body, res, { signal }).catch(error => {
-        if (!controller.signal.aborted) throw error;
+    await pipeline(upstream.body, res, { signal }).catch(() => {
+        if (!controller.signal.aborted && !res.writableEnded) {
+            res.write('data: {"error":"AI_STREAM_FAILED"}\n\n');
+            res.end();
+        }
     });
 });
 
