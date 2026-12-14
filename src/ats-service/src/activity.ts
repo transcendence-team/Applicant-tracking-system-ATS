@@ -1,7 +1,7 @@
 import type { Prisma } from './generated/prisma/client.js';
 
 interface Activity {
-    userId: string;
+    userId: string | null;
     action: string;
     entityType: 'job' | 'application' | 'resume' | 'skill';
     entityId: number;

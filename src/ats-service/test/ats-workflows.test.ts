@@ -10,6 +10,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import { avatarsRouter } from '../src/routes/avatars.js';
+import { auditLogsRouter } from '../src/routes/auditLogs.js';
 import { analyticsRouter } from '../src/routes/analytics.js';
 import { applicationsRouter } from '../src/routes/applications.js';
 import { jobsRouter } from '../src/routes/jobs.js';
@@ -194,6 +195,7 @@ before(async () => {
     const app = express();
     app.use(express.json());
     app.use('/api/ats/jobs', jobsRouter);
+    app.use('/api/ats/audit-logs', auditLogsRouter);
     app.use('/api/ats/analytics', analyticsRouter);
     app.use('/api/ats/avatars', avatarsRouter);
     app.use('/api/ats/resumes', resumesRouter);
@@ -747,6 +749,30 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(withdrawTwice.status, 409);
         assert.equal((await withdrawTwice.json()).error, 'INVALID_STATUS_TRANSITION');
+    });
+
+    it('restricts audit records to admins and scopes analytics to a job', async () => {
+        const path = '/api/ats/audit-logs';
+        const token = tokenFor(adminUserId, 'ROLE_ADMIN');
+        assert.equal((await api(path)).status, 401);
+        assert.equal((await api(path, { token: tokenFor(hrUserId, 'ROLE_HR') })).status, 403);
+        for (const query of ['userId=bad', 'action=', 'dateFrom=bad', 'page=0']) {
+            assert.equal((await api(path + '?' + query, { token })).status, 400);
+        }
+        const filter = '?action=JOB_CREATED&entityType=job&userId=' + hrUserId + '&limit=1&dateFrom=2000-01-01';
+        const page = await (await api(path + filter, { token })).json();
+        assert.equal(page.items.length, 1);
+        assert.ok(page.totalPages >= 2);
+        assert.equal(page.items[0].userId, hrUserId);
+        assert.equal(page.items[0].action, 'JOB_CREATED');
+        const next = await (await api(path + filter + '&page=2', { token })).json();
+        assert.notEqual(next.items[0].id, page.items[0].id);
+        const summary = await (await api('/api/ats/analytics?jobId=' + openJobId, { token })).json();
+        assert.equal(summary.dailyApplications.reduce((n: number, row: { count: number }) => n + row.count, 0), 2);
+        assert.deepEqual(summary.recommendations, [{ recommendation: 'STRONG_MATCH', count: 1 }]);
+        assert.ok(summary.recentActivity.every((row: { jobId: number }) => row.jobId === openJobId));
+        assert.ok(summary.recentActivity.some((row: { eventType: string }) => row.eventType === 'AI_ANALYSIS_COMPLETED'));
+        assert.equal((await api('/api/ats/analytics', { token })).status, 200);
     });
 
     it('restricts resume deletion and preserves only attached files', async () => {
