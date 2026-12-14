@@ -7,7 +7,7 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 
 ---
 
-## 0. Current Scoreboard Snapshot (`dev` — post PR #90)
+## 0. Current Scoreboard Snapshot (`feature/front-admin` — post PR #90 + HR/Admin Frontend)
 
 | Category | Module | Points | Backend Status | Frontend Status | Overall |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -17,15 +17,15 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 | **IV.3 User Mgmt** | Remote Authentication with OAuth 2.0 (42 Intra) | **1** (Minor) | Done | Done | **READY (1/1)** |
 | **IV.7 DevOps** | Monitoring System (Prometheus + Grafana + Alerts) | **2** (Major) | Done | N/A | **READY (2/2)** |
 | **IV.1 Web** | Server-Side Rendering (SSR) | **1** (Minor) | Done (`ATS_API_URL` + `JWT_PUBLIC_KEY`) | Done (PR #80 + PR #81) | **READY (1/1)** |
-| **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done | Missing | **NEEDS WORK (0/2)** |
-| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Partial (RBAC routing, Sidebar, Profile & Applicant views done; HR/Admin stubs) | **NEEDS WORK (0/2)** |
-| **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90: manual HR `/analyze`, HR SSE `/ai/stream`, rate limits) | Missing | **NEEDS WORK (0/2)** |
-| **IV.1 Web** | File Upload & Management System | **1** (Minor) | Done (PR #90: resume delete + `/avatars` CRUD & staff view) | Partial (PDF + progress + validation) | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Complete Notification System | **1** (Minor) | Done (PR #90: CRUD notifications, single & bulk read delete) | Stub only | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Done (PR #90: `q`, salary overlap, `recommendation`, sorting, `totalPages`) | Partial | **NEEDS WORK (0/1)** |
+| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Done (Admin Users CRUD, HR Jobs/Skills, Kanban Pipeline, RBAC & role views) | **READY (2/2)** |
+| **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done | Partial (`useSocket`, HR Jobs/Kanban/AI, Sidebar badge & toasts done; Applicant live sync remaining) | **NEEDS WORK (0/2)** |
+| **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90: manual HR `/analyze`, HR SSE `/ai/stream`, rate limits) | Partial (manual HR AI review & job skills done; SSE streaming AI assistant panel remaining) | **NEEDS WORK (0/2)** |
+| **IV.1 Web** | File Upload & Management System | **1** (Minor) | Done (PR #90: resume delete + `/avatars` CRUD & staff view) | Partial (PDF upload/progress/validation + HR PDF view/download; Avatar UI & resume delete remaining) | **NEEDS WORK (0/1)** |
+| **IV.1 Web** | Complete Notification System | **1** (Minor) | Done (PR #90: CRUD notifications, single & bulk read delete) | Partial (live Sidebar badge & toasts done; `/dashboard/notifications` page stub) | **NEEDS WORK (0/1)** |
+| **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Done (PR #90: `q`, salary overlap, `recommendation`, sorting, `totalPages`) | Partial (client filters on Users/Jobs/Kanban; server-side search/sort/pagination remaining) | **NEEDS WORK (0/1)** |
 | **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (3/10 UI components) | **NEEDS WORK (0/1)** |
-| **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Done (PR #90: `/audit-logs`, `/recent-activity`, daily & AI trends) | Missing | **NEEDS WORK (0/1)** |
-| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **4 / 15 Frontend pts Done** | **9 / 20 Ready** |
+| **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Done (PR #90: `/audit-logs`, `/recent-activity`, daily & AI trends) | Template only (`HrDashboard.tsx` scaffolded; wire `/api/ats/analytics` & `/dashboard/audit`) | **NEEDS WORK (0/1)** |
+| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **6 / 15 Frontend pts Done** | **11 / 20 Ready** |
 
 ---
 
@@ -99,39 +99,28 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 
 * **Backend Tasks:**
   * Backend WebSocket infrastructure is complete (only add new event triggers as needed when adding Job/Resume delete notifications below).
-* **Frontend Tasks (Missing Rubric Sub-Bullet: `Real-time updates across clients`):**
-  * [ ] Install `socket.io-client` in `src/frontend/package.json`.
-  * [ ] Create a shared `useSocket` context/hook connecting to `wss://<host>/api/ats/ws` (`path: "/api/ats/ws"`, `auth: { token }`) whenever the user is authenticated, handling connect, disconnect, and token refresh/logout cleanly.
-  * [ ] Subscribe HR/Admin views to job pipeline rooms (`socket.emit("job:subscribe", jobId)`) and leave on unmount (`job:unsubscribe`).
-  * [ ] Reflect live events across multiple open browser sessions without page reload:
-    * `job:created`, `job:updated`, `job:deleted` → update Job Boards & HR Job Management table live.
-    * `application:created`, `application:moved`, `application:withdrawn` → move/add/update Kanban cards for HR and update application status timeline for the Applicant live.
-    * `ai:analysis_started`, `ai:analysis_ready`, `ai:analysis_failed` → update AI score, badge, summary, and skill tags live on the application card/modal.
-    * `notification:new`, `notification:read`, `notification:deleted` → increment/decrement unread badge, sync deletions, prepend notification list, and show non-blocking toast alert.
+* **Frontend Tasks (Remaining for `Real-time updates across clients`):**
+  * [x] Installed `socket.io-client` in `src/frontend/package.json`.
+  * [x] Created shared `SocketProvider` / `useSocket` (`src/frontend/hooks/useSocket.tsx`) connecting to `/api/ats/ws` with dynamic JWT handshake auth, automatic `refreshAccessToken()` recovery on `UNAUTHORIZED`, reconnect unread sync, and cleaned toast timers.
+  * [x] Subscribed HR/Admin Kanban views to job pipeline rooms (`subscribeJob` / `unsubscribeJob`) on `/dashboard/applications?jobId=...`.
+  * [x] Reflected live events in HR/Admin views without reload: `job:created`/`updated`/`deleted` (`JobPostingsManager.tsx`), `application:created`/`moved`/`withdrawn` & `ai:analysis_started`/`ready`/`failed` (`KanbanPipeline.tsx`), and `notification:new`/`read`/`deleted` (Sidebar live unread badge & toast alerts).
+  * [ ] Wire live WebSocket updates into **Applicant views** (`BrowseJobs.tsx` for `job:*` and `MyApplications.tsx` for `application:moved`/`withdrawn`) and the Notifications Center page (`/dashboard/notifications`) so multi-role real-time updates work across both HR and Applicant browser tabs.
 
 ---
 
-### Module 3: Advanced Permissions System (`IV.3 User Management` — Major: 2 pts)
+### Module 3: Advanced Permissions System (`IV.3 User Management` — Major: 2 pts) — **READY (2/2)**
 *Already done on `dev`:* Backend Admin User CRUD (`GET /api/auth/users`, `GET/PATCH/DELETE /api/auth/users/{id}`, `POST /api/auth/create-user`), self-service `/api/auth/me`, and strict RBAC enforcement across `auth-api` and `ats-api`.
 
 * **Backend Tasks:**
   * Backend RBAC & User CRUD endpoints are complete.
-* **Frontend Tasks (Missing Rubric Sub-Bullets: `View, edit, delete users (CRUD)`, `Roles management`, `Different views and actions based on user role`):**
-  * [x] **Role Context & RBAC Route Guards (PR #80 & PR #81):** Extended `UserContext` (`src/frontend/utils/UserContext.tsx`) with `role` and `department`, and enforced RS256 role-based route guards in both `src/frontend/proxy.ts` (`src/frontend/utils/roles.ts`, `src/frontend/utils/jwt.ts`) and Server Components (`getServerSession`, `requireServerRole` in `src/frontend/utils/serverFetch.ts`). *(Add `id`/`active` to `CurrentUser` if needed by client components.)*
-  * [x] **Role-Aware Navigation & Dashboard Dispatch (PR #81):** Updated `Sidebar.tsx` to render distinct menus for `ROLE_APPLICANT`, `ROLE_HR`, and `ROLE_ADMIN` (with `HR View` section for Admin), dispatched `/dashboard` to `ApplicantDashboard` vs `HrDashboard` (`isAdmin`), and adapted `/dashboard/profile` (`ProfileForm.tsx`) for applicants vs staff.
-  * [ ] **Admin User & Role Management Page (`/dashboard/users` — `ROLE_ADMIN` only):** *(Route & RBAC guard scaffolded as stub in `app/dashboard/(admin)/users/page.tsx`)*
-    * List all users (`GET /api/auth/users`) with search/role filter.
-    * Create new user modal (`POST /api/auth/create-user` with `ROLE_APPLICANT`, `ROLE_HR`, or `ROLE_ADMIN`).
-    * Edit user role, `active` enable/disable toggle, department, and job title (`PATCH /api/auth/users/{id}`).
-    * Delete user with confirmation modal (`DELETE /api/auth/users/{id}`).
+* **Frontend Tasks (Rubric Sub-Bullets: `View, edit, delete users (CRUD)`, `Roles management`, `Different views and actions based on user role`):**
+  * [x] **Role Context & RBAC Route Guards (PR #80, PR #81 & `feature/front-admin`):** Extended `UserContext` (`src/frontend/utils/UserContext.tsx`) with `id`, `role`, `active`, and `department`, unified `useAuth`/`apiFetch` over `UserContext`/`authFetch` (with refresh-token rotation), and enforced RS256 role-based route guards in `src/frontend/proxy.ts` (`src/frontend/utils/roles.ts`, `src/frontend/utils/jwt.ts`) and Server Components (`getServerSession`, `requireServerRole`).
+  * [x] **Role-Aware Navigation & Dashboard Dispatch (PR #81 & `feature/front-admin`):** `Sidebar.tsx` renders distinct menus for `ROLE_APPLICANT`, `ROLE_HR`, and `ROLE_ADMIN` (with `HR View` section for Admin including `Job postings`, `Applications`, `Candidates`), dispatches `/dashboard` to `ApplicantDashboard` vs `HrDashboard` (`isAdmin`), and adapts `/dashboard/profile` (`ProfileForm.tsx`) for applicants vs staff.
+  * [x] **Admin User & Role Management Page (`/dashboard/users` — `ROLE_ADMIN` only):** Implemented in `UserManagement.tsx` — lists users (`GET /api/auth/users`) with search/role/active filters, Create modal (`POST /api/auth/create-user`), Edit modal (`PATCH /api/auth/users/{id}` with self-lockout guard on role/active), and Delete confirmation (`DELETE /api/auth/users/{id}`).
+  * [x] **HR & Admin Job Management Page (`/dashboard/jobs` — `ROLE_HR` & `ROLE_ADMIN`):** Implemented in `JobPostingsManager.tsx` — lists `DRAFT`/`OPEN`/`CLOSED`/`ARCHIVED` jobs with `workArrangement` and all 5 `EmploymentType`s, Create/Edit/Publish/Close/Archive/Delete (with archive fallback on `409 JOB_HAS_APPLICATIONS`), and Job Skills catalog/create/attach/remove (`GET/POST /api/ats/skills`, `GET/POST/DELETE /api/ats/jobs/:id/skills`).
+  * [x] **HR & Admin Kanban Pipeline Page (`/dashboard/applications` — `ROLE_HR` & `ROLE_ADMIN`):** Implemented in `KanbanPipeline.tsx` — 6-column drag-and-drop + dropdown Kanban board (`Applied → Screening → Interview → Offer → Hired → Rejected`) with optimistic locking (`version` + `409 VERSION_CONFLICT` recovery), job/AI/search filters, and application detail drawer (candidate profile, cover letter, resume PDF view/download, status history with HR notes, and manual AI review).
   * [ ] **Admin Audit Logs Page (`/dashboard/audit` — `ROLE_ADMIN` only):** *(Route & RBAC guard scaffolded as stub in `app/dashboard/(admin)/audit/page.tsx`)*
-    * Render paginated/filterable audit logs from `GET /api/ats/audit-logs` (now live in `ats-api` via PR #90).
-  * [ ] **HR & Admin Job Management Page (`/dashboard/jobs` — `ROLE_HR` & `ROLE_ADMIN`):** *(Route & RBAC guard scaffolded as stub in `app/dashboard/(hr)/jobs/page.tsx`)*
-    * List `DRAFT`, `OPEN`, `CLOSED`, `ARCHIVED` jobs (including `workArrangement`: `HYBRID`, `ON_SITE`, `REMOTE`).
-    * Create/Edit/Delete/Archive jobs (`POST /api/ats/jobs`, `PATCH /api/ats/jobs/:id`, `DELETE /api/ats/jobs/:id`) and manage attached skills (`POST/PATCH/DELETE /api/ats/jobs/:id/skills`) — accessible to all `ROLE_HR` and `ROLE_ADMIN` users.
-  * [ ] **HR & Admin Kanban Pipeline Page (`/dashboard/candidates` — `ROLE_HR` & `ROLE_ADMIN`):** *(Route & RBAC guard scaffolded as stub in `app/dashboard/(hr)/candidates/page.tsx`)*
-    * Multi-column drag-and-drop Kanban board driven by `GET /api/ats/statuses` and `PATCH /api/ats/applications/:id/status` (passing `version` for optimistic concurrency control and handling `409 VERSION_CONFLICT` by refreshing state).
-    * Application detail drawer/modal showing candidate info (`GET /api/auth/users/{userId}`), cover letter, resume preview/download, status transition history with HR comments, and AI evaluation panel.
+    * Render paginated/filterable audit logs from `GET /api/ats/audit-logs` (live in `ats-api` via PR #90).
   * **Applicant Views (`ROLE_APPLICANT`) & Shared Account Pages:**
     * [x] `/dashboard/myapplications`: Lists applicant's submitted applications (`GET /api/ats/applications`), status progress (`AppProgress`), `All`/`In progress`/`Approved`/`Rejected`/`Withdrawn` tabs, and `"Withdraw"` action (`POST /api/ats/applications/:id/withdraw`), guarded by `requireServerRole(["ROLE_APPLICANT"])`.
     * [x] `/dashboard/profile`: Shared across all roles (`app/dashboard/profile/page.tsx`) — view & edit role-appropriate profile fields (`PATCH /api/auth/me` via `ProfileForm.tsx`), applicant-only resume upload/download (`ResumeSection.tsx`), and `"Verify email"` trigger in `Topbar.tsx` (`POST /api/auth/send-verification`).
@@ -152,9 +141,9 @@ Subject p. 15 requires **all three** sub-bullets:
     * In `src/ats-service/src/routes/ai.ts` & `src/nginx/nginx.conf`: exposed staff-only (`ROLE_HR` / `ROLE_ADMIN`) `POST /api/ats/ai/stream` with prompt validation, client-disconnect abort handling, mid-stream SSE error fallback, `X-Accel-Buffering: no`, and `location = /api/ats/ai/stream` (`proxy_buffering off;`).
   * [x] **Rate Limiting (PR #90 — `ats-api`):** Added per-user (JWT `sub`) `aiRateLimit()` on `POST /api/ats/ai/stream`, `POST /api/ats/applications/:id/analyze`, and `POST /api/ats/applications/:id/reanalyze` returning `429 RATE_LIMIT_EXCEEDED` with `Retry-After`.
 * **Frontend Tasks:**
-  * [ ] Build an **Interactive AI Assistant / Generator Panel** (e.g., in HR Job creation/Kanban application drawer and/or dedicated AI Assistant drawer) where HR/Admin enters prompt instructions/context, sees **live token-by-token streaming text**, can stop generation mid-stream (`AbortController`), and sees clear error/rate-limit (`429`) banners.
-  * [ ] Display structured AI Resume Evaluation (`matchScore`, `recommendation`, `summary`, `skillMatches` badges, `"Analyze with AI"` button calling `POST /api/ats/applications/:id/analyze`, and `"Re-analyze"` button calling `POST /api/ats/applications/:id/reanalyze`) on HR application details.
-  * [ ] Add required skills tag selector/input to the HR Create/Edit Job form.
+  * [x] Displayed structured AI Resume Evaluation (`matchScore`, `recommendation`, `summary`, `skillMatches` badges, `"Run AI analysis"` calling `POST /api/ats/applications/:id/analyze`, `"Retry AI analysis"` / `"Re-analyze"` calling `POST /api/ats/applications/:id/reanalyze`, and deleted-resume guard) on HR Kanban cards and detail drawer (`KanbanPipeline.tsx`).
+  * [x] Added required/preferred skills selector + create-skill input to the HR Create/Edit Job modal (`JobPostingsManager.tsx`).
+  * [ ] Build an **Interactive AI Assistant / Generator Panel** (e.g., in HR Job creation/Kanban application drawer and/or dedicated AI Assistant drawer) calling `POST /api/ats/ai/stream` where HR/Admin enters prompt instructions/context, sees **live token-by-token streaming text**, can stop generation mid-stream (`AbortController`), and sees clear error/rate-limit (`429`) banners.
 
 ---
 
@@ -175,7 +164,8 @@ Subject p. 13 requires **all six** sub-bullets:
   * [x] **PDF Resume Upload & Apply Flow (`dev` — PR #79):** Wired `"Apply"` modal in `JobDetails.tsx` (attached skills, resume selector/uploader, cover letter, `POST /api/ats/applications`) and PDF upload/download in `ResumeSection.tsx` on `/dashboard/profile`.
   * [x] **Client-Side Validation (`dev` — PR #79):** Added `validateResumeFile()` in `src/frontend/utils/resume.ts` (`.pdf`, `application/pdf`, non-empty, max `10 MB`) with immediate inline feedback before upload starts.
   * [x] **Upload Progress Bar (`dev` — PR #79):** Implemented real `0%–100%` upload progress via `XMLHttpRequest` (`xhr.upload.onprogress`) in `utils/resume.ts`, `ResumeSection.tsx`, and `JobDetails.tsx`.
-  * [ ] **Remaining File Management UI:** Wire Profile Avatar image upload/preview/delete (`ProfilePic.tsx` → `/api/ats/avatars`), inline PDF preview modal/new tab, and `"Delete file"` confirmation button (`DELETE /api/ats/resumes/:id`).
+  * [x] **HR Resume PDF View & Download (`feature/front-admin`):** Added authenticated PDF preview (new tab) and download (`openOrDownloadResume` via `authFetch`) in `KanbanPipeline.tsx`.
+  * [ ] **Remaining File Management UI:** Wire Profile Avatar image upload/preview/delete (`ProfilePic.tsx` → `/api/ats/avatars`) and applicant `"Delete resume"` confirmation button (`DELETE /api/ats/resumes/:id`) in `ResumeSection.tsx`.
 
 ---
 
@@ -188,10 +178,10 @@ Subject p. 12: *"A complete notification system for **all creation, update, and 
   * [x] Persisted & emitted real-time notifications via `publishNotifications()` across `jobs.ts` (create/update/delete), `resumes.ts` (upload/delete), `applications.ts` (create/move/withdraw), and `resumeAnalysis.ts` (AI ready) (PR #90).
   * [x] Added `DELETE /api/ats/notifications/:id`, `DELETE /api/ats/notifications/read` (bulk clear read), and `totalPages` on `GET /api/ats/notifications` in `src/ats-service/src/routes/notifications.ts` emitting `notification:deleted` (PR #90).
 * **Frontend Tasks:**
+  * [x] Replaced hardcoded `count: 11` in `Sidebar.tsx` with live `unreadCount` synced across `notification:new`, `notification:read`, and `notification:deleted`, plus real-time 5-second toast popups in `useSocket.tsx`.
   * [ ] Replace the stub in `src/frontend/app/dashboard/notifications/page.tsx` with a complete Notifications Center:
-    * Unread / All filter tabs, `"Mark as read"`, `"Mark all as read"`, `"Delete"` button, and pagination.
+    * Unread / All filter tabs, `"Mark as read"`, `"Mark all as read"`, `"Delete"` / `"Clear read"` buttons, and pagination.
     * Deep-link navigation to the relevant job or application when clicking a notification.
-    * Replace the hardcoded `count: 11` in `Sidebar.tsx` with the live unread badge count + real-time toast popup when `notification:new` arrives via Socket.io.
 
 ---
 
@@ -252,7 +242,7 @@ Subject p. 14: *"User activity analytics and insights dashboard."*
   * [x] **Audit Logs & Staff Recent Activity Endpoints (PR #90):** Exposed `GET /api/ats/audit-logs` (`ROLE_ADMIN`, paginated + filterable by `entityType`/`action`/`userId`/date range) in `src/ats-service/src/routes/auditLogs.ts` and `GET /api/ats/recent-activity` (`ROLE_HR`/`ROLE_ADMIN`, safe public fields) in `src/ats-service/src/routes/analytics.ts`.
   * [ ] *(Optional enrichment for user breakdown charts)* Expose `GET /api/auth/stats` (`ROLE_HR` / `ROLE_ADMIN`) in `src/auth-service/` (user counts by role, verified/active breakdown).
 * **Frontend Tasks:**
-  * [ ] Populate `HrDashboard.tsx` (`/dashboard` for HR & Admin) and/or `/dashboard/analytics` with KPI metric cards, visual charts/bars (daily application volume trend, Kanban stage conversion funnel, user role & login activity breakdown, AI match breakdown), date-range filter (`7d` / `30d` / `All`), and wire `/dashboard/audit` to the audit log feed.
+  * [ ] Wire the scaffolded analytics template in `HrDashboard.tsx` (`/dashboard` for HR & Admin) to `GET /api/ats/analytics` & `GET /api/ats/recent-activity` (KPI metric cards, visual charts/bars for daily application trend, Kanban stage funnel, AI match breakdown, date-range filter `7d` / `30d` / `All`) and wire `/dashboard/audit` to `GET /api/ats/audit-logs`.
 
 ---
 

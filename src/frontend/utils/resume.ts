@@ -101,7 +101,7 @@ export async function uploadResume(file: File, onProgress?: (percent: number) =>
 
 	if (result.status === 401) {
 		clearToken();
-		window.location.href = "/login";
+		window.location.replace("/login");
 		throw new Error("Session expired.");
 	}
 
