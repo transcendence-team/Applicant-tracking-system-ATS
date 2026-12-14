@@ -30,8 +30,12 @@ function roleBadgeStyle(role: UserRole): string {
 	}
 }
 
+function isSameUser(a?: string | null, b?: string | null): boolean {
+	return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
+}
+
 export default function AdminUsersPage() {
-	const { user: currentUser, loading: authLoading, isAdmin } = useAuth();
+	const { user: currentUser, loading: authLoading, isAdmin, setUser } = useAuth();
 	const [users, setUsers] = useState<UserProfile[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
@@ -112,13 +116,13 @@ export default function AdminUsersPage() {
 		if (!createOpen && !editingUser) return;
 		function onKeyDown(e: KeyboardEvent) {
 			if (e.key === "Escape") {
-				setCreateOpen(false);
-				setEditingUser(null);
+				if (!creating) setCreateOpen(false);
+				if (!savingEdit) setEditingUser(null);
 			}
 		}
 		document.addEventListener("keydown", onKeyDown);
 		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [createOpen, editingUser]);
+	}, [createOpen, editingUser, creating, savingEdit]);
 
 	function openEditModal(target: UserProfile) {
 		setEditingUser(target);
@@ -186,21 +190,29 @@ export default function AdminUsersPage() {
 		if (!editingUser) return;
 		setEditError("");
 		setSavingEdit(true);
+		const editingSelf = isSameUser(currentUser?.id, editingUser.id);
 
 		try {
+			const payload: Record<string, unknown> = {
+				department: editForm.department.trim(),
+				jobTitle: editForm.jobTitle.trim(),
+			};
+			if (!editingSelf) {
+				payload.role = editForm.role;
+				payload.active = editForm.active;
+			}
+
 			const updated = await apiFetch<UserProfile>(
 				`/api/auth/users/${editingUser.id}`,
 				{
 					method: "PATCH",
-					body: JSON.stringify({
-						role: editForm.role,
-						active: editForm.active,
-						department: editForm.department.trim() || null,
-						jobTitle: editForm.jobTitle.trim() || null,
-					}),
+					body: JSON.stringify(payload),
 				}
 			);
 			setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+			if (editingSelf) {
+				setUser(updated);
+			}
 			setEditingUser(null);
 			setFeedback({
 				type: "success",
@@ -216,7 +228,7 @@ export default function AdminUsersPage() {
 	}
 
 	async function handleDelete(target: UserProfile) {
-		if (currentUser && target.id === currentUser.id) {
+		if (isSameUser(currentUser?.id, target.id)) {
 			setFeedback({
 				type: "error",
 				text: "You cannot delete your own admin account from this screen.",
@@ -372,7 +384,7 @@ export default function AdminUsersPage() {
 				) : (
 					<div className="space-y-3">
 						{filteredUsers.map((account) => {
-							const isSelf = currentUser?.id === account.id;
+							const isSelf = isSameUser(currentUser?.id, account.id);
 							const isDeleting = deletingId === account.id;
 
 							return (
@@ -479,7 +491,9 @@ export default function AdminUsersPage() {
 			{createOpen &&
 				createPortal(
 					<div
-						onClick={() => setCreateOpen(false)}
+						onClick={() => {
+							if (!creating) setCreateOpen(false);
+						}}
 						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
 					>
 						<div
@@ -490,9 +504,10 @@ export default function AdminUsersPage() {
 						>
 							<button
 								type="button"
+								disabled={creating}
 								onClick={() => setCreateOpen(false)}
 								aria-label="Close"
-								className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] cursor-pointer"
+								className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] disabled:opacity-50 cursor-pointer"
 							>
 								✕
 							</button>
@@ -510,6 +525,7 @@ export default function AdminUsersPage() {
 										<input
 											type="text"
 											required
+											maxLength={100}
 											value={createForm.firstName}
 											onChange={(e) =>
 												setCreateForm((prev) => ({
@@ -528,6 +544,7 @@ export default function AdminUsersPage() {
 										<input
 											type="text"
 											required
+											maxLength={100}
 											value={createForm.lastName}
 											onChange={(e) =>
 												setCreateForm((prev) => ({
@@ -629,7 +646,9 @@ export default function AdminUsersPage() {
 			{editingUser &&
 				createPortal(
 					<div
-						onClick={() => setEditingUser(null)}
+						onClick={() => {
+							if (!savingEdit) setEditingUser(null);
+						}}
 						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
 					>
 						<div
@@ -640,9 +659,10 @@ export default function AdminUsersPage() {
 						>
 							<button
 								type="button"
+								disabled={savingEdit}
 								onClick={() => setEditingUser(null)}
 								aria-label="Close"
-								className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] cursor-pointer"
+								className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] disabled:opacity-50 cursor-pointer"
 							>
 								✕
 							</button>
@@ -655,49 +675,60 @@ export default function AdminUsersPage() {
 							</p>
 
 							<form onSubmit={handleEditSubmit} className="mt-6 space-y-4">
-								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-										Role
-									</label>
-									<select
-										value={editForm.role}
-										onChange={(e) =>
-											setEditForm((prev) => ({
-												...prev,
-												role: e.target.value as UserRole,
-											}))
-										}
-										className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A]"
-									>
-										{ROLES.map((role) => (
-											<option key={role} value={role}>
-												{formatRoleLabel(role)}
-											</option>
-										))}
-									</select>
-								</div>
+								{(() => {
+									const editingSelf = isSameUser(currentUser?.id, editingUser.id);
+									return (
+										<>
+											<div>
+												<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+													Role
+												</label>
+												<select
+													value={editForm.role}
+													disabled={editingSelf}
+													onChange={(e) =>
+														setEditForm((prev) => ({
+															...prev,
+															role: e.target.value as UserRole,
+														}))
+													}
+													className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A] disabled:bg-[#F5F5F5] disabled:text-[#1A1A1A]/50 disabled:cursor-not-allowed"
+												>
+													{ROLES.map((role) => (
+														<option key={role} value={role}>
+															{formatRoleLabel(role)}
+														</option>
+													))}
+												</select>
+											</div>
 
-								<div className="flex items-center justify-between p-3.5 rounded-[12px] bg-[#F5F5F5]">
-									<div>
-										<p className="text-sm font-semibold text-[#1A1A1A]">
-											Account active
-										</p>
-										<p className="text-xs text-[#1A1A1A]/60">
-											Disabled accounts cannot log in.
-										</p>
-									</div>
-									<input
-										type="checkbox"
-										checked={editForm.active}
-										onChange={(e) =>
-											setEditForm((prev) => ({
-												...prev,
-												active: e.target.checked,
-											}))
-										}
-										className="w-5 h-5 accent-[#1A1A1A] cursor-pointer"
-									/>
-								</div>
+											<div className="flex items-center justify-between p-3.5 rounded-[12px] bg-[#F5F5F5]">
+												<div>
+													<p className="text-sm font-semibold text-[#1A1A1A]">
+														Account active
+													</p>
+													<p className="text-xs text-[#1A1A1A]/60">
+														{editingSelf
+															? "You cannot change your own role or deactivate your own account."
+															: "Disabled accounts cannot log in."}
+													</p>
+												</div>
+												<input
+													type="checkbox"
+													checked={editForm.active}
+													disabled={editingSelf}
+													onChange={(e) =>
+														setEditForm((prev) => ({
+															...prev,
+															active: e.target.checked,
+														}))
+													}
+													className="w-5 h-5 accent-[#1A1A1A] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+												/>
+											</div>
+										</>
+									);
+								})()}
 
 								<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 									<div>
