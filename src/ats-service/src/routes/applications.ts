@@ -16,9 +16,8 @@ import {
     requireApplicant,
     validationError,
 } from '../utils/validation.js';
-import { emitApplicationEvent, emitApplicationMoved } from '../websocket/events.js';
+import { emitApplicationEvent, emitApplicationMoved, publishNotifications } from '../websocket/events.js';
 import { isStaffRole } from '../websocket/handlers.js';
-import { publishNotifications } from '../notifications.js';
 
 const applicationRelations = {
     status: true,

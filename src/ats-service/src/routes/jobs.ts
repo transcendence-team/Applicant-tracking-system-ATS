@@ -1,4 +1,3 @@
-import { publishNotifications } from '../notifications.js';
 import { Router } from 'express';
 import { recordActivity } from '../activity.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -19,7 +18,7 @@ import {
     requireStaffUser,
     validationError,
 } from '../utils/validation.js';
-import { emitJobEvent } from '../websocket/events.js';
+import { emitJobEvent, publishNotifications } from '../websocket/events.js';
 import { jobSkillsRouter } from './skills.js';
 
 type JobFields = Omit<Prisma.JobUncheckedCreateInput,
