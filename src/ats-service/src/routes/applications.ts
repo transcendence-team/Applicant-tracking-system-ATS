@@ -1,3 +1,5 @@
+import { Recommendation } from '../generated/prisma/enums.js';
+import { parseEnumValue } from '../utils/validation.js';
 import { Router } from 'express';
 import { recordActivity } from '../activity.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -5,7 +7,7 @@ import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { analyzeApplication } from '../resumeAnalysis.js';
-import { jobSearchFilters, searchDateRange } from '../searchFilters.js';
+import { jobSearchFilters, searchDateRange, searchOrder } from '../searchFilters.js';
 import {
     isPositiveInt,
     parsePagination,
@@ -169,14 +171,25 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
         ...(req.query.jobId === undefined ? {} : { jobId: parsePositiveInt(req.query.jobId, 'jobId') }),
         ...(req.query.statusId === undefined ? {} : { statusId: parsePositiveInt(req.query.statusId, 'statusId') }),
     };
+    if (req.query.recommendation !== undefined) {
+        if (!staff) throw new ApiError(403, 'FORBIDDEN', 'Staff access required.');
+        const recommendation = parseEnumValue(req.query.recommendation, Object.values(Recommendation), 'recommendation');
+        // Match only the assessment displayed by the staff list, including after reanalysis.
+        const matches = await prisma.$queryRaw<{ application_id: number }[]>`
+            SELECT application_id FROM (
+                SELECT DISTINCT ON (application_id) application_id, recommendation
+                FROM ai_analyses ORDER BY application_id, created_at DESC, id DESC
+            ) latest WHERE recommendation::text = ${recommendation}`;
+        where.id = { in: matches.map(row => row.application_id) };
+    }
     const [items, total] = await prisma.$transaction([
         prisma.application.findMany({
-            where, include: applicationInclude(staff), orderBy: { id: 'desc' },
+            where, include: applicationInclude(staff), orderBy: searchOrder(req.query, ['appliedAt', 'updatedAt']),
             skip: (page - 1) * limit, take: limit,
         }),
         prisma.application.count({ where }),
     ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, page, limit });
+    res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 applicationsRouter.get('/:id', async (req: AuthRequest, res) => {
