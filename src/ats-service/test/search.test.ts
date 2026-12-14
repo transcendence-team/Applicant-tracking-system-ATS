@@ -40,13 +40,23 @@ function get(path: string, authorization?: string) {
     return fetch(base + path, { headers: authorization ? { Authorization: `Bearer ${authorization}` } : {} });
 }
 
-function mockQueries(t: TestContext, model: 'job' | 'application', queries: object) {
+function mockQueries(
+    t: TestContext,
+    model: 'job' | 'application',
+    queries: object,
+    queryRaw?: (...args: unknown[]) => Promise<unknown>,
+) {
     const original = prisma[model];
+    const originalQueryRaw = prisma.$queryRaw;
     const transaction = prisma.$transaction;
     Reflect.set(prisma, model, queries);
-    Reflect.set(prisma, '$transaction', (operations: Promise<unknown>[]) => Promise.all(operations));
+    if (queryRaw) Reflect.set(prisma, '$queryRaw', queryRaw);
+    Reflect.set(prisma, '$transaction', (operations: Promise<unknown>[] | ((tx: typeof prisma) => Promise<unknown>)) =>
+        typeof operations === 'function' ? operations(prisma) : Promise.all(operations),
+    );
     t.after(() => {
         Reflect.set(prisma, model, original);
+        Reflect.set(prisma, '$queryRaw', originalQueryRaw);
         Reflect.set(prisma, '$transaction', transaction);
     });
 }
@@ -123,4 +133,40 @@ test('search rejects malformed filters and unauthenticated application requests'
     const response = await get('/applications?skillId=3');
     assert.equal(response.status, 401);
     await response.json();
+});
+
+test('job search keeps q unescaped, uses salary range overlap, and sorts nullable fields nulls last', async t => {
+    const find = t.mock.fn(async (_args: Prisma.JobFindManyArgs) => []);
+    const count = t.mock.fn(async (_args: Prisma.JobCountArgs) => 0);
+    mockQueries(t, 'job', { findMany: find, count });
+    const response = await get('/jobs?q=100%25_C%5CSharp&salaryMin=50000&salaryMax=120000&status=OPEN&sortBy=salaryMax&order=desc');
+    assert.equal(response.status, 200);
+    await response.json();
+    const args = find.mock.calls[0].arguments[0];
+    assert.deepEqual(args?.where, {
+        status: 'OPEN',
+        OR: [
+            { title: { contains: '100%_C\\Sharp', mode: 'insensitive' } },
+            { description: { contains: '100%_C\\Sharp', mode: 'insensitive' } },
+        ],
+        createdAt: undefined,
+        AND: [
+            { OR: [{ salaryMax: { gte: 50000 } }, { salaryMax: null, salaryMin: { gte: 50000 } }] },
+            { OR: [{ salaryMin: { lte: 120000 } }, { salaryMin: null, salaryMax: { lte: 120000 } }] },
+            { status: 'OPEN' },
+        ],
+    });
+    assert.deepEqual(args?.orderBy, [{ salaryMax: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }]);
+});
+
+test('application recommendation filter runs inside the RepeatableRead transaction and scopes by jobId', async t => {
+    const find = t.mock.fn(async (_args: Prisma.ApplicationFindManyArgs) => [{ id: 9 }]);
+    const count = t.mock.fn(async (_args: Prisma.ApplicationCountArgs) => 1);
+    const queryRaw = t.mock.fn(async () => [{ application_id: 9 }]);
+    mockQueries(t, 'application', { findMany: find, count }, queryRaw);
+    const response = await get('/applications?recommendation=STRONG_MATCH&jobId=4&statusId=2', token('ROLE_HR'));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { items: [{ id: 9 }], total: 1, page: 1, limit: 20, totalPages: 1 });
+    assert.equal(queryRaw.mock.callCount(), 1);
+    assert.deepEqual(find.mock.calls[0].arguments[0]?.where?.id, { in: [9] });
 });

@@ -2,11 +2,27 @@ import { EmploymentType, WorkArrangement } from './generated/prisma/enums.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { parseEnumValue, parseSalary, parseQueryPositiveInt, parseRequiredText, validationError } from './utils/validation.js';
 
-export function searchOrder(query: Record<string, unknown>, fields: string[]) {
+export function searchOrder<F extends string>(
+    query: Record<string, unknown>,
+    fields: readonly F[],
+): { id: 'desc' } | Array<{ [K in F]?: 'asc' | 'desc' } | { id: 'asc' | 'desc' }>;
+export function searchOrder<F extends string, N extends F>(
+    query: Record<string, unknown>,
+    fields: readonly F[],
+    nullableFields: ReadonlySet<N>,
+): { id: 'desc' } | Array<{
+    [K in F]?: K extends N ? 'asc' | 'desc' | { sort: 'asc' | 'desc'; nulls: 'last' } : 'asc' | 'desc';
+} | { id: 'asc' | 'desc' }>;
+export function searchOrder(
+    query: Record<string, unknown>,
+    fields: readonly string[],
+    nullableFields?: ReadonlySet<string>,
+) {
     if (query.sortBy === undefined && query.order === undefined) return { id: 'desc' as const };
     const key = parseEnumValue(query.sortBy ?? fields[0], fields, 'sortBy');
     const direction = parseEnumValue(query.order ?? 'desc', ['asc', 'desc'] as const, 'order');
-    return [{ [key]: direction }, { id: direction }];
+    const primary = nullableFields?.has(key) ? { sort: direction, nulls: 'last' as const } : direction;
+    return [{ [key]: primary }, { id: direction }];
 }
 
 function salary(value: unknown, field: string) {
@@ -28,7 +44,7 @@ export function jobSearchFilters(query: Record<string, unknown>): Prisma.JobWher
         where.employmentType = parseEnumValue(employmentType, Object.values(EmploymentType), 'employmentType');
     }
     if (query.q !== undefined) {
-        const contains = parseRequiredText(query.q, 'q', 250).replace(/[\\%_]/g, '\\$&');
+        const contains = parseRequiredText(query.q, 'q', 250);
         where.OR = [{ title: { contains, mode: 'insensitive' } }, { description: { contains, mode: 'insensitive' } }];
     }
     if (query.workArrangement !== undefined) {
@@ -37,8 +53,14 @@ export function jobSearchFilters(query: Record<string, unknown>): Prisma.JobWher
     const min = salary(query.salaryMin, 'salaryMin');
     const max = salary(query.salaryMax, 'salaryMax');
     if (min !== undefined && max !== undefined && min > max) validationError('Invalid salary range.');
-    if (min !== undefined) where.salaryMin = { gte: min };
-    if (max !== undefined) where.salaryMax = { lte: max };
+    const salaryConditions: Prisma.JobWhereInput[] = [];
+    if (min !== undefined) {
+        salaryConditions.push({ OR: [{ salaryMax: { gte: min } }, { salaryMax: null, salaryMin: { gte: min } }] });
+    }
+    if (max !== undefined) {
+        salaryConditions.push({ OR: [{ salaryMin: { lte: max } }, { salaryMin: null, salaryMax: { lte: max } }] });
+    }
+    if (salaryConditions.length) where.AND = salaryConditions;
     return where;
 }
 
