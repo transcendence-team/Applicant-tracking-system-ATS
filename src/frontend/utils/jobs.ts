@@ -1,6 +1,13 @@
 
 
 import { authFetch } from "@/utils/auth";
+import { apiFetch } from "@/utils/api";
+import type { JobStatus } from "@/hooks/useSocket";
+
+export type EmploymentType =
+	| "FULL_TIME"
+	| "PART_TIME"
+	| "INTERNSHIP";
 
 export type JobSkill = {
 	jobId: number;
@@ -15,33 +22,52 @@ export type JobSkill = {
 
 export type Job = {
 	id: number;
+	createdBy?: string;
 	title: string;
 	description: string | null;
 	location: string | null;
-	employmentType: string | null;
+	employmentType: EmploymentType | string | null;
 	workArrangement: "HYBRID" | "ON_SITE" | "REMOTE" | null;
+	status?: JobStatus;
 	salaryMin: number | null;
 	salaryMax: number | null;
 	publishedAt: string | null;
 	deadline: string | null;
 	createdAt: string;
+	updatedAt?: string;
 };
+
+export type JobPayload = {
+	title?: string;
+	description?: string | null;
+	location?: string | null;
+	employmentType?: EmploymentType | null;
+	workArrangement?: Job["workArrangement"];
+	status?: JobStatus;
+	salaryMin?: number | null;
+	salaryMax?: number | null;
+	publishedAt?: string | null;
+	deadline?: string | null;
+};
+
+export const EMPLOYMENT_TYPES: EmploymentType[] = [
+	"FULL_TIME",
+	"PART_TIME",
+	"INTERNSHIP",
+];
+
+export const JOB_STATUSES: JobStatus[] = ["DRAFT", "OPEN", "CLOSED", "ARCHIVED"];
 
 type JobsResponse = { items: Job[]; total: number; page: number; limit: number };
 
-export async function getJobs(): Promise<Job[]> {
+export async function getJobs(options?: { auth?: boolean }): Promise<Job[]> {
 	const jobs: Job[] = [];
 	let page = 1;
 
 	while (true) {
-		const res = await fetch(`/api/ats/jobs?page=${page}&limit=100`);
-
-		if (!res.ok) {
-			const body = await res.json().catch(() => null);
-			throw new Error(body?.message ?? `Request failed (${res.status})`);
-		}
-
-		const data: JobsResponse = await res.json();
+		const data = await apiFetch<JobsResponse>(`/api/ats/jobs?page=${page}&limit=100`, {
+			auth: options?.auth ?? false,
+		});
 		jobs.push(...data.items);
 
 		if (data.items.length === 0 || jobs.length >= data.total) break;
@@ -49,6 +75,28 @@ export async function getJobs(): Promise<Job[]> {
 	}
 
 	return jobs;
+}
+
+export async function getJobById(id: number, options?: { auth?: boolean }): Promise<Job> {
+	return apiFetch<Job>(`/api/ats/jobs/${id}`, { auth: options?.auth ?? true });
+}
+
+export async function createJob(payload: JobPayload): Promise<Job> {
+	return apiFetch<Job>("/api/ats/jobs", {
+		method: "POST",
+		body: JSON.stringify(payload),
+	});
+}
+
+export async function updateJob(id: number, payload: JobPayload): Promise<Job> {
+	return apiFetch<Job>(`/api/ats/jobs/${id}`, {
+		method: "PATCH",
+		body: JSON.stringify(payload),
+	});
+}
+
+export async function deleteJob(id: number): Promise<void> {
+	return apiFetch<void>(`/api/ats/jobs/${id}`, { method: "DELETE" });
 }
 
 export async function getJobSkills(jobId: number): Promise<JobSkill[]> {
@@ -66,7 +114,11 @@ export function formatEmploymentType(type: string): string {
 }
 
 export function formatSalary(min: number | null, max: number | null): string {
-	const k = (n: number) => `${n / 1000}k`;
+	const k = (n: number) => {
+		if (n === 0) return "0";
+		if (n < 1000) return `${n}`;
+		return `${Math.round((n / 1000) * 10) / 10}k`;
+	};
 	if (min != null && max != null) return `${k(min)}-${k(max)} MAD`;
 	if (min != null) return `From ${k(min)} MAD`;
 	if (max != null) return `Up to ${k(max)} MAD`;
@@ -80,4 +132,19 @@ export function formatPostedDate(job: Job): string {
 	if (days === 1) return "1 day ago";
 	if (days < 30) return `${days} days ago`;
 	return date.toLocaleDateString();
+}
+
+export function jobStatusBadgeStyle(status?: JobStatus): string {
+	switch (status) {
+		case "OPEN":
+			return "bg-emerald-100 text-emerald-800 border-emerald-200";
+		case "DRAFT":
+			return "bg-amber-100 text-amber-800 border-amber-200";
+		case "CLOSED":
+			return "bg-neutral-200 text-neutral-700 border-neutral-300";
+		case "ARCHIVED":
+			return "bg-purple-100 text-purple-800 border-purple-200";
+		default:
+			return "bg-neutral-100 text-neutral-700 border-neutral-200";
+	}
 }

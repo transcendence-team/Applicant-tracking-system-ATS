@@ -2,6 +2,8 @@ import Sidebar from "@/components/dashboard/Sidebar";
 import Topbar from "@/components/dashboard/Topbar";
 import { UserProvider } from "@/utils/UserContext";
 import { getServerCurrentUser } from "@/utils/serverFetch";
+import { AuthProvider } from "@/hooks/useAuth";
+import { SocketProvider } from "@/hooks/useSocket";
 
 export default async function DashboardLayout({children}: {children: React.ReactNode})
 {
@@ -9,6 +11,8 @@ export default async function DashboardLayout({children}: {children: React.React
 
 	return (
 		<UserProvider initialUser={user}>
+		<AuthProvider>
+		<SocketProvider>
 		<div className="relative flex h-screen bg-[#1A1A1A]">
 			<Topbar/>
 			<Sidebar/>
@@ -18,6 +22,8 @@ export default async function DashboardLayout({children}: {children: React.React
 				</div>
 			</div>
 		</div>
+		</SocketProvider>
+		</AuthProvider>
 		</UserProvider>
 	);
 }
