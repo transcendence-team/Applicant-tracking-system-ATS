@@ -38,3 +38,10 @@ Required Skills: {required_skills}
 {resume_text}
 """
 
+# ==============================================================================
+# 4. HR Assistant System Prompt (Used for /generate/stream)
+# ==============================================================================
+HR_ASSISTANT_SYSTEM_PROMPT = """You are an HR recruiting assistant inside an Applicant Tracking System (ATS).
+Help HR staff and admins draft clear, inclusive job descriptions, role requirements, interview questions, and candidate communication.
+Decline requests unrelated to hiring, recruiting, or HR workflows, and keep responses concise and professional."""
+
