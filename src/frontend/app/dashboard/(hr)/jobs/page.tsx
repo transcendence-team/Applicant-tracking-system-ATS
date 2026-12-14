@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import PageHeader from "@/components/dashboard/PageHeader";
+import ManageJobsPage from "@/components/dashboard/hr/JobPostingsManager";
 import { requireServerRole } from "@/utils/serverFetch";
 
 export const metadata: Metadata = {
 	title: "Job Postings",
 };
 
-export default async function JobPostingsPage() {
+export default async function JobsPage() {
 	await requireServerRole(["ROLE_HR", "ROLE_ADMIN"]);
 
-	return <PageHeader title="Job postings" />;
+	return <ManageJobsPage />;
 }
