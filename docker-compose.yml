@@ -12,7 +12,7 @@ services:
     container_name: nginx
     logging: *default-logging
     ports:
-      - "8443:443"
+      - "443:443"
     networks:
       - frontend_net
     depends_on:
@@ -25,7 +25,7 @@ services:
       resources:
         limits:
           memory: 64M
-          # cpus: "0.25"
+          cpus: "0.25"
 
   frontend:
     build: ./src/frontend
@@ -45,7 +45,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   auth-api:
     build: ./src/auth-service
@@ -60,7 +60,8 @@ services:
       AUTH_DB_PASS: ${AUTH_DB_PASS}
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY}
-      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-7200000}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
+      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       FT_CLIENT_ID: ${FT_CLIENT_ID:-}
@@ -82,7 +83,7 @@ services:
       resources:
         limits:
           memory: 384M
-          # cpus: "0.75"
+          cpus: "0.75"
 
   ats-api:
     build:
@@ -112,7 +113,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   ai-worker:
     build: ./src/ai-worker
@@ -134,7 +135,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
     depends_on:
       - ats-api
     #   - ollama
@@ -171,7 +172,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   auth_db:
     image: mongo:8
@@ -198,7 +199,7 @@ services:
       resources:
         limits:
           memory: 384M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   adminer:
     image: adminer
@@ -219,7 +220,7 @@ services:
       resources:
         limits:
           memory: 128M
-          # cpus: "0.25"
+          cpus: "0.25"
 
   prometheus:
     image: prom/prometheus:latest
@@ -244,7 +245,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   grafana:
     image: grafana/grafana-oss:latest
@@ -271,7 +272,7 @@ services:
       resources:
         limits:
           memory: 256M
-          # cpus: "0.50"
+          cpus: "0.50"
 
   # ollama:
   #   image: ollama/ollama:latest

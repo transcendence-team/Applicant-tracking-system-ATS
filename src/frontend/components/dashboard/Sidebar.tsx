@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSocket } from "@/hooks/useSocket";
+import { logout } from "@/utils/auth";
+import type { UserRole } from "@/utils/roles";
 import { useCurrentUser } from "@/utils/UserContext";
 
 type MenuItem = {
@@ -14,43 +16,50 @@ const applicantMenu: MenuItem[] = [
 	{ label: "Browse jobs", href: "/dashboard" },
 	{ label: "My applications", href: "/dashboard/myapplications" },
 	{ label: "Profile", href: "/dashboard/profile" },
-	{ label: "Notifications", href: "/dashboard/notifications", count: 11 },
+	{ label: "Notifications", href: "/dashboard/notifications" },
+];
+
+const hrViewMenu: MenuItem[] = [
+	{ label: "Job postings", href: "/dashboard/jobs" },
+	{ label: "Applications", href: "/dashboard/applications" },
+	{ label: "Candidates", href: "/dashboard/candidates" },
 ];
 
 const hrMenu: MenuItem[] = [
-	{ label: "Jobs", href: "/dashboard" },
-	{ label: "Applications", href: "/dashboard/applications" },
+	{ label: "Dashboard", href: "/dashboard" },
+	...hrViewMenu,
 	{ label: "Profile", href: "/dashboard/profile" },
 	{ label: "Notifications", href: "/dashboard/notifications" },
 ];
 
 const adminMenu: MenuItem[] = [
-	{ label: "Jobs", href: "/dashboard" },
-	{ label: "Applications", href: "/dashboard/applications" },
+	{ label: "Dashboard", href: "/dashboard" },
 	{ label: "Users", href: "/dashboard/users" },
+	{ label: "Audit logs", href: "/dashboard/audit" },
 	{ label: "Profile", href: "/dashboard/profile" },
 	{ label: "Notifications", href: "/dashboard/notifications" },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	const router = useRouter();
 	const path = usePathname();
 	const { user } = useCurrentUser();
 	const { unreadCount } = useSocket();
-	const role = user?.role ?? "ROLE_APPLICANT";
-	const menu =
+	const role = user?.role ?? initialRole ?? "ROLE_APPLICANT";
+
+	async function HandleLogout() {
+		await logout();
+		router.push("/login");
+		router.refresh();
+	}
+
+	const primaryMenu =
 		role === "ROLE_ADMIN"
 			? adminMenu
 			: role === "ROLE_HR"
 				? hrMenu
 				: applicantMenu;
-
-	function HandleLogout() {
-		document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
-		router.push("/login");
-		router.refresh();
-	}
-
+	const showHrViewSection = role === "ROLE_ADMIN";
 	const isSettings = path.startsWith("/dashboard/settings");
 
 	function renderMenuItem(item: MenuItem) {
@@ -78,12 +87,22 @@ export default function Sidebar() {
 	return (
 		<aside className="w-48 text-white p-6 flex flex-col">
 			<nav className="flex flex-col gap-4 w-fit mt-30">
-				{menu.map((item) =>
+				{primaryMenu.map((item) =>
 					item.href === "/dashboard/notifications"
 						? renderMenuItem({ ...item, count: unreadCount })
 						: renderMenuItem(item)
 				)}
 
+				{showHrViewSection && (
+					<>
+						<div className="pt-3 mt-1 border-t border-white/15">
+							<span className="text-[11px] uppercase tracking-wider text-white/40">
+								HR View
+							</span>
+						</div>
+						{hrViewMenu.map(renderMenuItem)}
+					</>
+				)}
 			</nav>
 			<div className="mt-auto flex flex-col gap-4 pt-4">
 				<Link

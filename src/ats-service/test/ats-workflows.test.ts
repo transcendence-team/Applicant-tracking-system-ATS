@@ -1,16 +1,21 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express, { type ErrorRequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
+import sharp from 'sharp';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
-import { analyticsRouter } from '../src/routes/analytics.js';
+import { avatarsRouter } from '../src/routes/avatars.js';
+import { auditLogsRouter } from '../src/routes/auditLogs.js';
+import { aiRouter } from '../src/routes/ai.js';
+import { analyticsRouter, recentActivityRouter } from '../src/routes/analytics.js';
 import { applicationsRouter } from '../src/routes/applications.js';
+import { skillsRouter } from '../src/routes/skills.js';
 import { jobsRouter } from '../src/routes/jobs.js';
 import type { UserRole } from '../src/middleware/verifyToken.js';
 import { notificationsRouter } from '../src/routes/notifications.js';
@@ -38,6 +43,7 @@ const adminUserId = randomUUID();
 const applicantAId = randomUUID();
 const applicantBId = randomUUID();
 
+let streamClosed: () => void;
 let apiServer: HttpServer;
 let workerServer: HttpServer;
 let baseUrl: string;
@@ -162,6 +168,16 @@ before(async () => {
 
     const workerApp = express();
     workerApp.use(express.json());
+    workerApp.post('/generate/stream', (req, res) => {
+        if (req.body.prompt === 'offline') return res.sendStatus(500);
+        res.type('text/event-stream');
+        res.write('data: {"token":"one"}\n\n');
+        if (req.body.prompt === 'pause') {
+            res.once('close', () => streamClosed());
+            return;
+        }
+        res.end('data: [DONE]\n\n');
+    });
     workerApp.post('/parse', (req, res) => {
         if (workerMode === 'fail') {
             res.status(500).json({ error: 'WORKER_ERROR' });
@@ -192,8 +208,13 @@ before(async () => {
 
     const app = express();
     app.use(express.json());
+    app.use('/api/ats/skills', skillsRouter);
     app.use('/api/ats/jobs', jobsRouter);
+    app.use('/api/ats/audit-logs', auditLogsRouter);
+    app.use('/api/ats/ai', aiRouter);
     app.use('/api/ats/analytics', analyticsRouter);
+    app.use('/api/ats/recent-activity', recentActivityRouter);
+    app.use('/api/ats/avatars', avatarsRouter);
     app.use('/api/ats/resumes', resumesRouter);
     app.use('/api/ats/applications', applicationsRouter);
     app.use('/api/ats/notifications', notificationsRouter);
@@ -222,6 +243,9 @@ after(async () => {
     if (createdResumeIds.length > 0) {
         await prisma.resume.deleteMany({ where: { id: { in: createdResumeIds } } });
     }
+    await prisma.notification.deleteMany({
+        where: { userId: { in: [hrUserId, otherHrUserId, adminUserId, applicantAId, applicantBId] } },
+    });
     if (uploadDir) await rm(uploadDir, { recursive: true, force: true });
     await prisma.$disconnect();
 });
@@ -238,6 +262,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const hrSocket = await connectSocket(hrUserId, 'ROLE_HR');
         const applicantSocket = await connectSocket(applicantAId, 'ROLE_APPLICANT');
 
+        const notices = collectEvents(hrSocket, 'notification:new');
         const hrJobsCreated = collectEvents(hrSocket, 'job:created');
         const applicantJobsCreated = collectEvents(applicantSocket, 'job:created');
         const hrJobsDeleted = collectEvents(hrSocket, 'job:deleted');
@@ -275,7 +300,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             token: tokenFor(hrUserId, 'ROLE_HR'),
             body: JSON.stringify({
                 title: openTitle,
-                workArrangement: 'HYBRID',
+                workArrangement: 'HYBRID', salaryMin: 500, salaryMax: 900,
                 status: 'OPEN',
                 employmentType: 'FULL_TIME',
                 location: openTitle,
@@ -328,6 +353,8 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const filters = new URLSearchParams({
             skillId: String(tsSkill.id),
             location: openTitle.toLowerCase(),
+            q: openTitle.toUpperCase(), salaryMin: '500', salaryMax: '900',
+            workArrangement: 'HYBRID', sortBy: 'title', order: 'asc',
             employmentType: 'FULL_TIME',
             status: 'OPEN',
             dateFrom: openJob.createdAt,
@@ -380,12 +407,43 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(deleted.status, 204);
         await hrJobsDeleted.waitFor(e => e.jobId === tempJobId);
+        for (const type of ['JOB_CREATED', 'JOB_UPDATED', 'JOB_DELETED'] as const) {
+            const notice = await notices.waitFor(n => n.type === type);
+            const stored = await prisma.notification.findUniqueOrThrow({ where: { id: notice.id } });
+            assert.equal(stored.type, type);
+            assert.equal(stored.userId, hrUserId);
+        }
 
         assert.equal(
             applicantJobsCreated.events.some(e => e.jobId === draftJobId),
             false,
             'Applicants must not receive DRAFT job broadcasts',
         );
+    });
+
+    it('orders real salary ties across pages and excludes nonmatching job ranges', async () => {
+        const key = randomUUID();
+        const rows = [];
+        for (const salaryMin of [900, 500, 500]) {
+            const row = await prisma.job.create({
+                data: { createdBy: hrUserId, title: 'Engineer', description: key, status: 'OPEN',
+                    workArrangement: 'REMOTE', salaryMin, salaryMax: salaryMin + 100 },
+            });
+            rows.push(row.id);
+            createdJobIds.push(row.id);
+        }
+        const path = '/api/ats/jobs?q=' + key + '&workArrangement=REMOTE&limit=1&sortBy=salaryMin';
+        for (const [page, id] of [rows[1], rows[2], rows[0]].entries()) {
+            const response = await (await api(path + '&order=asc&page=' + (page + 1))).json();
+            assert.equal(response.totalPages, 3);
+            assert.equal(response.items[0].id, id);
+        }
+        const overlapping = await (await api(path + '&order=desc&salaryMin=501')).json();
+        assert.equal(overlapping.total, 3);
+        const highest = await (await api(path + '&order=desc&salaryMin=601')).json();
+        assert.equal(highest.total, 1);
+        assert.equal(highest.items[0].id, rows[0]);
+        assert.equal((await (await api(path + '&salaryMax=499')).json()).total, 0);
     });
 
     it('enforces resume upload validation, per-user listing, and download RBAC', async () => {
@@ -569,16 +627,49 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
 
         await hrAppCreated.waitFor(e => e.applicationId === applicationAId);
         await appAAppCreated.waitFor(e => e.applicationId === applicationAId);
+        await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'NEW_APPLICANT');
+        await appANotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'APPLICATION_RECEIVED');
+
+        // Applying must NOT auto-trigger AI analysis; HR requests it manually.
+        const beforeAnalyze = await (
+            await api(`/api/ats/applications/${applicationAId}`, { token: tokenFor(hrUserId, 'ROLE_HR') })
+        ).json();
+        assert.deepEqual(beforeAnalyze.aiAnalyses, []);
+        assert.equal(hrAiStarted.events.length, 0);
+        assert.equal(
+            (await api(`/api/ats/applications/${applicationAId}/analyze`, {
+                method: 'POST',
+                token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+            })).status,
+            403,
+        );
+
+        const analyzeA = await api(`/api/ats/applications/${applicationAId}/analyze`, {
+            method: 'POST',
+            token: tokenFor(otherHrUserId, 'ROLE_HR'),
+        });
+        assert.equal(analyzeA.status, 202);
         await hrAiStarted.waitFor(e => e.applicationId === applicationAId);
         const readyPayload = await hrAiReady.waitFor(e => e.applicationId === applicationAId);
         assert.equal(readyPayload.matchScore, 92);
         assert.equal(readyPayload.skillMatches?.[0]?.skillName, 'TypeScript');
         assert.equal(readyPayload.skillMatches?.[0]?.matchType, 'EXACT');
-        await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'NEW_APPLICANT');
         await hrNotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'AI_ANALYSIS_READY');
-        await appANotifications.waitFor(n => n.applicationId === applicationAId && n.type === 'APPLICATION_RECEIVED');
 
-        // ApplicantB also applies for withdrawal & isolation checks
+        // Any HR sees it is already analyzed and cannot accidentally duplicate-run /analyze
+        const duplicateAnalyze = await api(`/api/ats/applications/${applicationAId}/analyze`, {
+            method: 'POST',
+            token: tokenFor(hrUserId, 'ROLE_HR'),
+        });
+        assert.equal(duplicateAnalyze.status, 409);
+        assert.equal((await duplicateAnalyze.json()).error, 'ALREADY_ANALYZED');
+
+        const search = '/api/ats/applications?recommendation=STRONG_MATCH&sortBy=updatedAt&order=desc';
+        const matches = await (await api(search, { token: tokenFor(hrUserId, 'ROLE_HR') })).json();
+        assert.ok(matches.items.some((item: { id: number }) => item.id === applicationAId));
+        assert.equal((await api(search, { token: tokenFor(applicantAId, 'ROLE_APPLICANT') })).status, 403);
+
+        // ApplicantB also applies for withdrawal & isolation checks, then HR manually triggers AI analysis
         const submitB = await api('/api/ats/applications', {
             method: 'POST',
             token: tokenFor(applicantBId, 'ROLE_APPLICANT'),
@@ -586,6 +677,13 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(submitB.status, 201);
         applicationBId = (await submitB.json()).id;
+        assert.equal(
+            (await api(`/api/ats/applications/${applicationBId}/analyze`, {
+                method: 'POST',
+                token: tokenFor(hrUserId, 'ROLE_HR'),
+            })).status,
+            202,
+        );
         await hrAiReady.waitFor(e => e.applicationId === applicationBId);
 
         // Move applicationA to Interview with comment; verify history redaction vs staff view
@@ -665,6 +763,8 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
 
         const failedPayload = await hrAiFailed.waitFor(e => e.analysisId === pendingAnalysis.id);
         assert.equal(failedPayload.status, 'FAILED');
+        const latest = await (await api(search + '&jobId=' + openJobId, { token: tokenFor(hrUserId, 'ROLE_HR') })).json();
+        assert.deepEqual(latest.items.map((row: { id: number }) => row.id), [applicationBId]);
         assert.equal(appAAiReady.events.length, 0, 'Applicants must never receive AI analysis events');
 
         // Notifications REST API: list, single mark-read + idempotency, ownership 404, read-all
@@ -673,7 +773,8 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(listNotifsRes.status, 200);
         const listNotifs = await listNotifsRes.json();
-        assert.equal(listNotifs.unreadCount, 2);
+        assert.equal(listNotifs.unreadCount, 3);
+        assert.equal(listNotifs.totalPages, 1);
         const firstNotifId: number = listNotifs.items[0].id;
 
         const wrongOwnerRead = await api(`/api/ats/notifications/${firstNotifId}/read`, {
@@ -702,13 +803,43 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
         });
         assert.equal(readAllRes.status, 200);
-        assert.equal((await readAllRes.json()).updatedCount, 1);
+        assert.equal((await readAllRes.json()).updatedCount, 2);
         await appANotificationRead.waitFor(e => e.all === true);
 
         const afterReadAll = await (
             await api('/api/ats/notifications', { token: tokenFor(applicantAId, 'ROLE_APPLICANT') })
         ).json();
         assert.equal(afterReadAll.unreadCount, 0);
+
+        assert.ok(listNotifs.items.some((n: { type: string }) => n.type === 'RESUME_UPLOADED'));
+        const deleted = collectEvents(applicantASocket, 'notification:deleted');
+        const path = '/api/ats/notifications/' + firstNotifId;
+        for (const [sub, expected] of [[applicantBId, 404], [applicantAId, 204], [applicantAId, 404]] as const) {
+            assert.equal((await api(path, { method: 'DELETE', token: tokenFor(sub, 'ROLE_APPLICANT') })).status, expected);
+        }
+        await deleted.waitFor(event => event.notificationId === firstNotifId);
+        assert.equal(deleted.events.length, 1);
+
+        const clearReadRes = await api('/api/ats/notifications/read', {
+            method: 'DELETE',
+            token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+        });
+        assert.equal(clearReadRes.status, 200);
+        const clearRead = await clearReadRes.json();
+        assert.equal(clearRead.deletedCount, 2);
+        assert.ok(clearRead.deletedAt);
+        await deleted.waitFor(event => event.allRead === true);
+        assert.equal(deleted.events.length, 2);
+
+        const clearReadAgain = await (await api('/api/ats/notifications/read', {
+            method: 'DELETE',
+            token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+        })).json();
+        assert.deepEqual(clearReadAgain, { deletedCount: 0, deletedAt: null });
+        assert.equal(deleted.events.length, 2);
+
+        const jobEvents = await prisma.notification.findMany({ where: { userId: hrUserId } });
+        assert.ok(jobEvents.some(n => n.type === 'JOB_CREATED'));
 
         // Withdraw applicationB, then verify terminal transition guard blocks second withdraw
         const withdrawRes = await api(`/api/ats/applications/${applicationBId}/withdraw`, {
@@ -719,6 +850,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.equal(withdrawRes.status, 200);
         assert.equal((await withdrawRes.json()).status.name, 'Withdrawn');
 
+        await hrNotifications.waitFor(n => n.type === 'APPLICATION_WITHDRAWN' && n.applicationId === applicationBId);
         const withdrawTwice = await api(`/api/ats/applications/${applicationBId}/withdraw`, {
             method: 'POST',
             token: tokenFor(applicantBId, 'ROLE_APPLICANT'),
@@ -726,5 +858,287 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(withdrawTwice.status, 409);
         assert.equal((await withdrawTwice.json()).error, 'INVALID_STATUS_TRANSITION');
+    });
+
+    it('delivers the first token before completion and cancels the worker on disconnect', { timeout: 5000 }, async () => {
+        const closed = new Promise<void>(resolve => { streamClosed = resolve; });
+        const response = await api('/api/ats/ai/stream', {
+            method: 'POST', token: tokenFor(randomUUID(), 'ROLE_HR'), body: JSON.stringify({ prompt: 'pause' }),
+        });
+        const reader = response.body!.getReader();
+        assert.match(new TextDecoder().decode((await reader.read()).value), /one/);
+        await reader.cancel();
+        await closed;
+    });
+
+    it('streams authenticated prompts and limits both AI endpoints per user', async () => {
+        const token = tokenFor(randomUUID(), 'ROLE_HR');
+        const stream = (prompt: string, auth = token) => api('/api/ats/ai/stream', {
+            method: 'POST', token: auth, body: JSON.stringify({ prompt }),
+        });
+        assert.equal((await stream('test', '')).status, 401);
+        for (const prompt of [' ', 'x\0', 'x'.repeat(4001)]) assert.equal((await stream(prompt)).status, 400);
+        assert.equal((await stream('offline')).status, 502);
+        for (let i = 0; i < 6; i++) {
+            const response = await stream('test');
+            assert.match(response.headers.get('content-type')!, /text\/event-stream/);
+            assert.equal(response.headers.get('x-accel-buffering'), 'no');
+            assert.equal(await response.text(), 'data: {"token":"one"}\n\ndata: [DONE]\n\n');
+        }
+        const retry = () => api('/api/ats/applications/999999/reanalyze', { method: 'POST', token });
+        for (let i = 0; i < 10; i++) assert.equal((await retry()).status, 404);
+        for (const limited of [await stream('test'), await retry()]) {
+            assert.equal(limited.status, 429);
+            assert.ok(Number(limited.headers.get('retry-after')) > 0);
+            assert.equal((await limited.json()).error, 'RATE_LIMIT_EXCEEDED');
+        }
+        assert.equal((await stream('test', tokenFor(applicantBId, 'ROLE_APPLICANT'))).status, 403);
+        assert.equal((await stream('test', tokenFor(randomUUID(), 'ROLE_ADMIN'))).status, 200);
+    });
+
+    function createSkill(name: unknown, token?: string) {
+        return api('/api/ats/skills', { method: 'POST', token, body: JSON.stringify({ name }) });
+    }
+
+    it('requires staff authorization and validates skill names before writing', async () => {
+        const hr = tokenFor(hrUserId, 'ROLE_HR');
+        assert.equal((await createSkill('TypeScript')).status, 401);
+        assert.equal((await createSkill('TypeScript', tokenFor(applicantAId, 'ROLE_APPLICANT'))).status, 403);
+        for (const name of [undefined, null, 123, {}, ['SQL'], '', ' \t ', 'A\0B', 'x'.repeat(101)]) {
+            const response = await createSkill(name, hr);
+            assert.equal(response.status, 400);
+            assert.equal((await response.json()).error, 'VALIDATION_FAILED');
+        }
+        const duplicate = await createSkill('  tYpEsCrIpT  ', hr);
+        assert.equal(duplicate.status, 409);
+        assert.equal((await duplicate.json()).error, 'SKILL_EXISTS');
+    });
+
+    it('lets staff create catalog skills and attach them to jobs', async t => {
+        const hr = tokenFor(hrUserId, 'ROLE_HR');
+        for (const [userId, role] of [[adminUserId, 'ROLE_ADMIN'], [hrUserId, 'ROLE_HR']] as const) {
+            const name = ('C++ ' + randomUUID()).padEnd(100, 'x');
+            const response = await createSkill(name, tokenFor(userId, role));
+            assert.equal(response.status, 201);
+            const skill = await response.json();
+            assert.ok(Number.isInteger(skill.id) && skill.id > 0);
+            t.after(async () => {
+                await prisma.jobSkill.deleteMany({ where: { jobId: draftJobId, skillId: skill.id } });
+                await prisma.skill.delete({ where: { id: skill.id } });
+            });
+            assert.deepEqual(skill, { id: skill.id, name });
+            const preceding = await prisma.skill.count({ where: { name: { lt: name } } });
+            const catalog = await (await api('/api/ats/skills?limit=1&page=' + (preceding + 1), { token: hr })).json();
+            assert.deepEqual(catalog.items, [skill]);
+            const attached = await api('/api/ats/jobs/' + draftJobId + '/skills', {
+                method: 'POST', token: hr, body: JSON.stringify({ skillId: skill.id, isRequired: true }),
+            });
+            assert.equal(attached.status, 201);
+            assert.deepEqual((await attached.json()).skill, skill);
+            const where = { entityType: 'skill', entityId: skill.id, userId };
+            const logs = await prisma.auditLog.findMany({ where: { ...where, action: 'SKILL_CREATED' } });
+            assert.equal(logs.length, 1);
+            assert.deepEqual(logs[0].newValues, { name });
+            assert.equal(await prisma.activityEvent.count({ where: { ...where, eventType: 'SKILL_CREATED' } }), 1);
+        }
+    });
+
+    it('trims skill names and creates only one row for concurrent case variants', async t => {
+        const name = 'API-' + randomUUID();
+        const responses = await Promise.all([
+            createSkill(' ' + name, tokenFor(hrUserId, 'ROLE_HR')),
+            createSkill(name.toLowerCase() + ' ', tokenFor(adminUserId, 'ROLE_ADMIN')),
+        ]);
+        t.after(async () => {
+            await prisma.skill.deleteMany({ where: { name: { equals: name, mode: 'insensitive' } } });
+        });
+        assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+        assert.equal((await responses.find(r => r.status === 409)!.json()).error, 'SKILL_EXISTS');
+        const skill = await responses.find(r => r.status === 201)!.json();
+        assert.equal(skill.name.toLowerCase(), name.toLowerCase());
+        const rows = await prisma.skill.findMany({ where: { name: { equals: name, mode: 'insensitive' } } });
+        assert.deepEqual(rows, [skill]);
+    });
+
+    it('keeps audit data private and paginates recent staff activity deterministically', async () => {
+        const admin = tokenFor(adminUserId, 'ROLE_ADMIN');
+        const hr = tokenFor(hrUserId, 'ROLE_HR');
+        const applicant = tokenFor(applicantAId, 'ROLE_APPLICANT');
+        const audit = '/api/ats/audit-logs';
+        const feed = '/api/ats/recent-activity';
+        for (const path of [audit, feed]) {
+            assert.equal((await api(path)).status, 401);
+            assert.equal((await api(path, { token: applicant })).status, 403);
+            for (const query of ['limit=101', 'dateFrom=2026-02-30', 'dateFrom=2026-02-01&dateTo=2026-01-01']) {
+                assert.equal((await api(path + '?' + query, { token: admin })).status, 400);
+            }
+        }
+        for (const query of ['jobId=0', 'eventType=', 'entityType=x&entityType=y']) {
+            assert.equal((await api(feed + '?' + query, { token: hr })).status, 400);
+        }
+
+        const action = randomUUID();
+        const userId = randomUUID();
+        const fields = { entityType: 'job', userId };
+        try {
+            for (const [entityId, timestamp] of ['23:59:59.999', '23:59:59.999', '00:00:00.000'].entries()) {
+                const day = entityId === 2 ? '02' : '01';
+                const data = { ...fields, entityId, createdAt: new Date('2026-05-' + day + 'T' + timestamp + 'Z') };
+                await prisma.auditLog.create({ data: { ...data, action, newValues: { private: true } } });
+                await prisma.activityEvent.create({
+                    data: { ...data, eventType: action, jobId: openJobId, metadata: { private: true } },
+                });
+            }
+            const filters = '&entityType=job&dateFrom=2026-05-01&dateTo=2026-05-01&limit=1';
+            for (const [path, token] of [
+                [audit + '?action=' + action + '&userId=' + userId, admin],
+                [feed + '?eventType=' + action + '&jobId=' + openJobId, hr],
+            ]) {
+                for (const page of [1, 2, 3]) {
+                    const response = await api(path + filters + '&page=' + page, { token });
+                    assert.equal(response.status, 200);
+                    const result = await response.json();
+                    assert.equal(result.total, 2);
+                    assert.equal(result.totalPages, 2);
+                    assert.equal(result.page, page);
+                    if (page === 3) {
+                        assert.deepEqual(result.items, []);
+                        continue;
+                    }
+                    const item = result.items[0];
+                    assert.equal(item.entityId, 2 - page);
+                    if (token === hr) {
+                        assert.deepEqual(Object.keys(item).sort(), ['createdAt', 'entityId', 'entityType', 'eventType', 'id', 'jobId']);
+                    } else {
+                        assert.deepEqual(item.newValues, { private: true });
+                    }
+                }
+            }
+            const otherJob = await api(feed + '?eventType=' + action + '&jobId=' + draftJobId, { token: admin });
+            assert.equal(otherJob.status, 200);
+            assert.equal((await otherJob.json()).total, 0);
+        } finally {
+            await prisma.activityEvent.deleteMany({ where: { eventType: action } });
+            await prisma.auditLog.deleteMany({ where: { action } });
+        }
+    });
+
+    it('restricts audit records to admins and scopes analytics to a job', async () => {
+        const path = '/api/ats/audit-logs';
+        const token = tokenFor(adminUserId, 'ROLE_ADMIN');
+        assert.equal((await api(path)).status, 401);
+        assert.equal((await api(path, { token: tokenFor(hrUserId, 'ROLE_HR') })).status, 403);
+        for (const query of ['userId=bad', 'action=', 'dateFrom=bad', 'page=0']) {
+            assert.equal((await api(path + '?' + query, { token })).status, 400);
+        }
+        const filter = '?action=JOB_CREATED&entityType=job&userId=' + hrUserId + '&limit=1&dateFrom=2000-01-01';
+        const page = await (await api(path + filter, { token })).json();
+        assert.equal(page.items.length, 1);
+        assert.ok(page.totalPages >= 2);
+        assert.equal(page.items[0].userId, hrUserId);
+        assert.equal(page.items[0].action, 'JOB_CREATED');
+        const next = await (await api(path + filter + '&page=2', { token })).json();
+        assert.notEqual(next.items[0].id, page.items[0].id);
+        const summary = await (await api('/api/ats/analytics?jobId=' + openJobId, { token })).json();
+        assert.equal(summary.dailyApplications.reduce((n: number, row: { count: number }) => n + row.count, 0), 2);
+        assert.deepEqual(summary.recommendations, [{ recommendation: 'STRONG_MATCH', count: 1 }]);
+        assert.ok(summary.recentActivity.every((row: { jobId: number }) => row.jobId === openJobId));
+        assert.ok(summary.recentActivity.some((row: { eventType: string }) => row.eventType === 'AI_ANALYSIS_COMPLETED'));
+        assert.equal((await api('/api/ats/analytics', { token })).status, 200);
+    });
+
+    it('restricts resume deletion, detaches applications, and removes PDFs from disk', async () => {
+        const token = tokenFor(applicantAId, 'ROLE_APPLICANT');
+        const admin = tokenFor(adminUserId, 'ROLE_ADMIN');
+        const upload = await api('/api/ats/resumes', { method: 'POST', token, body: pdfForm('unused.pdf') });
+        const unused = (await upload.json()).resume.id;
+        createdResumeIds.push(unused);
+        for (const id of [unused, resumeAId]) {
+            const row = await prisma.resume.findUniqueOrThrow({ where: { id } });
+            const path = '/api/ats/resumes/' + id;
+            for (const denied of [tokenFor(applicantBId, 'ROLE_APPLICANT'), tokenFor(hrUserId, 'ROLE_HR')]) {
+                assert.equal((await api(path, { method: 'DELETE', token: denied })).status, 404);
+            }
+            assert.equal((await api(path, { method: 'DELETE', token: id === unused ? admin : token })).status, 204);
+            assert.equal((await api(path, { method: 'DELETE', token })).status, 404);
+            assert.equal((await api(path + '/download', { token: admin })).status, 404);
+            const file = join(uploadDir, row.storagePath);
+            await assert.rejects(access(file), { code: 'ENOENT' });
+            assert.equal(await prisma.resumeExtraction.count({ where: { resumeId: id } }), 0);
+        }
+        const appAfter = await prisma.application.findUniqueOrThrow({ where: { id: applicationAId } });
+        assert.equal(appAfter.resumeId, null);
+        assert.equal((await (await api('/api/ats/resumes', { token })).json()).items.length, 0);
+        assert.equal(await prisma.notification.count({ where: { userId: applicantAId, type: 'RESUME_DELETED' } }), 2);
+        assert.equal((await api('/api/ats/applications/' + applicationAId + '/reanalyze', {
+            method: 'POST', token: admin,
+        })).status, 400);
+    });
+
+    it('deletes an unused resume once across concurrent requests and prevents reuse', async () => {
+        const userId = randomUUID();
+        const token = tokenFor(userId, 'ROLE_APPLICANT');
+        const upload = await api('/api/ats/resumes', { method: 'POST', token, body: pdfForm('concurrent.pdf') });
+        assert.equal(upload.status, 201);
+        const id = (await upload.json()).resume.id;
+        createdResumeIds.push(id);
+        const path = '/api/ats/resumes/' + id;
+        assert.equal((await api(path, { method: 'DELETE' })).status, 401);
+        assert.equal((await api('/api/ats/resumes/0', { method: 'DELETE', token })).status, 400);
+        const remove = () => api(path, { method: 'DELETE', token });
+        const results = await Promise.all([remove(), remove()]);
+        assert.deepEqual(results.map(r => r.status).sort(), [204, 404]);
+        const row = await prisma.resume.findUniqueOrThrow({ where: { id } });
+        assert.ok(row.deletedAt);
+        await assert.rejects(access(join(uploadDir, row.storagePath)), { code: 'ENOENT' });
+        assert.equal(await prisma.auditLog.count({ where: { userId, entityId: id, action: 'RESUME_DELETED' } }), 1);
+        assert.equal(await prisma.notification.count({ where: { userId, type: 'RESUME_DELETED' } }), 1);
+        assert.equal((await api('/api/ats/applications', {
+            method: 'POST', token, body: JSON.stringify({ jobId: openJobId, resumeId: id }),
+        })).status, 404);
+        await prisma.notification.deleteMany({ where: { userId } });
+    });
+
+    it('validates avatar signatures, size, replacement and ownership', async () => {
+        const path = '/api/ats/avatars';
+        const token = tokenFor(applicantAId, 'ROLE_APPLICANT');
+        for (const method of ['GET', 'POST', 'DELETE']) {
+            assert.equal((await api(path, { method })).status, 401);
+        }
+        async function send(data: Uint8Array<ArrayBuffer>, type: string) {
+            const body = new FormData();
+            body.set('file', new Blob([data], { type }), 'image');
+            return api(path, { method: 'POST', token, body });
+        }
+        assert.equal((await api(path, { method: 'POST', token })).status, 400);
+        assert.equal((await send(Buffer.from('fake'), 'image/png')).status, 415);
+        assert.equal((await send(new Uint8Array(5242881), 'image/png')).status, 413);
+        let lastAvatarBytes: Buffer | undefined;
+        for (const [type, signature] of [['image/png', '89504e470d0a1a0a'], ['image/jpeg', 'ffd8ff'], ['image/webp', '524946460000000057454250']]) {
+            assert.equal((await send(Buffer.from(signature, 'hex'), type)).status, 415);
+            const image = sharp({ create: { width: 32, height: 32, channels: 3, background: '#159876' } });
+            const data = await (type === 'image/png' ? image.png() : type === 'image/jpeg' ? image.jpeg() : image.webp()).toBuffer();
+            assert.equal((await send(data, type)).status, 201);
+            assert.equal((await send(data, type === 'image/png' ? 'image/jpeg' : 'image/png')).status, 415);
+            assert.equal((await send(data.subarray(0, data.length / 2), type)).status, 415);
+            const response = await api(path, { token });
+            assert.equal(response.headers.get('content-type'), type);
+            assert.deepEqual(Buffer.from(await response.arrayBuffer()), data);
+            lastAvatarBytes = data;
+        }
+        const other = tokenFor(applicantBId, 'ROLE_APPLICANT');
+        const hr = tokenFor(hrUserId, 'ROLE_HR');
+        assert.equal((await api(path + '/not-a-uuid', { token: hr })).status, 400);
+        assert.equal((await api(path + '/' + applicantAId, { token: other })).status, 403);
+        const staffView = await api(path + '/' + applicantAId, { token: hr });
+        assert.equal(staffView.status, 200);
+        assert.deepEqual(Buffer.from(await staffView.arrayBuffer()), lastAvatarBytes);
+        assert.equal((await api(path + '/' + applicantBId, { token: hr })).status, 404);
+        assert.equal((await api(path, { token: other })).status, 404);
+        assert.equal((await api(path, { method: 'DELETE', token: other })).status, 404);
+        assert.equal((await api(path, { method: 'DELETE', token })).status, 204);
+        await assert.rejects(access(join(uploadDir, 'avatars', applicantAId)), { code: 'ENOENT' });
+        assert.equal((await api(path, { method: 'DELETE', token })).status, 404);
+        assert.equal((await api(path, { token })).status, 404);
     });
 });
