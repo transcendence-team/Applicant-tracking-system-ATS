@@ -241,6 +241,9 @@ after(async () => {
     if (createdResumeIds.length > 0) {
         await prisma.resume.deleteMany({ where: { id: { in: createdResumeIds } } });
     }
+    await prisma.notification.deleteMany({
+        where: { userId: { in: [hrUserId, otherHrUserId, adminUserId, applicantAId, applicantBId] } },
+    });
     if (uploadDir) await rm(uploadDir, { recursive: true, force: true });
     await prisma.$disconnect();
 });
@@ -257,6 +260,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const hrSocket = await connectSocket(hrUserId, 'ROLE_HR');
         const applicantSocket = await connectSocket(applicantAId, 'ROLE_APPLICANT');
 
+        const notices = collectEvents(hrSocket, 'notification:new');
         const hrJobsCreated = collectEvents(hrSocket, 'job:created');
         const applicantJobsCreated = collectEvents(applicantSocket, 'job:created');
         const hrJobsDeleted = collectEvents(hrSocket, 'job:deleted');
@@ -401,12 +405,41 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(deleted.status, 204);
         await hrJobsDeleted.waitFor(e => e.jobId === tempJobId);
+        for (const type of ['JOB_CREATED', 'JOB_UPDATED', 'JOB_DELETED'] as const) {
+            const notice = await notices.waitFor(n => n.type === type);
+            const stored = await prisma.notification.findUniqueOrThrow({ where: { id: notice.id } });
+            assert.equal(stored.type, type);
+            assert.equal(stored.userId, hrUserId);
+        }
 
         assert.equal(
             applicantJobsCreated.events.some(e => e.jobId === draftJobId),
             false,
             'Applicants must not receive DRAFT job broadcasts',
         );
+    });
+
+    it('orders real salary ties across pages and excludes nonmatching job ranges', async () => {
+        const key = randomUUID();
+        const rows = [];
+        for (const salaryMin of [900, 500, 500]) {
+            const row = await prisma.job.create({
+                data: { createdBy: hrUserId, title: 'Engineer', description: key, status: 'OPEN',
+                    workArrangement: 'REMOTE', salaryMin, salaryMax: salaryMin + 100 },
+            });
+            rows.push(row.id);
+            createdJobIds.push(row.id);
+        }
+        const path = '/api/ats/jobs?q=' + key + '&workArrangement=REMOTE&limit=1&sortBy=salaryMin';
+        for (const [page, id] of [rows[1], rows[2], rows[0]].entries()) {
+            const response = await (await api(path + '&order=asc&page=' + (page + 1))).json();
+            assert.equal(response.totalPages, 3);
+            assert.equal(response.items[0].id, id);
+        }
+        const highest = await (await api(path + '&order=desc&salaryMin=501')).json();
+        assert.equal(highest.total, 1);
+        assert.equal(highest.items[0].id, rows[0]);
+        assert.equal((await (await api(path + '&salaryMax=599')).json()).total, 0);
     });
 
     it('enforces resume upload validation, per-user listing, and download RBAC', async () => {
@@ -691,6 +724,8 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
 
         const failedPayload = await hrAiFailed.waitFor(e => e.analysisId === pendingAnalysis.id);
         assert.equal(failedPayload.status, 'FAILED');
+        const latest = await (await api(search + '&jobId=' + openJobId, { token: tokenFor(hrUserId, 'ROLE_HR') })).json();
+        assert.deepEqual(latest.items.map((row: { id: number }) => row.id), [applicationBId]);
         assert.equal(appAAiReady.events.length, 0, 'Applicants must never receive AI analysis events');
 
         // Notifications REST API: list, single mark-read + idempotency, ownership 404, read-all
