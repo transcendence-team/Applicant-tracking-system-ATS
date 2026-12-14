@@ -2,27 +2,19 @@ import { EmploymentType, WorkArrangement } from './generated/prisma/enums.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { parseEnumValue, parseSalary, parseQueryPositiveInt, parseRequiredText, validationError } from './utils/validation.js';
 
-export function searchOrder<F extends string>(
+type SortValue<IsNullable extends boolean> =
+    IsNullable extends true ? 'asc' | 'desc' | { sort: 'asc' | 'desc'; nulls: 'last' } : 'asc' | 'desc';
+
+export function searchOrder<F extends string, N extends F = never>(
     query: Record<string, unknown>,
     fields: readonly F[],
-): { id: 'desc' } | Array<{ [K in F]?: 'asc' | 'desc' } | { id: 'asc' | 'desc' }>;
-export function searchOrder<F extends string, N extends F>(
-    query: Record<string, unknown>,
-    fields: readonly F[],
-    nullableFields: ReadonlySet<N>,
-): { id: 'desc' } | Array<{
-    [K in F]?: K extends N ? 'asc' | 'desc' | { sort: 'asc' | 'desc'; nulls: 'last' } : 'asc' | 'desc';
-} | { id: 'asc' | 'desc' }>;
-export function searchOrder(
-    query: Record<string, unknown>,
-    fields: readonly string[],
-    nullableFields?: ReadonlySet<string>,
-) {
+    nullableFields?: ReadonlySet<N>,
+): { id: 'desc' } | Array<{ [K in F]?: SortValue<K extends N ? true : false> } | { id: 'asc' | 'desc' }> {
     if (query.sortBy === undefined && query.order === undefined) return { id: 'desc' as const };
     const key = parseEnumValue(query.sortBy ?? fields[0], fields, 'sortBy');
     const direction = parseEnumValue(query.order ?? 'desc', ['asc', 'desc'] as const, 'order');
-    const primary = nullableFields?.has(key) ? { sort: direction, nulls: 'last' as const } : direction;
-    return [{ [key]: primary }, { id: direction }];
+    const primary = nullableFields?.has(key as N) ? { sort: direction, nulls: 'last' as const } : direction;
+    return [{ [key]: primary } as { [K in F]?: SortValue<K extends N ? true : false> }, { id: direction }];
 }
 
 function salary(value: unknown, field: string) {
