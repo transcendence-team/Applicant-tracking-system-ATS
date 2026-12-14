@@ -22,7 +22,8 @@ public class AuthToken implements Persistable<UUID> {
 
     public enum TokenType {
         EMAIL_VERIFICATION,
-        PASSWORD_RESET
+        PASSWORD_RESET,
+        REFRESH
     }
 
     @Id

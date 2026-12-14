@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Sidebar from "@/components/dashboard/Sidebar";
 import Topbar from "@/components/dashboard/Topbar";
 import { UserProvider } from "@/utils/UserContext";
@@ -5,9 +6,20 @@ import { getServerCurrentUser } from "@/utils/serverFetch";
 import { AuthProvider } from "@/hooks/useAuth";
 import { SocketProvider } from "@/hooks/useSocket";
 
-export default async function DashboardLayout({children}: {children: React.ReactNode})
-{
-	const user = await getServerCurrentUser();
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+	const [session, user] = await Promise.all([
+		getServerSession(),
+		getServerCurrentUser(),
+	]);
+
+	if (user) {
+		if (user.active === false) {
+			redirect("/session/clear");
+		}
+		if (user.role && user.role !== session.role) {
+			redirect("/session/refresh");
+		}
+	}
 
 	return (
 		<UserProvider initialUser={user}>

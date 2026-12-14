@@ -1,11 +1,11 @@
 import type { Prisma } from './generated/prisma/client.js';
 
 interface Activity {
-    userId: string;
+    userId: string | null;
     action: string;
-    entityType: 'job' | 'application';
+    entityType: 'job' | 'application' | 'resume' | 'skill';
     entityId: number;
-    jobId: number;
+    jobId?: number;
     oldValues?: Prisma.InputJsonObject;
     newValues?: Prisma.InputJsonObject;
     metadata?: Prisma.InputJsonObject;

@@ -5,6 +5,7 @@ import com.ats.auth.document.User;
 import com.ats.auth.repository.AuthTokenRepository;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.TokenService;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -21,6 +23,9 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.time.Duration;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -60,6 +65,15 @@ class AuthServiceApplicationTests {
 
     private static String extractJsonField(String json, String field) {
         return json.split("\"" + field + "\":\"")[1].split("\"")[0];
+    }
+
+    private static String extractSetCookieValue(MvcResult result, String name) {
+        String prefix = name + "=";
+        return result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
+                .filter(header -> header.startsWith(prefix))
+                .findFirst()
+                .map(header -> header.substring(prefix.length()).split(";", 2)[0])
+                .orElse("");
     }
 
     @Test
@@ -651,6 +665,243 @@ class AuthServiceApplicationTests {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(content().string("User deleted successfully"));
+
+        authTokenRepository.deleteAll();
+    }
+
+    @Test
+    @Order(30)
+    void refreshTokenRotationReplayAndLogout() throws Exception {
+        User existing = userRepository.findByEmail("refresh@example.com");
+        if (existing != null) {
+            userRepository.delete(existing);
+        }
+
+        // Missing cookie returns 401
+        mockMvc.perform(post("/api/auth/refresh"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "firstName": "Ref",
+                                  "lastName": "Resh",
+                                  "email": "refresh@example.com",
+                                  "password": "refreshPassword123"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "refresh@example.com",
+                                  "password": "refreshPassword123"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refreshToken=")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Secure")))
+                .andReturn();
+
+        String firstRefreshToken = extractSetCookieValue(loginResult, TokenService.REFRESH_COOKIE_NAME);
+        assertFalse(firstRefreshToken.isBlank());
+
+        // Valid refresh rotates the refresh token and returns a new access token
+        MvcResult refreshResult = mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, firstRefreshToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andReturn();
+
+        String secondRefreshToken = extractSetCookieValue(refreshResult, TokenService.REFRESH_COOKIE_NAME);
+        assertFalse(secondRefreshToken.isBlank());
+        assertNotEquals(firstRefreshToken, secondRefreshToken);
+
+        // Replaying the consumed first refresh token must fail with 401 and clear cookie
+        mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, firstRefreshToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        // Logout revokes the active refresh token and clears cookie
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, secondRefreshToken)))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Logged out successfully"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, secondRefreshToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+    }
+
+    @Test
+    @Order(31)
+    void refreshPicksUpUpdatedRoleAfterAdminPromotion() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "refresh@example.com",
+                                  "password": "refreshPassword123"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String oldAccessToken = extractJsonField(loginResult.getResponse().getContentAsString(), "accessToken");
+        String refreshToken = extractSetCookieValue(loginResult, TokenService.REFRESH_COOKIE_NAME);
+
+        // Old token has ROLE_APPLICANT -> 403 on admin endpoint
+        mockMvc.perform(get("/api/auth/users")
+                        .header("Authorization", "Bearer " + oldAccessToken))
+                .andExpect(status().isForbidden());
+
+        // Admin promotes user to ROLE_ADMIN
+        User refreshUser = userRepository.findByEmail("refresh@example.com");
+        mockMvc.perform(patch("/api/auth/users/" + refreshUser.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "role": "ROLE_ADMIN"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ROLE_ADMIN"));
+
+        // Refreshing yields a new JWT carrying ROLE_ADMIN
+        MvcResult refreshResult = mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, refreshToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andReturn();
+
+        String newAccessToken = extractJsonField(refreshResult.getResponse().getContentAsString(), "accessToken");
+
+        mockMvc.perform(get("/api/auth/users")
+                        .header("Authorization", "Bearer " + newAccessToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @Order(32)
+    void passwordChangeAndResetRevokeRefreshTokens() throws Exception {
+        MvcResult login1 = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "refresh@example.com",
+                                  "password": "refreshPassword123"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String access1 = extractJsonField(login1.getResponse().getContentAsString(), "accessToken");
+        String refresh1 = extractSetCookieValue(login1, TokenService.REFRESH_COOKIE_NAME);
+
+        mockMvc.perform(post("/api/auth/change-password")
+                        .header("Authorization", "Bearer " + access1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "currentPassword": "refreshPassword123",
+                                  "newPassword": "changedPassword456"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        // Refresh token issued before password change must be revoked
+        mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, refresh1)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+
+        // Login with changed password, then reset password
+        MvcResult login2 = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "refresh@example.com",
+                                  "password": "changedPassword456"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String refresh2 = extractSetCookieValue(login2, TokenService.REFRESH_COOKIE_NAME);
+        User refreshUser = userRepository.findByEmail("refresh@example.com");
+        String resetToken = tokenService.createToken(
+                refreshUser.getId(),
+                AuthToken.TokenType.PASSWORD_RESET,
+                Duration.ofMinutes(30)
+        );
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "token": "%s",
+                                  "newPassword": "resetPassword789"
+                                }
+                                """.formatted(resetToken)))
+                .andExpect(status().isOk());
+
+        // Refresh token issued before password reset must be revoked
+        mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, refresh2)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+    }
+
+    @Test
+    @Order(33)
+    void adminDisableRevokesRefreshTokensAndCleanup() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "refresh@example.com",
+                                  "password": "resetPassword789"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String refreshToken = extractSetCookieValue(loginResult, TokenService.REFRESH_COOKIE_NAME);
+        User refreshUser = userRepository.findByEmail("refresh@example.com");
+
+        mockMvc.perform(patch("/api/auth/users/" + refreshUser.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "active": false
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        // Disabled user's refresh token was revoked -> 401
+        mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, refreshToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+
+        // Cleanup
+        mockMvc.perform(delete("/api/auth/users/" + refreshUser.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
 
         authTokenRepository.deleteAll();
     }

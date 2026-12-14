@@ -32,7 +32,7 @@ const adminMenu: MenuItem[] = [
 	{ label: "Notifications", href: "/dashboard/notifications" },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	const router = useRouter();
 	const path = usePathname();
 	const { user } = useCurrentUser();
@@ -45,8 +45,8 @@ export default function Sidebar() {
 				? hrMenu
 				: applicantMenu;
 
-	function HandleLogout() {
-		document.cookie = "token=; path=/; max-age=0; SameSite=Lax; Secure";
+	async function HandleLogout() {
+		await logout();
 		router.push("/login");
 		router.refresh();
 	}
