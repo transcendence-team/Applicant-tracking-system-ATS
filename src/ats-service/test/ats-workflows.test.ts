@@ -438,10 +438,12 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             assert.equal(response.totalPages, 3);
             assert.equal(response.items[0].id, id);
         }
-        const highest = await (await api(path + '&order=desc&salaryMin=501')).json();
+        const overlapping = await (await api(path + '&order=desc&salaryMin=501')).json();
+        assert.equal(overlapping.total, 3);
+        const highest = await (await api(path + '&order=desc&salaryMin=601')).json();
         assert.equal(highest.total, 1);
         assert.equal(highest.items[0].id, rows[0]);
-        assert.equal((await (await api(path + '&salaryMax=599')).json()).total, 0);
+        assert.equal((await (await api(path + '&salaryMax=499')).json()).total, 0);
     });
 
     it('enforces resume upload validation, per-user listing, and download RBAC', async () => {
