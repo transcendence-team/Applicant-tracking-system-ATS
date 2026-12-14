@@ -1072,8 +1072,10 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             body.set('file', new Blob([data], { type }), 'image');
             return api(path, { method: 'POST', token, body });
         }
+        assert.equal((await api(path, { method: 'POST', token })).status, 400);
         assert.equal((await send(Buffer.from('fake'), 'image/png')).status, 415);
         assert.equal((await send(new Uint8Array(5242881), 'image/png')).status, 413);
+        let lastAvatarBytes: Buffer | undefined;
         for (const [type, signature] of [['image/png', '89504e470d0a1a0a'], ['image/jpeg', 'ffd8ff'], ['image/webp', '524946460000000057454250']]) {
             assert.equal((await send(Buffer.from(signature, 'hex'), type)).status, 415);
             const image = sharp({ create: { width: 32, height: 32, channels: 3, background: '#159876' } });
@@ -1084,8 +1086,16 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             const response = await api(path, { token });
             assert.equal(response.headers.get('content-type'), type);
             assert.deepEqual(Buffer.from(await response.arrayBuffer()), data);
+            lastAvatarBytes = data;
         }
         const other = tokenFor(applicantBId, 'ROLE_APPLICANT');
+        const hr = tokenFor(hrUserId, 'ROLE_HR');
+        assert.equal((await api(path + '/not-a-uuid', { token: hr })).status, 400);
+        assert.equal((await api(path + '/' + applicantAId, { token: other })).status, 403);
+        const staffView = await api(path + '/' + applicantAId, { token: hr });
+        assert.equal(staffView.status, 200);
+        assert.deepEqual(Buffer.from(await staffView.arrayBuffer()), lastAvatarBytes);
+        assert.equal((await api(path + '/' + applicantBId, { token: hr })).status, 404);
         assert.equal((await api(path, { token: other })).status, 404);
         assert.equal((await api(path, { method: 'DELETE', token: other })).status, 404);
         assert.equal((await api(path, { method: 'DELETE', token })).status, 204);
