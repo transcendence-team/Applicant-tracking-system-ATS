@@ -5,6 +5,7 @@ import cors from "cors";
 import { errorHandler } from './middleware/errorHandler.js';
 import { verifyToken, AuthRequest } from './middleware/verifyToken.js';
 import { avatarsRouter } from './routes/avatars.js';
+import { auditLogsRouter } from './routes/auditLogs.js';
 import { analyticsRouter } from './routes/analytics.js';
 import { applicationsRouter } from './routes/applications.js';
 import { jobsRouter } from './routes/jobs.js';
@@ -26,6 +27,7 @@ app.use(cors({
 app.get('/metrics', metricsHandler);
 app.use('/api/ats/jobs', jobsRouter);
 app.use('/api/ats/skills', skillsRouter);
+app.use('/api/ats/audit-logs', auditLogsRouter);
 app.use('/api/ats/analytics', analyticsRouter);
 app.use('/api/ats/avatars', avatarsRouter);
 app.use('/api/ats/resumes', resumesRouter);

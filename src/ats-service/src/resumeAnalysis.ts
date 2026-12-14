@@ -1,3 +1,4 @@
+import { recordActivity } from './activity.js';
 import { resolve } from 'node:path';
 import { Recommendation, SkillMatchType } from './generated/prisma/enums.js';
 import type { Prisma, Resume } from './generated/prisma/client.js';
@@ -97,6 +98,10 @@ export async function analyzeApplication(analysisId: number, applicationId: numb
                     },
                 },
                 include: { skillMatches: { include: { skill: true } } },
+            });
+            await recordActivity(tx, {
+                userId: null, entityType: 'application', entityId: applicationId, jobId: job.id,
+                action: 'AI_ANALYSIS_COMPLETED', metadata: { analysisId },
             });
             const recipients = new Set([job.createdBy, ...job.recruiters.map(({ userId }) => userId)]);
             const notifications = await tx.notification.createManyAndReturn({
