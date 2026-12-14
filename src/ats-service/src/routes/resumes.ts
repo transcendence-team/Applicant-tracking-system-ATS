@@ -1,5 +1,4 @@
 import { recordActivity } from '../activity.js';
-import { publishNotifications } from '../notifications.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, chmod, mkdir, open, unlink } from 'node:fs/promises';
@@ -10,6 +9,7 @@ import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { parsePositiveInt, requireApplicant } from '../utils/validation.js';
+import { publishNotifications } from '../websocket/events.js';
 import { isStaffRole } from '../websocket/handlers.js';
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024;

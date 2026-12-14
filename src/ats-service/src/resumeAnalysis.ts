@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { Recommendation, SkillMatchType } from './generated/prisma/enums.js';
 import type { Prisma, Resume } from './generated/prisma/client.js';
 import { prisma } from './prisma.js';
-import { emitAiAnalysisEvent, emitNotification } from './websocket/events.js';
+import { emitAiAnalysisEvent, publishNotifications } from './websocket/events.js';
 
 type AnalysisJob = Prisma.JobGetPayload<{
     include: { skills: { include: { skill: true } }; recruiters: true };
@@ -143,7 +143,5 @@ export async function analyzeApplication(analysisId: number, applicationId: numb
         })),
         timestamp: completed.analysis.completedAt!.toISOString(),
     });
-    for (const notification of completed.notifications) {
-        emitNotification({ ...notification, createdAt: notification.createdAt.toISOString() });
-    }
+    publishNotifications(completed.notifications);
 }

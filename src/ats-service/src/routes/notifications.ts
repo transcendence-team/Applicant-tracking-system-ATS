@@ -22,7 +22,7 @@ notificationsRouter.get('/', async (req: AuthRequest, res) => {
         prisma.notification.count({ where }),
         prisma.notification.count({ where: { ...where, isRead: false } }),
     ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, unreadCount, page, limit });
+    res.json({ items, total, unreadCount, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 notificationsRouter.patch('/read-all', async (req: AuthRequest, res) => {
@@ -54,6 +54,14 @@ notificationsRouter.patch('/:id/read', async (req: AuthRequest, res) => {
 
     if (updated) emitNotificationRead(userId, { notificationId: id, readAt });
     res.json(notification);
+});
+
+notificationsRouter.delete('/read', async (req: AuthRequest, res) => {
+    const userId = req.user!.sub;
+    const deletedAt = new Date().toISOString();
+    const { count } = await prisma.notification.deleteMany({ where: { userId, isRead: true } });
+    if (count > 0) emitNotificationDeleted(userId, { allRead: true, deletedAt });
+    res.json({ deletedCount: count, deletedAt: count > 0 ? deletedAt : null });
 });
 
 notificationsRouter.delete('/:id', async (req: AuthRequest, res) => {

@@ -737,6 +737,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.equal(listNotifsRes.status, 200);
         const listNotifs = await listNotifsRes.json();
         assert.equal(listNotifs.unreadCount, 3);
+        assert.equal(listNotifs.totalPages, 1);
         const firstNotifId: number = listNotifs.items[0].id;
 
         const wrongOwnerRead = await api(`/api/ats/notifications/${firstNotifId}/read`, {
@@ -781,6 +782,25 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         }
         await deleted.waitFor(event => event.notificationId === firstNotifId);
         assert.equal(deleted.events.length, 1);
+
+        const clearReadRes = await api('/api/ats/notifications/read', {
+            method: 'DELETE',
+            token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+        });
+        assert.equal(clearReadRes.status, 200);
+        const clearRead = await clearReadRes.json();
+        assert.equal(clearRead.deletedCount, 2);
+        assert.ok(clearRead.deletedAt);
+        await deleted.waitFor(event => event.allRead === true);
+        assert.equal(deleted.events.length, 2);
+
+        const clearReadAgain = await (await api('/api/ats/notifications/read', {
+            method: 'DELETE',
+            token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+        })).json();
+        assert.deepEqual(clearReadAgain, { deletedCount: 0, deletedAt: null });
+        assert.equal(deleted.events.length, 2);
+
         const jobEvents = await prisma.notification.findMany({ where: { userId: hrUserId } });
         assert.ok(jobEvents.some(n => n.type === 'JOB_CREATED'));
 
