@@ -40,7 +40,13 @@ function parseResult(value: unknown, applicationId: number, resumeId: number) {
     return { rawText: body.extracted_text, summary, matchScore: match_score, recommendation, matches };
 }
 
-export async function analyzeApplication(analysisId: number, applicationId: number, job: AnalysisJob, resume: Resume) {
+export async function analyzeApplication(
+    analysisId: number,
+    applicationId: number,
+    job: AnalysisJob,
+    resume: Resume,
+    requestedBy: string | null = null,
+) {
     const event = { analysisId, applicationId, jobId: job.id };
     const claimed = await prisma.aiAnalysis.updateMany({
         where: { id: analysisId, analysisStatus: 'PENDING' },
@@ -100,10 +106,14 @@ export async function analyzeApplication(analysisId: number, applicationId: numb
                 include: { skillMatches: { include: { skill: true } } },
             });
             await recordActivity(tx, {
-                userId: null, entityType: 'application', entityId: applicationId, jobId: job.id,
+                userId: requestedBy, entityType: 'application', entityId: applicationId, jobId: job.id,
                 action: 'AI_ANALYSIS_COMPLETED', metadata: { analysisId },
             });
-            const recipients = new Set([job.createdBy, ...job.recruiters.map(({ userId }) => userId)]);
+            const recipients = new Set([
+                job.createdBy,
+                ...(requestedBy ? [requestedBy] : []),
+                ...job.recruiters.map(({ userId }) => userId),
+            ]);
             const notifications = await tx.notification.createManyAndReturn({
                 data: [...recipients].map(userId => ({
                     userId,
