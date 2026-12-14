@@ -838,17 +838,68 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.equal((await stream('test', tokenFor(applicantBId, 'ROLE_APPLICANT'))).status, 200);
     });
 
-    it('creates skills for staff and rejects concurrent case variants', async () => {
-        const create = (name: string, token = tokenFor(hrUserId, 'ROLE_HR')) =>
-            api('/api/ats/skills', { method: 'POST', token, body: JSON.stringify({ name }) });
-        assert.equal((await create(' ', tokenFor(applicantAId, 'ROLE_APPLICANT'))).status, 403);
-        assert.equal((await create(' ')).status, 400);
+    function createSkill(name: unknown, token?: string) {
+        return api('/api/ats/skills', { method: 'POST', token, body: JSON.stringify({ name }) });
+    }
+
+    it('requires staff authorization and validates skill names before writing', async () => {
+        const hr = tokenFor(hrUserId, 'ROLE_HR');
+        assert.equal((await createSkill('TypeScript')).status, 401);
+        assert.equal((await createSkill('TypeScript', tokenFor(applicantAId, 'ROLE_APPLICANT'))).status, 403);
+        for (const name of [undefined, null, 123, {}, ['SQL'], '', ' \t ', 'A\0B', 'x'.repeat(101)]) {
+            const response = await createSkill(name, hr);
+            assert.equal(response.status, 400);
+            assert.equal((await response.json()).error, 'VALIDATION_FAILED');
+        }
+        const duplicate = await createSkill('  tYpEsCrIpT  ', hr);
+        assert.equal(duplicate.status, 409);
+        assert.equal((await duplicate.json()).error, 'SKILL_EXISTS');
+    });
+
+    it('lets staff create catalog skills and attach them to jobs', async t => {
+        const hr = tokenFor(hrUserId, 'ROLE_HR');
+        for (const [userId, role] of [[adminUserId, 'ROLE_ADMIN'], [hrUserId, 'ROLE_HR']] as const) {
+            const name = ('C++ ' + randomUUID()).padEnd(100, 'x');
+            const response = await createSkill(name, tokenFor(userId, role));
+            assert.equal(response.status, 201);
+            const skill = await response.json();
+            assert.ok(Number.isInteger(skill.id) && skill.id > 0);
+            t.after(async () => {
+                await prisma.jobSkill.deleteMany({ where: { jobId: draftJobId, skillId: skill.id } });
+                await prisma.skill.delete({ where: { id: skill.id } });
+            });
+            assert.deepEqual(skill, { id: skill.id, name });
+            const preceding = await prisma.skill.count({ where: { name: { lt: name } } });
+            const catalog = await (await api('/api/ats/skills?limit=1&page=' + (preceding + 1), { token: hr })).json();
+            assert.deepEqual(catalog.items, [skill]);
+            const attached = await api('/api/ats/jobs/' + draftJobId + '/skills', {
+                method: 'POST', token: hr, body: JSON.stringify({ skillId: skill.id, isRequired: true }),
+            });
+            assert.equal(attached.status, 201);
+            assert.deepEqual((await attached.json()).skill, skill);
+            const where = { entityType: 'skill', entityId: skill.id, userId };
+            const logs = await prisma.auditLog.findMany({ where: { ...where, action: 'SKILL_CREATED' } });
+            assert.equal(logs.length, 1);
+            assert.deepEqual(logs[0].newValues, { name });
+            assert.equal(await prisma.activityEvent.count({ where: { ...where, eventType: 'SKILL_CREATED' } }), 1);
+        }
+    });
+
+    it('trims skill names and creates only one row for concurrent case variants', async t => {
         const name = 'API-' + randomUUID();
-        const responses = await Promise.all([create(' ' + name), create(name.toLowerCase(), tokenFor(adminUserId, 'ROLE_ADMIN'))]);
+        const responses = await Promise.all([
+            createSkill(' ' + name, tokenFor(hrUserId, 'ROLE_HR')),
+            createSkill(name.toLowerCase() + ' ', tokenFor(adminUserId, 'ROLE_ADMIN')),
+        ]);
+        t.after(async () => {
+            await prisma.skill.deleteMany({ where: { name: { equals: name, mode: 'insensitive' } } });
+        });
         assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+        assert.equal((await responses.find(r => r.status === 409)!.json()).error, 'SKILL_EXISTS');
         const skill = await responses.find(r => r.status === 201)!.json();
         assert.equal(skill.name.toLowerCase(), name.toLowerCase());
-        await prisma.skill.delete({ where: { id: skill.id } });
+        const rows = await prisma.skill.findMany({ where: { name: { equals: name, mode: 'insensitive' } } });
+        assert.deepEqual(rows, [skill]);
     });
 
     it('keeps audit data private and paginates recent staff activity deterministically', async () => {
