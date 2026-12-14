@@ -7,17 +7,21 @@ import type { JobStatus } from "@/hooks/useSocket";
 export type EmploymentType =
 	| "FULL_TIME"
 	| "PART_TIME"
-	| "INTERNSHIP";
+	| "CONTRACT"
+	| "INTERNSHIP"
+	| "FREELANCE";
+
+export type Skill = {
+	id: number;
+	name: string;
+};
 
 export type JobSkill = {
 	jobId: number;
 	skillId: number;
 	isRequired: boolean;
 	importance: number | null;
-	skill: {
-		id: number;
-		name: string;
-	};
+	skill: Skill;
 };
 
 export type Job = {
@@ -53,7 +57,9 @@ export type JobPayload = {
 export const EMPLOYMENT_TYPES: EmploymentType[] = [
 	"FULL_TIME",
 	"PART_TIME",
+	"CONTRACT",
 	"INTERNSHIP",
+	"FREELANCE",
 ];
 
 export const JOB_STATUSES: JobStatus[] = ["DRAFT", "OPEN", "CLOSED", "ARCHIVED"];
@@ -104,6 +110,45 @@ export async function getJobSkills(jobId: number): Promise<JobSkill[]> {
 	if (!res.ok) return [];
 	const data = await res.json();
 	return Array.isArray(data) ? data : [];
+}
+
+type SkillsResponse = { items: Skill[]; total: number; page: number; limit: number };
+
+export async function getSkills(): Promise<Skill[]> {
+	const skills: Skill[] = [];
+	let page = 1;
+
+	while (true) {
+		const data = await apiFetch<SkillsResponse>(`/api/ats/skills?page=${page}&limit=100`);
+		skills.push(...data.items);
+		if (data.items.length === 0 || skills.length >= data.total) break;
+		page++;
+	}
+
+	return skills;
+}
+
+export async function createSkill(name: string): Promise<Skill> {
+	return apiFetch<Skill>("/api/ats/skills", {
+		method: "POST",
+		body: JSON.stringify({ name }),
+	});
+}
+
+export async function addJobSkill(
+	jobId: number,
+	payload: { skillId: number; isRequired?: boolean; importance?: number | null }
+): Promise<JobSkill> {
+	return apiFetch<JobSkill>(`/api/ats/jobs/${jobId}/skills`, {
+		method: "POST",
+		body: JSON.stringify(payload),
+	});
+}
+
+export async function removeJobSkill(jobId: number, skillId: number): Promise<void> {
+	return apiFetch<void>(`/api/ats/jobs/${jobId}/skills/${skillId}`, {
+		method: "DELETE",
+	});
 }
 
 export const workArrangementLabels = { HYBRID: "Hybrid", ON_SITE: "On-site", REMOTE: "Remote" } as const;
