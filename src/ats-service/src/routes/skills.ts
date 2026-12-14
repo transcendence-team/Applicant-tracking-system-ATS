@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { recordActivity } from '../activity.js';
-import { ApiError } from '../middleware/errorHandler.js';
+import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { jobErrorHandler, jobNotFound, lockManagedJob, visibleJobs } from '../utils/jobHelpers.js';
@@ -39,7 +39,7 @@ skillsRouter.get('/', verifyToken, async (req, res) => {
         prisma.skill.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit }),
         prisma.skill.count(),
     ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, page, limit });
+    res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 skillsRouter.post('/', verifyToken, async (req, res) => {
@@ -61,7 +61,11 @@ skillsRouter.post('/', verifyToken, async (req, res) => {
     res.status(201).json(skill);
 });
 
-skillsRouter.use(jobErrorHandler);
+skillsRouter.use(createErrorHandler({
+    uniqueConflict: { code: 'SKILL_EXISTS', message: 'Skill already exists.' },
+    notFound: { code: 'SKILL_NOT_FOUND', message: 'Skill not found.' },
+    passThroughUnknown: true,
+}));
 
 export const jobSkillsRouter = Router({ mergeParams: true });
 
