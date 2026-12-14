@@ -10,6 +10,7 @@ import {
 } from "react";
 import { io, type Socket } from "socket.io-client";
 import { apiFetch, getToken } from "@/utils/api";
+import { refreshAccessToken } from "@/utils/auth";
 import { useAuth } from "@/hooks/useAuth";
 
 export type JobStatus = "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED";
@@ -83,6 +84,12 @@ export type NotificationReadPayload = {
 	readAt: string;
 };
 
+export type NotificationDeletedPayload = {
+	notificationId?: number;
+	allRead?: boolean;
+	deletedAt: string;
+};
+
 export type SubscribeAck = {
 	ok: boolean;
 	room?: string;
@@ -102,6 +109,7 @@ export interface ServerToClientEvents {
 	"ai:analysis_failed": (payload: AiAnalysisEventPayload) => void;
 	"notification:new": (payload: NotificationPayload) => void;
 	"notification:read": (payload: NotificationReadPayload) => void;
+	"notification:deleted": (payload: NotificationDeletedPayload) => void;
 }
 
 export interface ClientToServerEvents {
@@ -134,25 +142,48 @@ const SocketContext = createContext<SocketContextValue | null>(null);
 
 export function SocketProvider({ children }: { children: ReactNode }) {
 	const { user } = useAuth();
+	const userId = user?.id ?? null;
+	const userRole = user?.role ?? null;
 	const [connected, setConnected] = useState(false);
 	const [unreadCount, setUnreadCount] = useState(0);
 	const [toasts, setToasts] = useState<ToastItem[]>([]);
 	const socketRef = useRef<AtsClientSocket | null>(null);
 	const listenersRef = useRef<Map<string, Set<(...args: never[]) => void>>>(new Map());
 	const activeJobRoomsRef = useRef<Set<number>>(new Set());
+	const toastTimersRef = useRef<Map<number, number>>(new Map());
+	const toastSeqRef = useRef(0);
+
+	const dismissToast = useCallback((id: number) => {
+		const timer = toastTimersRef.current.get(id);
+		if (timer !== undefined) {
+			window.clearTimeout(timer);
+			toastTimersRef.current.delete(id);
+		}
+		setToasts((prev) => prev.filter((t) => t.id !== id));
+	}, []);
+
+	useEffect(() => {
+		const timers = toastTimersRef.current;
+		return () => {
+			for (const timer of timers.values()) {
+				window.clearTimeout(timer);
+			}
+			timers.clear();
+		};
+	}, []);
 
 	const refreshUnreadCount = useCallback(async () => {
-		if (!getToken()) return;
+		if (!userId) return;
 		try {
 			const data = await apiFetch<{ unreadCount: number }>("/api/ats/notifications?page=1&limit=1");
 			setUnreadCount(data.unreadCount);
 		} catch {
 			// Ignore transient notification badge fetch errors
 		}
-	}, []);
+	}, [userId]);
 
 	useEffect(() => {
-		if (!user) return;
+		if (!userId) return;
 		let cancelled = false;
 
 		apiFetch<{ unreadCount: number }>("/api/ats/notifications?page=1&limit=1")
@@ -164,90 +195,129 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [user]);
+	}, [userId]);
 
 	useEffect(() => {
-		const token = getToken();
-		if (!user || !token) return;
+		if (!userId) return;
+		let cancelled = false;
+		let socket: AtsClientSocket | null = null;
+		let refreshingAuth = false;
+		let hasConnectedOnce = false;
 
-		const socket: AtsClientSocket = io({
-			path: "/api/ats/ws",
-			auth: { token },
-			transports: ["websocket", "polling"],
-		});
-		socketRef.current = socket;
+		const connect = async () => {
+			const initialToken = getToken() ?? (await refreshAccessToken());
+			if (cancelled || !initialToken) return;
 
-		const dispatch = <E extends keyof ServerToClientEvents>(
-			event: E,
-			...args: Parameters<ServerToClientEvents[E]>
-		) => {
-			const set = listenersRef.current.get(event);
-			if (!set) return;
-			for (const fn of set) {
-				(fn as unknown as (...a: Parameters<ServerToClientEvents[E]>) => void)(...args);
+			socket = io({
+				path: "/api/ats/ws",
+				auth: (cb) => {
+					cb({ token: getToken() ?? "" });
+				},
+				transports: ["websocket", "polling"],
+			});
+			socketRef.current = socket;
+
+			const dispatch = <E extends keyof ServerToClientEvents>(
+				event: E,
+				...args: Parameters<ServerToClientEvents[E]>
+			) => {
+				const set = listenersRef.current.get(event);
+				if (!set) return;
+				for (const fn of set) {
+					(fn as unknown as (...a: Parameters<ServerToClientEvents[E]>) => void)(...args);
+				}
+			};
+
+			socket.on("connect", () => {
+				setConnected(true);
+				for (const jobId of activeJobRoomsRef.current) {
+					socket?.emit("job:subscribe", jobId);
+				}
+				if (hasConnectedOnce) {
+					void refreshUnreadCount();
+				}
+				hasConnectedOnce = true;
+			});
+
+			socket.on("disconnect", () => {
+				setConnected(false);
+			});
+
+			socket.on("connect_error", (err) => {
+				setConnected(false);
+				if (err?.message === "UNAUTHORIZED" && !refreshingAuth) {
+					refreshingAuth = true;
+					void refreshAccessToken()
+						.then((fresh) => {
+							if (!fresh || cancelled) {
+								socket?.disconnect();
+							}
+						})
+						.finally(() => {
+							refreshingAuth = false;
+						});
+				}
+			});
+
+			const forwardedEvents: (keyof ServerToClientEvents)[] = [
+				"job:created",
+				"job:updated",
+				"job:deleted",
+				"application:created",
+				"application:moved",
+				"application:withdrawn",
+				"ai:analysis_started",
+				"ai:analysis_ready",
+				"ai:analysis_failed",
+			];
+
+			for (const evt of forwardedEvents) {
+				socket.on(evt, ((payload: never) => {
+					dispatch(evt, payload);
+				}) as never);
 			}
+
+			socket.on("notification:new", (payload) => {
+				if (!payload.isRead) {
+					setUnreadCount((prev) => prev + 1);
+				}
+				const toastId = ++toastSeqRef.current;
+				setToasts((prev) => [...prev.slice(-3), { id: toastId, title: payload.title, message: payload.message }]);
+				const timer = window.setTimeout(() => {
+					dismissToast(toastId);
+				}, 5000);
+				toastTimersRef.current.set(toastId, timer);
+				dispatch("notification:new", payload);
+			});
+
+			socket.on("notification:read", (payload) => {
+				if (payload.all) {
+					setUnreadCount(0);
+				} else if (payload.notificationId !== undefined) {
+					setUnreadCount((prev) => Math.max(0, prev - 1));
+				}
+				dispatch("notification:read", payload);
+			});
+
+			socket.on("notification:deleted", (payload) => {
+				if (!payload.allRead) {
+					void refreshUnreadCount();
+				}
+				dispatch("notification:deleted", payload);
+			});
 		};
 
-		socket.on("connect", () => {
-			setConnected(true);
-			for (const jobId of activeJobRoomsRef.current) {
-				socket.emit("job:subscribe", jobId);
-			}
-		});
-
-		socket.on("disconnect", () => {
-			setConnected(false);
-		});
-
-		socket.on("connect_error", () => {
-			setConnected(false);
-		});
-
-		const forwardedEvents: (keyof ServerToClientEvents)[] = [
-			"job:created",
-			"job:updated",
-			"job:deleted",
-			"application:created",
-			"application:moved",
-			"application:withdrawn",
-			"ai:analysis_started",
-			"ai:analysis_ready",
-			"ai:analysis_failed",
-		];
-
-		for (const evt of forwardedEvents) {
-			socket.on(evt, ((payload: never) => {
-				dispatch(evt, payload);
-			}) as never);
-		}
-
-		socket.on("notification:new", (payload) => {
-			if (!payload.isRead) {
-				setUnreadCount((prev) => prev + 1);
-			}
-			const toastId = payload.id || Date.now();
-			setToasts((prev) => [...prev.slice(-3), { id: toastId, title: payload.title, message: payload.message }]);
-			window.setTimeout(() => {
-				setToasts((prev) => prev.filter((t) => t.id !== toastId));
-			}, 5000);
-			dispatch("notification:new", payload);
-		});
-
-		socket.on("notification:read", (payload) => {
-			if (payload.all) {
-				setUnreadCount(0);
-			} else if (payload.notificationId !== undefined) {
-				setUnreadCount((prev) => Math.max(0, prev - 1));
-			}
-			dispatch("notification:read", payload);
-		});
+		void connect();
 
 		return () => {
-			socket.disconnect();
+			cancelled = true;
+			if (socket) {
+				socket.disconnect();
+			}
 			socketRef.current = null;
 			setConnected(false);
 		};
-	}, [user]);
+	}, [userId, userRole, refreshUnreadCount, dismissToast]);
 
 	const onSocketEvent = useCallback(
 		<E extends keyof ServerToClientEvents>(event: E, handler: ServerToClientEvents[E]) => {
@@ -318,7 +388,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 							</div>
 							<button
 								type="button"
-								onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
+								onClick={() => dismissToast(toast.id)}
 								className="text-xs text-white/60 hover:text-white cursor-pointer"
 								aria-label="Dismiss notification"
 							>
