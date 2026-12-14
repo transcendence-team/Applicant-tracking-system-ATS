@@ -1,3 +1,4 @@
+import { recordActivity } from '../activity.js';
 import { publishNotifications } from '../notifications.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -101,6 +102,9 @@ resumesRouter.post('/', requireApplicant, (req, res, next) => {
                 },
                 select: { id: true, userId: true, originalFilename: true, uploadedAt: true },
             });
+            await recordActivity(tx, {
+                userId: resume.userId, action: 'RESUME_UPLOADED', entityType: 'resume', entityId: resume.id,
+            });
             const notification = await tx.notification.create({
                 data: { userId: resume.userId, type: 'RESUME_UPLOADED', title: 'Resume uploaded', message: resume.originalFilename },
             });
@@ -120,18 +124,45 @@ resumesRouter.post('/', requireApplicant, (req, res, next) => {
 
 resumesRouter.get('/', requireApplicant, async (req: AuthRequest, res) => {
     const items = await prisma.resume.findMany({
-        where: { userId: req.user!.sub },
+        where: { userId: req.user!.sub, deletedAt: null },
         orderBy: [{ uploadedAt: 'desc' }, { id: 'desc' }],
         select: { id: true, userId: true, originalFilename: true, uploadedAt: true, fileSize: true },
     });
     res.json({ items });
 });
 
+resumesRouter.delete('/:id', async (req: AuthRequest, res) => {
+    const user = req.user!;
+    const id = parsePositiveInt(req.params.id, 'id');
+    const { notification, path } = await prisma.$transaction(async tx => {
+        const [resume] = await tx.resume.updateManyAndReturn({
+            where: { id, deletedAt: null, userId: user.role === 'ROLE_ADMIN' ? undefined : user.sub },
+            data: { deletedAt: new Date() },
+        });
+        if (!resume) throw new ApiError(404, 'RESUME_NOT_FOUND', 'Resume not found.');
+        const attached = await tx.application.findFirst({ where: { resumeId: id }, select: { id: true } });
+        const path = attached ? null : resolve(process.env.RESUME_UPLOAD_DIR ?? 'uploads', resume.storagePath);
+        if (path && basename(resume.storagePath) !== resume.storagePath) {
+            throw new ApiError(500, 'INVALID_STORAGE_PATH', 'Invalid resume path.');
+        }
+        await recordActivity(tx, { userId: user.sub, action: 'RESUME_DELETED', entityType: 'resume', entityId: id });
+        const notification = await tx.notification.create({
+            data: { userId: resume.userId, type: 'RESUME_DELETED', title: 'Resume deleted', message: resume.originalFilename },
+        });
+        return { notification, path };
+    });
+    publishNotifications([notification]);
+    if (path) await unlink(path).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+    });
+    res.status(204).end();
+});
+
 resumesRouter.get('/:id/download', async (req: AuthRequest, res) => {
     const user = req.user!;
     const id = parsePositiveInt(req.params.id, 'id');
     const resume = await prisma.resume.findFirst({
-        where: isStaffRole(user.role) ? { id } : { id, userId: user.sub },
+        where: { id, deletedAt: null, userId: isStaffRole(user.role) ? undefined : user.sub },
         select: { id: true, originalFilename: true, storagePath: true, mimeType: true },
     });
     if (!resume) throw new ApiError(404, 'RESUME_NOT_FOUND', 'Resume not found.');
