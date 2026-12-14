@@ -1,23 +1,17 @@
 "use client";
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function ResetPassword() {
-	const [token, setToken] = useState("");
-	const [tokenChecked, setTokenChecked] = useState(false);
+	const searchParams = useSearchParams();
+	const token = searchParams.get("token") ?? "";
 	const [newPassword, setNewPassword] = useState("");
 	const [confirmPassword, setConfirmPassword] = useState("");
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
 
 	const router = useRouter();
-
-	useEffect(() => {
-		const params = new URLSearchParams(window.location.search);
-		setToken(params.get("token") ?? "");
-		setTokenChecked(true);
-	}, []);
 
 	async function HandleSubmit(e: SubmitEvent<HTMLFormElement>) {
 		e.preventDefault();
@@ -56,7 +50,7 @@ export default function ResetPassword() {
 		}
 	}
 
-	if (tokenChecked && !token) {
+	if (!token) {
 		return (
 			<div className="w-full max-w-[440px] flex flex-col gap-6 text-center">
 				<h1 className="text-4xl font-bold">Invalid Link</h1>

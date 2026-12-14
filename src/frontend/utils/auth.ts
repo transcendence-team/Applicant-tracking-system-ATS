@@ -78,7 +78,7 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
 
 	if (res.status === 401) {
 		clearToken();
-		window.location.href = "/login";
+		window.location.replace("/login");
 	}
 	return res;
 }

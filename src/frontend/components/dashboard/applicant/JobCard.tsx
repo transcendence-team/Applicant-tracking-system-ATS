@@ -1,5 +1,5 @@
 import Tag from "@/components/ui/Tag";
-import { formatEmploymentType, workArrangementLabels, formatPostedDate, formatSalary, type Job } from "@/utils/jobs";
+import { formatEmploymentType, workArrangementLabels, formatSalary, type Job } from "@/utils/jobs";
 
 export default function JobCard({ job, onSelect }: { job: Job; onSelect: (job: Job) => void }) {
 	return (
