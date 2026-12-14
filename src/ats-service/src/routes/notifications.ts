@@ -3,7 +3,7 @@ import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
 import { prisma } from '../prisma.js';
 import { parsePagination, parseQueryPositiveInt } from '../utils/validation.js';
-import { emitNotificationRead } from '../websocket/events.js';
+import { emitNotificationRead, emitNotificationDeleted } from '../websocket/events.js';
 
 export const notificationsRouter = Router();
 notificationsRouter.use(verifyToken);
@@ -54,6 +54,15 @@ notificationsRouter.patch('/:id/read', async (req: AuthRequest, res) => {
 
     if (updated) emitNotificationRead(userId, { notificationId: id, readAt });
     res.json(notification);
+});
+
+notificationsRouter.delete('/:id', async (req: AuthRequest, res) => {
+    const id = parseQueryPositiveInt(req.params.id, 'id');
+    const userId = req.user!.sub;
+    const { count } = await prisma.notification.deleteMany({ where: { id, userId } });
+    if (!count) throw new ApiError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found.');
+    emitNotificationDeleted(userId, { notificationId: id, deletedAt: new Date().toISOString() });
+    res.status(204).end();
 });
 
 notificationsRouter.use(createErrorHandler({

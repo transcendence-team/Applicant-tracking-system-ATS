@@ -680,7 +680,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         });
         assert.equal(listNotifsRes.status, 200);
         const listNotifs = await listNotifsRes.json();
-        assert.equal(listNotifs.unreadCount, 2);
+        assert.equal(listNotifs.unreadCount, 3);
         const firstNotifId: number = listNotifs.items[0].id;
 
         const wrongOwnerRead = await api(`/api/ats/notifications/${firstNotifId}/read`, {
@@ -709,13 +709,24 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
         });
         assert.equal(readAllRes.status, 200);
-        assert.equal((await readAllRes.json()).updatedCount, 1);
+        assert.equal((await readAllRes.json()).updatedCount, 2);
         await appANotificationRead.waitFor(e => e.all === true);
 
         const afterReadAll = await (
             await api('/api/ats/notifications', { token: tokenFor(applicantAId, 'ROLE_APPLICANT') })
         ).json();
         assert.equal(afterReadAll.unreadCount, 0);
+
+        assert.ok(listNotifs.items.some((n: { type: string }) => n.type === 'RESUME_UPLOADED'));
+        const deleted = collectEvents(applicantASocket, 'notification:deleted');
+        const path = '/api/ats/notifications/' + firstNotifId;
+        for (const [sub, expected] of [[applicantBId, 404], [applicantAId, 204], [applicantAId, 404]] as const) {
+            assert.equal((await api(path, { method: 'DELETE', token: tokenFor(sub, 'ROLE_APPLICANT') })).status, expected);
+        }
+        await deleted.waitFor(event => event.notificationId === firstNotifId);
+        assert.equal(deleted.events.length, 1);
+        const jobEvents = await prisma.notification.findMany({ where: { userId: hrUserId } });
+        assert.ok(jobEvents.some(n => n.type === 'JOB_CREATED'));
 
         // Withdraw applicationB, then verify terminal transition guard blocks second withdraw
         const withdrawRes = await api(`/api/ats/applications/${applicationBId}/withdraw`, {
@@ -726,6 +737,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.equal(withdrawRes.status, 200);
         assert.equal((await withdrawRes.json()).status.name, 'Withdrawn');
 
+        await hrNotifications.waitFor(n => n.type === 'APPLICATION_WITHDRAWN' && n.applicationId === applicationBId);
         const withdrawTwice = await api(`/api/ats/applications/${applicationBId}/withdraw`, {
             method: 'POST',
             token: tokenFor(applicantBId, 'ROLE_APPLICANT'),
