@@ -1,16 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
 import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
+import { isStaffUser, UUID_REGEX, validationError } from '../utils/validation.js';
 
 const upload = multer({ limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 } });
 const directory = () => join(process.env.RESUME_UPLOAD_DIR ?? 'uploads', 'avatars');
-// JWT verification enforces a UUID subject. Each user owns exactly one image.
-const avatar = (req: AuthRequest) => join(directory(), req.user!.sub.toLowerCase());
+// Callers must pass a validated UUID (from JWT sub or UUID_REGEX check).
+const avatarPath = (userId: string) => join(directory(), userId.toLowerCase());
 
 function mime(data: Buffer) {
     if (data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
@@ -21,12 +22,12 @@ function mime(data: Buffer) {
 async function validPhoto(file: Express.Multer.File) {
     if (mime(file.buffer) !== file.mimetype) return false;
     try {
-        // Bound decoded size independently of the compressed upload limit.
-        const image = sharp(file.buffer, { limitInputPixels: 16_777_216, failOn: 'warning' });
+        // Reject truncated/corrupt images while allowing benign EXIF/iCCP warnings from real cameras.
+        const image = sharp(file.buffer, { limitInputPixels: 16_777_216, failOn: 'truncated' });
         const metadata = await image.metadata();
         if ((metadata.pages ?? 1) > 1 || 'image/' + metadata.format !== file.mimetype) return false;
-        // Reading the header alone cannot detect truncated pixel data.
-        await image.raw().toBuffer();
+        // Stream-decode pixels via stats() to detect truncation without allocating a 64 MiB raw buffer.
+        await image.stats();
         return true;
     } catch {
         return false;
@@ -38,24 +39,35 @@ function missing(error: NodeJS.ErrnoException): never {
     throw error;
 }
 
+async function sendAvatar(res: Response, userId: string) {
+    const data = await readFile(avatarPath(userId)).catch(missing);
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.type(mime(data) ?? 'application/octet-stream').send(data);
+}
+
 export const avatarsRouter = Router();
 avatarsRouter.use(verifyToken);
 avatarsRouter.post('/', (req, res, next) => {
     upload.single('file')(req, res, error => {
         if (!error) return next();
-        if (error.code === 'LIMIT_FILE_SIZE') return next(new ApiError(413, 'IMAGE_TOO_LARGE', 'Maximum size is 5 MiB.'));
+        if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+            return next(new ApiError(413, 'IMAGE_TOO_LARGE', 'Maximum size is 5 MiB.'));
+        }
         next(new ApiError(400, 'INVALID_UPLOAD', 'Upload one image in the file field.'));
     });
 }, async (req: AuthRequest, res) => {
     const file = req.file;
-    if (!file || !(await validPhoto(file))) {
+    if (!file) {
+        throw new ApiError(400, 'INVALID_UPLOAD', 'Upload one image in the file field.');
+    }
+    if (!(await validPhoto(file))) {
         throw new ApiError(415, 'INVALID_IMAGE', 'Expected a valid static PNG, JPEG or WebP image up to 16 megapixels.');
     }
     await mkdir(directory(), { recursive: true, mode: 0o700 });
     const temporary = join(directory(), randomUUID() + '.tmp');
     try {
         await writeFile(temporary, file.buffer, { mode: 0o600, flag: 'wx' });
-        await rename(temporary, avatar(req));
+        await rename(temporary, avatarPath(req.user!.sub));
     } finally {
         await rm(temporary, { force: true });
     }
@@ -63,13 +75,23 @@ avatarsRouter.post('/', (req, res, next) => {
 });
 
 avatarsRouter.get('/', async (req: AuthRequest, res) => {
-    const data = await readFile(avatar(req)).catch(missing);
-    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-    res.type(mime(data) ?? 'application/octet-stream').send(data);
+    await sendAvatar(res, req.user!.sub);
+});
+
+avatarsRouter.get('/:userId', async (req: AuthRequest, res) => {
+    const rawUserId = req.params.userId;
+    if (typeof rawUserId !== 'string' || !UUID_REGEX.test(rawUserId)) {
+        validationError('userId must be a UUID.');
+    }
+    const targetUserId = rawUserId.toLowerCase();
+    if (!isStaffUser(req.user) && req.user!.sub.toLowerCase() !== targetUserId) {
+        throw new ApiError(403, 'FORBIDDEN', 'HR or admin access is required.');
+    }
+    await sendAvatar(res, targetUserId);
 });
 
 avatarsRouter.delete('/', async (req: AuthRequest, res) => {
-    await unlink(avatar(req)).catch(missing);
+    await unlink(avatarPath(req.user!.sub)).catch(missing);
     res.status(204).end();
 });
 
