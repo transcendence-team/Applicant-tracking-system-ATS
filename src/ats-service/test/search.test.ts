@@ -183,7 +183,7 @@ test('application search can filter unanalyzed records and exclude withdrawn app
     await response.json();
     assert.deepEqual(find.mock.calls[0].arguments[0]?.where, {
         NOT: { status: { is: { name: { equals: 'Withdrawn', mode: 'insensitive' } } } },
-        aiAnalyses: { none: {} },
+        aiAnalyses: { none: { recommendation: { not: null } } },
         appliedAt: undefined,
         job: undefined,
         status: undefined,

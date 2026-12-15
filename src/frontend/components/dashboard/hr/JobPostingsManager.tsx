@@ -7,7 +7,9 @@ import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type JobStatus } from "@/hooks/useSocket";
 import { ApiError } from "@/utils/api";
-import { getVisiblePages } from "@/utils/pagination";
+import Pagination from "@/components/ui/Pagination";
+import AiDescriptionAssistant from "@/components/dashboard/hr/AiDescriptionAssistant";
+import { buildCleanSearchParams, sanitizeSalaryInput } from "@/utils/pagination";
 import {
 	addJobSkill,
 	createJob,
@@ -114,7 +116,17 @@ export default function ManageJobsPage() {
 	const searchParams = useSearchParams();
 	const queryString = searchParams.toString();
 	const page = Math.max(1, Number(searchParams.get("page")) || 1);
-	const hasSearchTerm = Boolean(searchParams.get("q"));
+	const hasTextSearch = Boolean(searchParams.get("q") || searchParams.get("location"));
+	const urlMin = searchParams.get("salaryMin") ?? "";
+	const urlMax = searchParams.get("salaryMax") ?? "";
+	const [minInput, setMinInput] = useState(urlMin);
+	const [maxInput, setMaxInput] = useState(urlMax);
+	const [syncedSalaryUrl, setSyncedSalaryUrl] = useState({ min: urlMin, max: urlMax });
+	if (syncedSalaryUrl.min !== urlMin || syncedSalaryUrl.max !== urlMax) {
+		setSyncedSalaryUrl({ min: urlMin, max: urlMax });
+		setMinInput(urlMin);
+		setMaxInput(urlMax);
+	}
 	const rawStatus = searchParams.get("status");
 	const statusFilter: StatusFilter = rawStatus && JOB_STATUSES.includes(rawStatus as JobStatus)
 		? rawStatus as JobStatus
@@ -149,16 +161,17 @@ export default function ManageJobsPage() {
 		text: string;
 	} | null>(null);
 
-	const refreshJobs = useCallback(async (isCurrent: () => boolean = () => true) => {
+	const refreshJobs = useCallback(async (isCurrent: () => boolean = () => true, showLoading = true) => {
+		const source = new URLSearchParams(queryString);
+		const { params, validationError } = buildCleanSearchParams(source, JOB_QUERY_KEYS);
+		if (validationError) {
+			setError(validationError);
+			setLoading(false);
+			return;
+		}
 		const currentRequest = ++requestId.current;
-		setLoading(true);
+		if (showLoading) setLoading(true);
 		try {
-			const source = new URLSearchParams(queryString);
-			const params = new URLSearchParams();
-			for (const key of JOB_QUERY_KEYS) {
-				const value = source.get(key);
-				if (value) params.set(key, value);
-			}
 			params.set("limit", String(PAGE_LIMIT));
 			const result = await getJobsPage(params, { auth: true });
 			if (!isCurrent() || currentRequest !== requestId.current) return;
@@ -169,8 +182,10 @@ export default function ManageJobsPage() {
 			setError("");
 			if (page > lastPage) {
 				const corrected = new URLSearchParams(queryString);
-				corrected.set("page", String(lastPage));
-				router.replace(`${pathname}?${corrected.toString()}`);
+				if (lastPage <= 1) corrected.delete("page");
+				else corrected.set("page", String(lastPage));
+				const qs = corrected.toString();
+				router.replace(qs ? `${pathname}?${qs}` : pathname);
 			}
 		} catch (err) {
 			if (isCurrent() && currentRequest === requestId.current) {
@@ -185,20 +200,20 @@ export default function ManageJobsPage() {
 		if (authLoading || !isStaff) return;
 		let active = true;
 		const timer = window.setTimeout(
-			() => void refreshJobs(() => active),
-			hasSearchTerm ? 250 : 0,
+			() => void refreshJobs(() => active, true),
+			hasTextSearch ? 250 : 0,
 		);
 		return () => {
 			active = false;
 			window.clearTimeout(timer);
 		};
-	}, [authLoading, hasSearchTerm, isStaff, queryString, refreshJobs]);
+	}, [authLoading, hasTextSearch, isStaff, queryString, refreshJobs]);
 
 	useEffect(() => {
 		if (!isStaff) return;
-		const offCreated = onSocketEvent("job:created", () => void refreshJobs());
-		const offUpdated = onSocketEvent("job:updated", () => void refreshJobs());
-		const offDeleted = onSocketEvent("job:deleted", () => void refreshJobs());
+		const offCreated = onSocketEvent("job:created", () => void refreshJobs(() => true, false));
+		const offUpdated = onSocketEvent("job:updated", () => void refreshJobs(() => true, false));
+		const offDeleted = onSocketEvent("job:deleted", () => void refreshJobs(() => true, false));
 
 		return () => {
 			offCreated();
@@ -212,12 +227,26 @@ export default function ManageJobsPage() {
 		if (value) params.set(key, value);
 		else params.delete(key);
 		if (key === "page") {
-			if (value) params.set("page", value);
+			if (value && Number(value) > 1) params.set("page", value);
 			else params.delete("page");
 		} else {
-			params.set("page", "1");
+			params.delete("page");
 		}
-		router.replace(`${pathname}?${params.toString()}`);
+		const qs = params.toString();
+		router.replace(qs ? `${pathname}?${qs}` : pathname);
+	}
+
+	function commitSalary(key: "salaryMin" | "salaryMax", raw: string) {
+		const clean = sanitizeSalaryInput(raw);
+		if (key === "salaryMin") setMinInput(clean);
+		else setMaxInput(clean);
+		setListParam(key, clean);
+	}
+
+	function handleResetFilters() {
+		setMinInput("");
+		setMaxInput("");
+		router.replace(pathname);
 	}
 
 	useEffect(() => {
@@ -422,7 +451,7 @@ export default function ManageJobsPage() {
 		try {
 			if (editingJob) {
 				const updated = await updateJob(editingJob.id, payload);
-				void refreshJobs();
+				void refreshJobs(() => true, false);
 				setFeedback({
 					type: "success",
 					text: `Updated job "${updated.title}".`,
@@ -439,7 +468,7 @@ export default function ManageJobsPage() {
 						)
 					);
 				}
-				void refreshJobs();
+				void refreshJobs(() => true, false);
 				setFeedback({
 					type: "success",
 					text: `Created job "${created.title}".`,
@@ -465,7 +494,7 @@ export default function ManageJobsPage() {
 				payload.publishedAt = new Date().toISOString();
 			}
 			const updated = await updateJob(job.id, payload);
-			void refreshJobs();
+			void refreshJobs(() => true, false);
 			setFeedback({
 				type: "success",
 				text: `"${updated.title}" moved to ${nextStatus}.`,
@@ -489,7 +518,7 @@ export default function ManageJobsPage() {
 		setArchivePromptJobId(null);
 		try {
 			await deleteJob(job.id);
-			void refreshJobs();
+			void refreshJobs(() => true, false);
 			setConfirmDeleteId(null);
 			setFeedback({
 				type: "success",
@@ -618,8 +647,13 @@ export default function ManageJobsPage() {
 					<input
 						type="number"
 						min={0}
-						value={searchParams.get("salaryMin") ?? ""}
-						onChange={(event) => setListParam("salaryMin", event.target.value)}
+						step={1}
+						value={minInput}
+						onChange={(event) => setMinInput(event.target.value)}
+						onBlur={(event) => commitSalary("salaryMin", event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key === "Enter") commitSalary("salaryMin", event.currentTarget.value);
+						}}
 						placeholder="Min salary"
 						aria-label="Minimum salary"
 						className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
@@ -627,8 +661,13 @@ export default function ManageJobsPage() {
 					<input
 						type="number"
 						min={0}
-						value={searchParams.get("salaryMax") ?? ""}
-						onChange={(event) => setListParam("salaryMax", event.target.value)}
+						step={1}
+						value={maxInput}
+						onChange={(event) => setMaxInput(event.target.value)}
+						onBlur={(event) => commitSalary("salaryMax", event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key === "Enter") commitSalary("salaryMax", event.currentTarget.value);
+						}}
 						placeholder="Max salary"
 						aria-label="Maximum salary"
 						className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
@@ -667,6 +706,13 @@ export default function ManageJobsPage() {
 						<option value="desc">Descending</option>
 						<option value="asc">Ascending</option>
 					</select>
+					<button
+						type="button"
+						onClick={handleResetFilters}
+						className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] px-3.5 text-xs font-semibold text-[#1A1A1A]"
+					>
+						Reset
+					</button>
 				</div>
 			</div>
 
@@ -847,45 +893,6 @@ export default function ManageJobsPage() {
 												</>
 											)}
 										</div>
-
-										{totalPages > 1 && (
-											<nav aria-label="Job posting pages" className="flex items-center justify-center gap-4 border-t border-[#EDEDED] pt-4">
-												<button
-													type="button"
-													disabled={page <= 1 || loading}
-													onClick={() => setListParam("page", String(page - 1))}
-													className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
-												>
-													Previous
-												</button>
-												<span className="text-sm text-[#1A1A1A]/70">Page {page} of {totalPages}</span>
-												{getVisiblePages(page, totalPages).map((pageNumber, index, pages) => (
-													<span key={pageNumber} className="flex items-center gap-4">
-														{index > 0 && pages[index - 1] < pageNumber - 1 && (
-															<span aria-hidden="true" className="text-sm text-[#1A1A1A]/50">…</span>
-														)}
-														<button
-															type="button"
-															aria-current={pageNumber === page ? "page" : undefined}
-															onClick={() => setListParam("page", String(pageNumber))}
-															className={`h-9 min-w-9 rounded-[10px] px-2 text-sm font-medium ${
-																pageNumber === page ? "bg-[#1A1A1A] text-white" : "border border-[#E5E5E5]"
-															}`}
-														>
-															{pageNumber}
-														</button>
-													</span>
-												))}
-												<button
-													type="button"
-													disabled={page >= totalPages || loading}
-													onClick={() => setListParam("page", String(page + 1))}
-													className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
-												>
-													Next
-												</button>
-											</nav>
-										)}
 									</div>
 
 									{job.description && (
@@ -899,6 +906,15 @@ export default function ManageJobsPage() {
 					</div>
 				)}
 			</div>
+
+			<Pagination
+				page={page}
+				totalPages={totalPages}
+				total={total}
+				loading={loading}
+				ariaLabel="Job posting pages"
+				onPageChange={(nextPage) => setListParam("page", nextPage <= 1 ? "" : String(nextPage))}
+			/>
 
 			{modalOpen &&
 				createPortal(
@@ -1097,6 +1113,17 @@ export default function ManageJobsPage() {
 										}
 										placeholder="Role responsibilities, requirements, and perks..."
 										className="w-full rounded-[12px] border border-[#DEDEDE] p-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+									/>
+									<AiDescriptionAssistant
+										title={form.title}
+										location={form.location}
+										employmentType={
+											form.employmentType ? formatEmploymentType(form.employmentType) : ""
+										}
+										workArrangement={workArrangementLabels[form.workArrangement]}
+										onUse={(description) =>
+											setForm((prev) => ({ ...prev, description }))
+										}
 									/>
 								</div>
 

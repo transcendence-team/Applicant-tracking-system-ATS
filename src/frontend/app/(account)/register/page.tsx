@@ -2,6 +2,7 @@
 import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import LegalLinks from "@/components/legal/LegalLinks";
 
 export default function Register() {
 
@@ -76,6 +77,11 @@ export default function Register() {
 				<input className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
 					placeholder="Password" type="password" autoComplete="new-password" required
 					value={password} onChange={(e) => setPassword(e.target.value)}/>
+				<p className="text-xs text-center">
+					By creating an account you agree to our{" "}
+					<Link href="/terms" className="underline">Terms</Link> and{" "}
+					<Link href="/privacy" className="underline">Privacy Policy</Link>.
+				</p>
 				<button className="w-full h-14 rounded-[20px] bg-[#1A1A1A] text-white font-semibold text-xl cursor-pointer hover:bg-black disabled:opacity-50"
 					type="submit" disabled={loading}>Register</button>
 				{error && <p className="text-red-600 text-center">{error}</p>}

@@ -7,6 +7,7 @@ import {
 	formatEmploymentType,
 	workArrangementLabels,
 } from "@/utils/jobs";
+import { sanitizeSalaryInput } from "@/utils/pagination";
 
 const field = "h-10 rounded-[12px] bg-white px-3 text-sm";
 const sortFields = [
@@ -15,14 +16,6 @@ const sortFields = [
 	{ value: "salaryMin", label: "Minimum salary" },
 	{ value: "deadline", label: "Deadline" },
 ];
-
-function sanitizeSalaryInput(raw: string): string {
-	const trimmed = raw.trim();
-	if (!trimmed) return "";
-	const num = Number(trimmed);
-	if (!Number.isFinite(num) || num < 0) return "";
-	return String(Math.floor(num));
-}
 
 export default function FilterBar() {
 	const router = useRouter();
@@ -44,8 +37,9 @@ export default function FilterBar() {
 		const params = new URLSearchParams(searchParams.toString());
 		if (value) params.set(key, value);
 		else params.delete(key);
-		params.set("page", "1");
-		router.replace(`${pathname}?${params.toString()}`);
+		params.delete("page");
+		const qs = params.toString();
+		router.replace(qs ? `${pathname}?${qs}` : pathname);
 	}
 
 	function commitSalary(key: "salaryMin" | "salaryMax", raw: string) {
