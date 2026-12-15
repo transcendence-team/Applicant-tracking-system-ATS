@@ -1,16 +1,9 @@
-x-logging: &default-logging
-  driver: json-file
-  options:
-    max-size: "10m"
-    max-file: "3"
-
 services:
 
   nginx:
     build: ./src/nginx
     restart: always
     container_name: nginx
-    logging: *default-logging
     ports:
       - "443:443"
     networks:
@@ -21,17 +14,11 @@ services:
       - ats-api
       - adminer
       - grafana
-    deploy:
-      resources:
-        limits:
-          memory: 64M
-          cpus: "0.25"
 
   frontend:
     build: ./src/frontend
     restart: always
     container_name: frontend
-    logging: *default-logging
     environment:
       AUTH_API_URL: ${AUTH_API_URL:-http://auth-api:8080}
       ATS_API_URL: ${ATS_API_URL:-http://ats-api:3000}
@@ -41,17 +28,11 @@ services:
     depends_on:
       - auth-api
       - ats-api
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-          cpus: "0.50"
 
   auth-api:
     build: ./src/auth-service
     container_name: auth-api
     restart: always
-    logging: *default-logging
     environment:
       AUTH_DB_HOST: ${AUTH_DB_HOST:-auth_db}
       AUTH_DB_PORT: ${AUTH_DB_PORT:-27017}
@@ -79,11 +60,6 @@ services:
       auth_db:
         condition: service_healthy
         restart: true
-    deploy:
-      resources:
-        limits:
-          memory: 384M
-          cpus: "0.75"
 
   ats-api:
     build:
@@ -92,7 +68,6 @@ services:
         ats_schema: ./src/postgres/ats-db/prisma
     container_name: ats-api
     restart: always
-    logging: *default-logging
     networks:
       - backend_net
       - frontend_net
@@ -109,17 +84,11 @@ services:
       ats_db:
         condition: service_healthy
         restart: true
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-          cpus: "0.50"
 
   ai-worker:
     build: ./src/ai-worker
     container_name: ai-worker
     restart: always
-    logging: *default-logging
     volumes:
       - resume_uploads:${RESUME_UPLOAD_DIR:-/resume-uploads}:ro
     environment:
@@ -131,20 +100,13 @@ services:
       MAX_CONCURRENT_EVALUATIONS: ${MAX_CONCURRENT_EVALUATIONS:-10}
     networks:
       - backend_net
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-          cpus: "0.50"
     depends_on:
       - ats-api
-    #   - ollama
 
   ats_db:
     image: postgres:18-alpine
     restart: always
     container_name: ats_db
-    logging: *default-logging
     command:
       - "postgres"
       - "-c"
@@ -168,17 +130,11 @@ services:
       retries: 5
       start_period: 30s
       timeout: 10s
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-          cpus: "0.50"
 
   auth_db:
     image: mongo:8
     restart: always
     container_name: auth_db
-    logging: *default-logging
     command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
     networks:
       - backend_net
@@ -195,17 +151,11 @@ services:
       retries: 5
       start_period: 20s
       timeout: 10s
-    deploy:
-      resources:
-        limits:
-          memory: 384M
-          cpus: "0.50"
 
   adminer:
     image: adminer
     container_name: adminer
     restart: always
-    logging: *default-logging
     networks:
       - backend_net
       - frontend_net
@@ -216,17 +166,11 @@ services:
       ats_db:
         condition: service_healthy
         restart: true
-    deploy:
-      resources:
-        limits:
-          memory: 128M
-          cpus: "0.25"
 
   prometheus:
     image: prom/prometheus:latest
     container_name: prometheus
     restart: always
-    logging: *default-logging
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
@@ -241,17 +185,11 @@ services:
       - ats-api
       - auth-api
       - ai-worker
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-          cpus: "0.50"
 
   grafana:
     image: grafana/grafana-oss:latest
     container_name: grafana
     restart: always
-    logging: *default-logging
     environment:
       GF_SERVER_HTTP_PORT: "3001"
       GF_SERVER_ROOT_URL: https://localhost/grafana/
@@ -268,29 +206,6 @@ services:
       - backend_net
     depends_on:
       - prometheus
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-          cpus: "0.50"
-
-  # ollama:
-  #   image: ollama/ollama:latest
-  #   container_name: ollama
-  #   restart: always
-  #   volumes:
-  #     - ollama_data:/root/.ollama
-  #   networks:
-  #     - backend_net
-  #   entrypoint: ["/bin/sh", "-c"]
-  #   command:
-  #     - |
-  #       /bin/ollama serve &
-  #       pid=$$!
-  #       sleep 5
-  #       echo "🔴 Verifying / pulling llama3.2:1b..."
-  #       ollama pull llama3.2:1b
-  #       wait $$pid
 
 networks:
   frontend_net:
@@ -304,4 +219,3 @@ volumes:
   resume_uploads:
   prometheus_data:
   grafana_data:
-  # ollama_data:
