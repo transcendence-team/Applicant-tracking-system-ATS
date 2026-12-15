@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getApplications, withdrawApplication, type Application } from "@/utils/applications";
+import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import AppRow from "@/components/dashboard/applicant/AppRow";
 import StatusTabs, { type ApplicationStatus } from "@/components/dashboard/applicant/StatusBar";
@@ -18,6 +19,7 @@ export default function MyApplicationsPage({
 }: MyApplicationsProps) {
 	const router = useRouter();
 	const searchParams = useSearchParams();
+	const { onSocketEvent } = useSocket();
 	const [applications, setApplications] = useState<Application[]>(initialApplications);
 	const [error, setError] = useState(initialError);
 	const [withdrawingId, setWithdrawingId] = useState<number | null>(null);
@@ -39,6 +41,17 @@ export default function MyApplicationsPage({
 			setError(err instanceof Error ? err.message : "Could not load your applications.");
 		}
 	}, []);
+
+	useEffect(() => {
+		const offCreated = onSocketEvent("application:created", () => void loadApplications());
+		const offMoved = onSocketEvent("application:moved", () => void loadApplications());
+		const offWithdrawn = onSocketEvent("application:withdrawn", () => void loadApplications());
+		return () => {
+			offCreated();
+			offMoved();
+			offWithdrawn();
+		};
+	}, [loadApplications, onSocketEvent]);
 
 	async function handleWithdraw(application: Application) {
 		setWithdrawingId(application.id);
