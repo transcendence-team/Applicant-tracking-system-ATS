@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import LegalLinks from "@/components/legal/LegalLinks";
 
 export default function Login() {
 	const searchParams = useSearchParams();
@@ -253,6 +254,7 @@ export default function Login() {
 					Register
 				</Link>
 			</p>
+			<LegalLinks className="justify-center mt-6" />
 		</div>
 	);
 }
