@@ -64,14 +64,33 @@ export const EMPLOYMENT_TYPES: EmploymentType[] = [
 
 export const JOB_STATUSES: JobStatus[] = ["DRAFT", "OPEN", "CLOSED", "ARCHIVED"];
 
-type JobsResponse = { items: Job[]; total: number; page: number; limit: number };
+export type JobsPageResponse = {
+	items: Job[];
+	total: number;
+	page: number;
+	limit: number;
+	totalPages: number;
+};
+
+export async function getJobsPage(
+	params: URLSearchParams,
+	options?: { auth?: boolean },
+): Promise<JobsPageResponse> {
+	const query = new URLSearchParams(params);
+	if (!query.has("limit")) query.set("limit", "12");
+	if (!query.has("sortBy")) query.set("sortBy", "createdAt");
+	if (!query.has("order")) query.set("order", "desc");
+	return apiFetch<JobsPageResponse>(`/api/ats/jobs?${query}`, {
+		auth: options?.auth ?? false,
+	});
+}
 
 export async function getJobs(options?: { auth?: boolean }): Promise<Job[]> {
 	const jobs: Job[] = [];
 	let page = 1;
 
 	while (true) {
-		const data = await apiFetch<JobsResponse>(`/api/ats/jobs?page=${page}&limit=100`, {
+		const data = await apiFetch<JobsPageResponse>(`/api/ats/jobs?page=${page}&limit=100`, {
 			auth: options?.auth ?? false,
 		});
 		jobs.push(...data.items);
