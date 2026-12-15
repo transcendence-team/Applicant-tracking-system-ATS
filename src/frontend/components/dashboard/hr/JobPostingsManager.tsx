@@ -6,6 +6,7 @@ import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type JobStatus } from "@/hooks/useSocket";
 import { ApiError } from "@/utils/api";
+import AiDescriptionAssistant from "@/components/dashboard/hr/AiDescriptionAssistant";
 import {
 	addJobSkill,
 	createJob,
@@ -941,6 +942,17 @@ export default function ManageJobsPage() {
 										}
 										placeholder="Role responsibilities, requirements, and perks..."
 										className="w-full rounded-[12px] border border-[#DEDEDE] p-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+									/>
+									<AiDescriptionAssistant
+										title={form.title}
+										location={form.location}
+										employmentType={
+											form.employmentType ? formatEmploymentType(form.employmentType) : ""
+										}
+										workArrangement={workArrangementLabels[form.workArrangement]}
+										onUse={(description) =>
+											setForm((prev) => ({ ...prev, description }))
+										}
 									/>
 								</div>
 

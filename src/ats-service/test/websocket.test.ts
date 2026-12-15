@@ -259,7 +259,33 @@ describe('ATS WebSocket server (/api/ats/ws)', () => {
         assert.equal((await hrOpen).status, 'OPEN');
         assert.equal((await applicantOpen).status, 'OPEN');
 
-        // 3. Kanban moves reach HR (subscribed to both role:hr and job:42) ONCE, plus target applicant.
+        // 3. Applicants must receive an OPEN job's transition out of public visibility.
+        const hrClosed = waitForEvent(hr, 'job:updated');
+        const applicantClosed = waitForEvent(applicantA, 'job:updated');
+        emitJobEvent('job:updated', {
+            jobId: 42,
+            title: 'Backend Engineer',
+            status: 'CLOSED',
+            createdBy: HR_UUID,
+            updatedAt: new Date().toISOString(),
+        }, true);
+        assert.equal((await hrClosed).status, 'CLOSED');
+        assert.equal((await applicantClosed).status, 'CLOSED');
+
+        // Non-public jobs must remain staff-only when they were never OPEN.
+        const hrPrivateUpdate = waitForEvent(hr, 'job:updated');
+        const noPrivateUpdateForA = expectNoEvent(applicantA, 'job:updated');
+        emitJobEvent('job:updated', {
+            jobId: 43,
+            title: 'Private Draft',
+            status: 'CLOSED',
+            createdBy: HR_UUID,
+            updatedAt: new Date().toISOString(),
+        });
+        assert.equal((await hrPrivateUpdate).status, 'CLOSED');
+        await noPrivateUpdateForA;
+
+        // 4. Kanban moves reach HR (subscribed to both role:hr and job:42) ONCE, plus target applicant.
         const hrMovedEvents: unknown[] = [];
         hr.on('application:moved', payload => hrMovedEvents.push(payload));
         const applicantAMoved = waitForEvent(applicantA, 'application:moved');
@@ -281,7 +307,7 @@ describe('ATS WebSocket server (/api/ats/ws)', () => {
         await noMoveForB;
         assert.equal(hrMovedEvents.length, 1);
 
-        // 4. AI analysis events stay restricted to HR/Admin.
+        // 5. AI analysis events stay restricted to HR/Admin.
         const hrAiReady = waitForEvent(hr, 'ai:analysis_ready');
         const noAiForA = expectNoEvent(applicantA, 'ai:analysis_ready');
         emitAiAnalysisEvent('ai:analysis_ready', {

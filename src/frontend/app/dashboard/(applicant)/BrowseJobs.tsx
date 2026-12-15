@@ -1,6 +1,8 @@
 "use client"
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { Job } from "@/utils/jobs";
+import { getJobs, type Job } from "@/utils/jobs";
+import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import FilterBar from "@/components/dashboard/applicant/Filterbar";
 import JobGrid from "@/components/dashboard/applicant/JobGrid";
@@ -19,8 +21,34 @@ type BrowseJobsProps = {
 export default function BrowseJobsPage({ initialJobs, initialError = "" }: BrowseJobsProps)
 {
 	const searchParams = useSearchParams();
-	const jobs = initialJobs;
-	const error = initialError;
+	const { onSocketEvent } = useSocket();
+	const [jobs, setJobs] = useState(initialJobs);
+	const [error, setError] = useState(initialError);
+	const requestId = useRef(0);
+
+	const refreshJobs = useCallback(async () => {
+		const request = ++requestId.current;
+		try {
+			const freshJobs = await getJobs({ auth: true });
+			if (request !== requestId.current) return;
+			setJobs(freshJobs);
+			setError("");
+		} catch (err) {
+			if (request !== requestId.current) return;
+			setError(err instanceof Error ? err.message : "Could not refresh jobs.");
+		}
+	}, []);
+
+	useEffect(() => {
+		const offCreated = onSocketEvent("job:created", () => void refreshJobs());
+		const offUpdated = onSocketEvent("job:updated", () => void refreshJobs());
+		const offDeleted = onSocketEvent("job:deleted", () => void refreshJobs());
+		return () => {
+			offCreated();
+			offUpdated();
+			offDeleted();
+		};
+	}, [onSocketEvent, refreshJobs]);
 
 	const city = searchParams.get("city");
 	const type = searchParams.get("type");
