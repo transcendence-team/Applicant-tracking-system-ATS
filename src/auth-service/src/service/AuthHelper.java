@@ -116,11 +116,15 @@ public class AuthHelper {
                 .compact();
     }
 
-    public ResponseEntity<Login.LoginResponse> issueSessionResponse(User user) {
-        String accessToken = generateAccessToken(user);
+    public ResponseCookie issueRefreshCookie(User user) {
         Duration refreshTtl = Duration.ofMillis(refreshExpirationMs);
         String rawRefreshToken = tokenService.createRefreshToken(user.getId(), refreshTtl);
-        ResponseCookie refreshCookie = tokenService.buildRefreshCookie(rawRefreshToken, refreshTtl);
+        return tokenService.buildRefreshCookie(rawRefreshToken, refreshTtl);
+    }
+
+    public ResponseEntity<Login.LoginResponse> issueSessionResponse(User user) {
+        String accessToken = generateAccessToken(user);
+        ResponseCookie refreshCookie = issueRefreshCookie(user);
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
