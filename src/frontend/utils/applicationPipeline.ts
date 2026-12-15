@@ -77,7 +77,40 @@ export type ApplicationsPageResponse = {
 	total: number;
 	page: number;
 	limit: number;
+	totalPages: number;
 };
+
+export async function fetchApplicationsPage(
+	params: URLSearchParams,
+): Promise<ApplicationsPageResponse> {
+	const query = new URLSearchParams();
+	for (const key of [
+		"page",
+		"limit",
+		"q",
+		"location",
+		"employmentType",
+		"workArrangement",
+		"salaryMin",
+		"salaryMax",
+		"jobId",
+		"statusId",
+		"status",
+		"recommendation",
+		"dateFrom",
+		"dateTo",
+		"sortBy",
+		"order",
+		"excludeStatus",
+	]) {
+		const value = params.get(key);
+		if (value) query.set(key, value);
+	}
+	if (!query.has("limit")) query.set("limit", "25");
+	if (!query.has("sortBy")) query.set("sortBy", "appliedAt");
+	if (!query.has("order")) query.set("order", "desc");
+	return apiFetch<ApplicationsPageResponse>(`/api/ats/applications?${query}`);
+}
 
 export async function openOrDownloadResume(
 	resumeId: number,

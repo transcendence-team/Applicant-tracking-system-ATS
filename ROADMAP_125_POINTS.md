@@ -7,7 +7,7 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 
 ---
 
-## 0. Current Scoreboard Snapshot (`refactor/realtime-updates` — post PR #104 + Applicant Live Sync & AI Description Assistant)
+## 0. Current Scoreboard Snapshot (`feature/front-search` — post PR #105 + Advanced Search & Pagination)
 
 | Category | Module | Points | Backend Status | Frontend Status | Overall |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -21,11 +21,11 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 | **IV.1 Web** | Complete Notification System | **1** (Minor) | Done (PR #90 + PR #104: CRUD notifications, `isRead` filter, `readCount`, single & bulk read delete) | Done (`NotificationsCenter` with All/Unread tabs, read/delete/clear-read, pagination, deep-links, live WS sync, Sidebar badge & toasts) | **READY (1/1)** |
 | **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done (PR #105: `wasOpen` job visibility transitions + tests) | Done (`useSocket`, HR Jobs/Kanban/AI, Notifications Center, Applicant `BrowseJobs`/`JobGrid`/`MyApplications`, Sidebar badge & toasts) | **READY (2/2)** |
 | **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90: manual HR `/analyze`, HR SSE `/ai/stream`, rate limits) | Done (manual HR AI review, job skills & streaming `AiDescriptionAssistant` with stop & `429` handling) | **READY (2/2)** |
+| **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Done (PR #90 + PR #106: `q`, salary overlap, `recommendation`/`NOT_ANALYZED`, `excludeStatus`, sorting, `totalPages`) | Done (`BrowseJobs`/`Filterbar`, HR `JobPostingsManager` & `KanbanPipeline` URL-synced search/filters/sort + shared `Pagination`) | **READY (1/1)** |
 | **IV.1 Web** | File Upload & Management System | **1** (Minor) | Done (PR #90: resume delete + `/avatars` CRUD & staff view) | Partial (PDF upload/progress/validation + HR PDF view/download; Avatar UI & resume delete remaining) | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Done (PR #90: `q`, salary overlap, `recommendation`, sorting, `totalPages`) | Partial (client filters on Users/Jobs/Kanban; server-side search/sort/pagination remaining) | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (3/10 UI components) | **NEEDS WORK (0/1)** |
+| **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (4/10 UI components) | **NEEDS WORK (0/1)** |
 | **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Done (PR #90: `/audit-logs`, `/recent-activity`, daily & AI trends) | Template only (`HrDashboard.tsx` scaffolded; wire `/api/ats/analytics` & `/dashboard/audit`) | **NEEDS WORK (0/1)** |
-| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **11 / 15 Frontend pts Done** | **16 / 20 Ready** |
+| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **12 / 15 Frontend pts Done** | **17 / 20 Ready** |
 
 ---
 
@@ -177,14 +177,14 @@ Subject p. 12: *"A complete notification system for **all creation, update, and 
 
 ---
 
-### Module 7: Advanced Search (`IV.1 Web` — Minor: 1 pt)
+### Module 7: Advanced Search (`IV.1 Web` — Minor: 1 pt) — **READY (1/1)**
 Subject p. 13: *"Implement advanced search functionality with **filters, sorting, and pagination**."*
 
 * **Backend Tasks:**
   * [x] **Base Search Filters (`dev`):** Added `skillId`, `location` (case-insensitive substring), `employmentType`, `status`, `dateFrom`, and `dateTo` filters to both `GET /api/ats/jobs` and `GET /api/ats/applications` (plus `jobId` & `statusId` on applications) with pagination (`page`, `limit`, `total`).
-  * [x] **Advanced Search & Stable Sorting (PR #90 — `searchFilters.ts`, `routes/jobs.ts`, `routes/applications.ts`):** Added deterministic `sortBy` + `order` sorting (with `nulls: 'last'` on nullable job columns `salaryMin`/`salaryMax`/`deadline`), keyword search (`q`), `workArrangement`, salary range overlap (`salaryMin`/`salaryMax`), staff-only latest-AI `recommendation` filter inside `RepeatableRead`, and `totalPages` across paginated ATS list endpoints.
+  * [x] **Advanced Search & Stable Sorting (PR #90 + PR #106 — `searchFilters.ts`, `routes/jobs.ts`, `routes/applications.ts`):** Added deterministic `sortBy` + `order` sorting (with `nulls: 'last'` on nullable job columns `salaryMin`/`salaryMax`/`deadline`), keyword search (`q`), `workArrangement`, salary range overlap (`salaryMin`/`salaryMax`), staff-only latest-AI `recommendation` (including `NOT_ANALYZED` covering unanalyzed/`PENDING`/`FAILED` rows) & `excludeStatus` filters inside `RepeatableRead`, and `totalPages` across paginated ATS list endpoints (with unit tests in `test/search.test.ts`).
 * **Frontend Tasks:**
-  * [ ] Upgrade `Filterbar.tsx` and `BrowseJobs.tsx` (and HR Jobs/Applications views) to query the backend with URL-synced **keyword search**, **multi-criteria filters**, a **Sort By / Order selector**, and visible **Pagination controls** (`Previous`, page numbers, `Next`, total count).
+  * [x] Upgraded `Filterbar.tsx`, `BrowseJobs.tsx`, HR `JobPostingsManager.tsx`, and `KanbanPipeline.tsx` (PR #106) to query the backend with URL-synced **keyword search**, **multi-criteria filters** (location, employment type, work arrangement, salary min/max, date range, status, AI rating, with client-side sanitization/range validation and Reset buttons), **Sort By / Order selectors**, silent WebSocket refreshes, and a reusable `components/ui/Pagination.tsx` control (`Previous`, page numbers with ellipsis, `Next`, total count).
 
 ---
 
@@ -209,7 +209,7 @@ Subject p. 12: *"Custom-made design system with reusable components, including a
 * **Frontend Tasks:**
   * [ ] Define explicit design tokens in `src/frontend/app/globals.css` (`@theme` / CSS custom properties for brand/surface/semantic status colors, Poppins typography scale, spacing, border radii, shadows, focus rings).
   * [ ] Add a consistent reusable `Icon` component / SVG icon set (or `lucide-react` wrapped in design-system icon primitives).
-  * [ ] Build **at least 10 reusable, typed UI components** under `src/frontend/components/ui/` (**3/10 started:** `Button`, `Input`, `Tag` exist in `src/frontend/components/ui/`) and refactor pages to use them instead of duplicated raw Tailwind strings:
+  * [ ] Build **at least 10 reusable, typed UI components** under `src/frontend/components/ui/` (**4/10 started:** `Button`, `Input`, `Tag`, `Pagination` exist in `src/frontend/components/ui/`) and refactor pages to use them instead of duplicated raw Tailwind strings:
     1. `Button` (variants: `primary`, `secondary`, `outline`, `danger`, `ghost`; sizes; `loading` state)
     2. `Input` (label, error message, leading/trailing icon)
     3. `Textarea` (label, character counter, error state)
