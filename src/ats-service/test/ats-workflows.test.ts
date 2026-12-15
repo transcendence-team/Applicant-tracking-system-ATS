@@ -777,6 +777,22 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         assert.equal(listNotifs.totalPages, 1);
         const firstNotifId: number = listNotifs.items[0].id;
 
+        const unreadNotifs = await (
+            await api('/api/ats/notifications?page=1&limit=10&isRead=false', {
+                token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+            })
+        ).json();
+        assert.equal(unreadNotifs.total, listNotifs.unreadCount);
+        assert.equal(unreadNotifs.readCount, 0);
+        assert.ok(unreadNotifs.items.every((notification: { isRead: boolean }) => !notification.isRead));
+
+        assert.equal(
+            (await api('/api/ats/notifications?isRead=unread', {
+                token: tokenFor(applicantAId, 'ROLE_APPLICANT'),
+            })).status,
+            400,
+        );
+
         const wrongOwnerRead = await api(`/api/ats/notifications/${firstNotifId}/read`, {
             method: 'PATCH',
             token: tokenFor(applicantBId, 'ROLE_APPLICANT'),
