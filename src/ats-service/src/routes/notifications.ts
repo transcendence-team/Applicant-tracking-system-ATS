@@ -10,8 +10,15 @@ notificationsRouter.use(verifyToken);
 
 notificationsRouter.get('/', async (req: AuthRequest, res) => {
     const { page, limit } = parsePagination(req.query);
+    const isReadQuery = req.query.isRead;
+    if (isReadQuery !== undefined && isReadQuery !== 'true' && isReadQuery !== 'false') {
+        throw new ApiError(400, 'VALIDATION_FAILED', 'isRead must be true or false.');
+    }
 
-    const where = { userId: req.user!.sub };
+    const where = {
+        userId: req.user!.sub,
+        isRead: isReadQuery === undefined ? undefined : isReadQuery === 'true',
+    };
     const [items, total, unreadCount] = await prisma.$transaction([
         prisma.notification.findMany({
             where,
