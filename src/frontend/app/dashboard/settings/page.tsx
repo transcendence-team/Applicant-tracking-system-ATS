@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import PageHeader from "@/components/dashboard/PageHeader";
+import SettingsPanel from "./SettingsPanel";
 
 export const metadata: Metadata = {
 	title: "Settings",
 };
 
-export default function Settings() {
-    return (
-        <PageHeader title="Settings"/>
-    );
+export default function SettingsPage() {
+	return <SettingsPanel />;
 }

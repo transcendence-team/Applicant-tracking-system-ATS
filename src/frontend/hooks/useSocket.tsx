@@ -22,7 +22,13 @@ export type NotificationType =
 	| "STATUS_CHANGED"
 	| "NEW_APPLICANT"
 	| "AI_ANALYSIS_READY"
-	| "JOB_ASSIGNED";
+	| "JOB_ASSIGNED"
+	| "JOB_CREATED"
+	| "JOB_UPDATED"
+	| "JOB_DELETED"
+	| "RESUME_UPLOADED"
+	| "RESUME_DELETED"
+	| "APPLICATION_WITHDRAWN";
 
 export type JobEventPayload = {
 	jobId: number;

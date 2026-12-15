@@ -9,7 +9,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,7 +38,7 @@ public class ChangePassword {
     ) {}
 
     @PostMapping("/api/auth/change-password")
-    public String changePassword(
+    public ResponseEntity<String> changePassword(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @Valid @RequestBody ChangePasswordRequest req) {
 
@@ -52,7 +55,10 @@ public class ChangePassword {
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         userRepository.save(user);
         tokenService.revokeAllRefreshTokens(user.getId());
+        ResponseCookie refreshCookie = authHelper.issueRefreshCookie(user);
 
-        return "Password changed successfully";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
+                .body("Password changed successfully");
     }
 }
