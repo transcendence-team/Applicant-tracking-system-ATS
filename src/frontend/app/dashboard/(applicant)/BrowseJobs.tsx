@@ -1,99 +1,156 @@
-"use client"
+"use client";
+
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { getJobs, type Job } from "@/utils/jobs";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { getJobsPage, type Job } from "@/utils/jobs";
+import { buildCleanSearchParams } from "@/utils/pagination";
 import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import FilterBar from "@/components/dashboard/applicant/Filterbar";
 import JobGrid from "@/components/dashboard/applicant/JobGrid";
+import Pagination from "@/components/ui/Pagination";
 
-function parseSalaryParam(raw: string | null): number | null {
-	if (raw === null || raw.trim() === "") return null;
-	const num = Number(raw);
-	return Number.isFinite(num) && num >= 0 ? num : null;
-}
+const PAGE_LIMIT = 12;
+const JOB_QUERY_KEYS = [
+	"page",
+	"q",
+	"location",
+	"employmentType",
+	"workArrangement",
+	"salaryMin",
+	"salaryMax",
+	"dateFrom",
+	"dateTo",
+	"sortBy",
+	"order",
+] as const;
 
 type BrowseJobsProps = {
 	initialJobs: Job[];
 	initialError?: string;
 };
 
-export default function BrowseJobsPage({ initialJobs, initialError = "" }: BrowseJobsProps)
-{
+export default function BrowseJobsPage({ initialJobs, initialError = "" }: BrowseJobsProps) {
 	const searchParams = useSearchParams();
+	const pathname = usePathname();
+	const router = useRouter();
 	const { onSocketEvent } = useSocket();
-	const [jobs, setJobs] = useState(initialJobs);
+	const queryString = searchParams.toString();
+	const [jobs, setJobs] = useState<Job[]>(() => initialJobs.slice(0, PAGE_LIMIT));
+	const [total, setTotal] = useState(initialJobs.length);
+	const [totalPages, setTotalPages] = useState(Math.max(1, Math.ceil(initialJobs.length / PAGE_LIMIT)));
+	const [loading, setLoading] = useState(Boolean(queryString));
 	const [error, setError] = useState(initialError);
 	const requestId = useRef(0);
+	const initializedRef = useRef(false);
+	const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
-	const refreshJobs = useCallback(async () => {
-		const request = ++requestId.current;
-		try {
-			const freshJobs = await getJobs({ auth: true });
-			if (request !== requestId.current) return;
-			setJobs(freshJobs);
-			setError("");
-		} catch (err) {
-			if (request !== requestId.current) return;
-			setError(err instanceof Error ? err.message : "Could not refresh jobs.");
-		}
-	}, []);
+	const loadJobs = useCallback(
+		async (isCurrent: () => boolean = () => true, showLoading = true) => {
+			const currentParams = new URLSearchParams(queryString);
+			const { params, validationError } = buildCleanSearchParams(currentParams, JOB_QUERY_KEYS);
+			if (validationError) {
+				setError(validationError);
+				setLoading(false);
+				return;
+			}
+
+			params.set("limit", String(PAGE_LIMIT));
+			const requestedPage = Math.max(1, Number(currentParams.get("page")) || 1);
+			const currentRequest = ++requestId.current;
+			if (showLoading) setLoading(true);
+			try {
+				const result = await getJobsPage(params, { auth: true });
+				if (!isCurrent() || currentRequest !== requestId.current) return;
+				const lastPage = Math.max(1, result.totalPages);
+				if (requestedPage > lastPage) {
+					const corrected = new URLSearchParams(currentParams);
+					if (lastPage <= 1) corrected.delete("page");
+					else corrected.set("page", String(lastPage));
+					const qs = corrected.toString();
+					router.replace(qs ? `${pathname}?${qs}` : pathname);
+					return;
+				}
+				setJobs(result.items);
+				setTotal(result.total);
+				setTotalPages(lastPage);
+				setError("");
+			} catch (err) {
+				if (isCurrent() && currentRequest === requestId.current) {
+					setError(err instanceof Error ? err.message : "Could not load jobs.");
+				}
+			} finally {
+				if (isCurrent() && currentRequest === requestId.current) setLoading(false);
+			}
+		},
+		[pathname, queryString, router],
+	);
 
 	useEffect(() => {
-		const offCreated = onSocketEvent("job:created", () => void refreshJobs());
-		const offUpdated = onSocketEvent("job:updated", () => void refreshJobs());
-		const offDeleted = onSocketEvent("job:deleted", () => void refreshJobs());
+		if (!initializedRef.current) {
+			initializedRef.current = true;
+			if (!queryString && !initialError) return;
+		}
+		let active = true;
+		const currentParams = new URLSearchParams(queryString);
+		const hasTextSearch = Boolean(currentParams.get("q") || currentParams.get("location"));
+		const timer = window.setTimeout(
+			() => void loadJobs(() => active, true),
+			hasTextSearch ? 250 : 0,
+		);
+		return () => {
+			active = false;
+			window.clearTimeout(timer);
+		};
+	}, [initialError, loadJobs, queryString]);
+
+	useEffect(() => {
+		const offCreated = onSocketEvent("job:created", () => void loadJobs(() => true, false));
+		const offUpdated = onSocketEvent("job:updated", () => void loadJobs(() => true, false));
+		const offDeleted = onSocketEvent("job:deleted", () => void loadJobs(() => true, false));
 		return () => {
 			offCreated();
 			offUpdated();
 			offDeleted();
 		};
-	}, [onSocketEvent, refreshJobs]);
+	}, [loadJobs, onSocketEvent]);
 
-	const city = searchParams.get("city");
-	const type = searchParams.get("type");
-	const minSalary = parseSalaryParam(searchParams.get("min"));
-	const maxSalary = parseSalaryParam(searchParams.get("max"));
-	const invalidSalaryRange = minSalary !== null && maxSalary !== null && minSalary > maxSalary;
-
-	const filtered = invalidSalaryRange
-		? []
-		: jobs.filter((job) => {
-			if (city && job.location !== city) return false;
-			if (type && job.employmentType !== type) return false;
-			if (minSalary !== null || maxSalary !== null) {
-				if (job.salaryMin === null && job.salaryMax === null) return false;
-				const jobMax = job.salaryMax ?? job.salaryMin!;
-				const jobMin = job.salaryMin ?? job.salaryMax!;
-				if (minSalary !== null && jobMax < minSalary) return false;
-				if (maxSalary !== null && jobMin > maxSalary) return false;
-			}
-			return true;
-		});
-
-	const cities = [...new Set(jobs.map((j) => j.location).filter((l): l is string => l !== null))];
-	const types = [...new Set(jobs.map((j) => j.employmentType).filter((t): t is string => t !== null))];
+	function goToPage(nextPage: number) {
+		const params = new URLSearchParams(queryString);
+		if (nextPage <= 1) params.delete("page");
+		else params.set("page", String(nextPage));
+		const qs = params.toString();
+		router.replace(qs ? `${pathname}?${qs}` : pathname);
+	}
 
 	return (
 		<div className="h-full flex flex-col">
 			<PageHeader
 				title="Browse jobs"
-				subtitle={error ? "" : `Available: ${filtered.length}`}
+				subtitle={error ? "" : `${total} available`}
 			/>
 			<div className="mb-6">
-				<FilterBar cities={cities} types={types} />
+				<FilterBar />
 			</div>
 			<div className="flex-1 min-h-0 overflow-y-auto">
-				{error ? (
+				{loading ? (
+					<p className="text-[#1A1A1A]/70">Loading jobs...</p>
+				) : error ? (
 					<p className="text-red-600">{error}</p>
-				) : invalidSalaryRange ? (
-					<p className="text-[#1A1A1A]/70">Min salary cannot exceed max salary.</p>
-				) : filtered.length === 0 ? (
+				) : jobs.length === 0 ? (
 					<p className="text-[#1A1A1A]/70">No jobs found.</p>
 				) : (
-					<JobGrid jobs={filtered} />
+					<JobGrid jobs={jobs} />
 				)}
 			</div>
+			<Pagination
+				page={page}
+				totalPages={totalPages}
+				total={total}
+				loading={loading}
+				ariaLabel="Job results pages"
+				onPageChange={goToPage}
+			/>
 		</div>
 	);
 }

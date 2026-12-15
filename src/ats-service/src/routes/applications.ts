@@ -156,13 +156,22 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
     if (status !== undefined && (typeof status !== 'string' || !status.trim() || status.length > 250 || status.includes('\0'))) {
         validationError('status must be an application status name.');
     }
+    const excludeStatus = req.query.excludeStatus;
+    if (excludeStatus !== undefined && (typeof excludeStatus !== 'string' || !excludeStatus.trim() || excludeStatus.length > 250 || excludeStatus.includes('\0'))) {
+        validationError('excludeStatus must be an application status name.');
+    }
     const job = jobSearchFilters(req.query);
     const jobId = req.query.jobId === undefined ? undefined : parsePositiveInt(req.query.jobId, 'jobId');
     const statusId = req.query.statusId === undefined ? undefined : parsePositiveInt(req.query.statusId, 'statusId');
     let recommendation: Recommendation | undefined;
+    let notAnalyzed = false;
     if (req.query.recommendation !== undefined) {
         if (!staff) throw new ApiError(403, 'FORBIDDEN', 'Staff access required.');
-        recommendation = parseEnumValue(req.query.recommendation, Object.values(Recommendation), 'recommendation');
+        if (req.query.recommendation === 'NOT_ANALYZED') {
+            notAnalyzed = true;
+        } else {
+            recommendation = parseEnumValue(req.query.recommendation, Object.values(Recommendation), 'recommendation');
+        }
     }
     const orderBy = searchOrder(req.query, ['appliedAt', 'updatedAt'] as const);
     const where: Prisma.ApplicationWhereInput = {
@@ -170,8 +179,12 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
         job: Object.keys(job).length ? { is: job } : undefined,
         appliedAt: searchDateRange(req.query),
         status: typeof status === 'string' ? { is: { name: { equals: status.trim(), mode: 'insensitive' } } } : undefined,
+        ...(typeof excludeStatus === 'string' ? {
+            NOT: { status: { is: { name: { equals: excludeStatus.trim(), mode: 'insensitive' } } } },
+        } : {}),
         ...(jobId === undefined ? {} : { jobId }),
         ...(statusId === undefined ? {} : { statusId }),
+        ...(notAnalyzed ? { aiAnalyses: { none: { recommendation: { not: null } } } } : {}),
     };
     const [items, total] = await prisma.$transaction(async tx => {
         if (recommendation !== undefined) {
