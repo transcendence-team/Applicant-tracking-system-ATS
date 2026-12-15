@@ -115,7 +115,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 				<button className="text-white text-left cursor-pointer" onClick={HandleLogout}>
 					Logout
 				</button>
-				<LegalLinks className="text-gray-400" />
+				<LegalLinks/>
 			</div>
 		</aside>
 	);
