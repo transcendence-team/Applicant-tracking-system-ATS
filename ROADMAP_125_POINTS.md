@@ -7,7 +7,7 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 
 ---
 
-## 0. Current Scoreboard Snapshot (`feature/front-admin` — post PR #90 + HR/Admin Frontend)
+## 0. Current Scoreboard Snapshot (`refactor/realtime-updates` — post PR #93 + Applicant Live Sync & AI Description Assistant)
 
 | Category | Module | Points | Backend Status | Frontend Status | Overall |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -18,14 +18,14 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 | **IV.7 DevOps** | Monitoring System (Prometheus + Grafana + Alerts) | **2** (Major) | Done | N/A | **READY (2/2)** |
 | **IV.1 Web** | Server-Side Rendering (SSR) | **1** (Minor) | Done (`ATS_API_URL` + `JWT_PUBLIC_KEY`) | Done (PR #80 + PR #81) | **READY (1/1)** |
 | **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Done (Admin Users CRUD, HR Jobs/Skills, Kanban Pipeline, RBAC & role views) | **READY (2/2)** |
-| **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done | Partial (`useSocket`, HR Jobs/Kanban/AI, Sidebar badge & toasts done; Applicant live sync remaining) | **NEEDS WORK (0/2)** |
-| **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90: manual HR `/analyze`, HR SSE `/ai/stream`, rate limits) | Partial (manual HR AI review & job skills done; SSE streaming AI assistant panel remaining) | **NEEDS WORK (0/2)** |
+| **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done (PR #105: `wasOpen` job visibility transitions + tests) | Done (`useSocket`, HR Jobs/Kanban/AI, Applicant `BrowseJobs`/`JobGrid`/`MyApplications`, Sidebar badge & toasts) | **READY (2/2)** |
+| **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90: manual HR `/analyze`, HR SSE `/ai/stream`, rate limits) | Done (manual HR AI review, job skills & streaming `AiDescriptionAssistant` with stop & `429` handling) | **READY (2/2)** |
 | **IV.1 Web** | File Upload & Management System | **1** (Minor) | Done (PR #90: resume delete + `/avatars` CRUD & staff view) | Partial (PDF upload/progress/validation + HR PDF view/download; Avatar UI & resume delete remaining) | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Complete Notification System | **1** (Minor) | Done (PR #90: CRUD notifications, single & bulk read delete) | Partial (live Sidebar badge & toasts done; `/dashboard/notifications` page stub) | **NEEDS WORK (0/1)** |
+| **IV.1 Web** | Complete Notification System | **1** (Minor) | Done (PR #90: CRUD notifications, single & bulk read delete) | Partial (live Sidebar badge & toasts done; `/dashboard/notifications` page stub — in PR #104) | **NEEDS WORK (0/1)** |
 | **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Done (PR #90: `q`, salary overlap, `recommendation`, sorting, `totalPages`) | Partial (client filters on Users/Jobs/Kanban; server-side search/sort/pagination remaining) | **NEEDS WORK (0/1)** |
 | **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (3/10 UI components) | **NEEDS WORK (0/1)** |
 | **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Done (PR #90: `/audit-logs`, `/recent-activity`, daily & AI trends) | Template only (`HrDashboard.tsx` scaffolded; wire `/api/ats/analytics` & `/dashboard/audit`) | **NEEDS WORK (0/1)** |
-| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **6 / 15 Frontend pts Done** | **11 / 20 Ready** |
+| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **10 / 15 Frontend pts Done** | **15 / 20 Ready** |
 
 ---
 
@@ -94,17 +94,17 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 
 ---
 
-### Module 2: Real-Time Features Using WebSockets (`IV.1 Web` — Major: 2 pts)
-*Already done on `dev`:* Full backend Socket.io server (`/api/ats/ws`), RS256 handshake auth, room isolation (`user:<uuid>`, `role:hr`, `job:<id>`), graceful shutdown, NGINX WSS upgrade, and `notification:deleted` typed event/emitter/tests (PR #77).
+### Module 2: Real-Time Features Using WebSockets (`IV.1 Web` — Major: 2 pts) — **READY (2/2)**
+*Already done on `dev` + PR #105:* Full backend Socket.io server (`/api/ats/ws`), RS256 handshake auth, room isolation (`user:<uuid>`, `role:hr`, `job:<id>`), graceful shutdown, NGINX WSS upgrade, `notification:deleted` typed event/emitter/tests (PR #77), and `wasOpen` job visibility transition broadcasts with tests (PR #105).
 
 * **Backend Tasks:**
-  * Backend WebSocket infrastructure is complete (only add new event triggers as needed when adding Job/Resume delete notifications below).
-* **Frontend Tasks (Remaining for `Real-time updates across clients`):**
+  * [x] Backend WebSocket infrastructure is complete, including `wasOpen` handling in `src/ats-service/src/routes/jobs.ts` and `src/ats-service/src/websocket/events.ts` (with tests in `test/websocket.test.ts`) so applicants receive `job:updated` when an `OPEN` job closes/archives while non-public drafts stay staff-only.
+* **Frontend Tasks (`Real-time updates across clients`):**
   * [x] Installed `socket.io-client` in `src/frontend/package.json`.
   * [x] Created shared `SocketProvider` / `useSocket` (`src/frontend/hooks/useSocket.tsx`) connecting to `/api/ats/ws` with dynamic JWT handshake auth, automatic `refreshAccessToken()` recovery on `UNAUTHORIZED`, reconnect unread sync, and cleaned toast timers.
   * [x] Subscribed HR/Admin Kanban views to job pipeline rooms (`subscribeJob` / `unsubscribeJob`) on `/dashboard/applications?jobId=...`.
   * [x] Reflected live events in HR/Admin views without reload: `job:created`/`updated`/`deleted` (`JobPostingsManager.tsx`), `application:created`/`moved`/`withdrawn` & `ai:analysis_started`/`ready`/`failed` (`KanbanPipeline.tsx`), and `notification:new`/`read`/`deleted` (Sidebar live unread badge & toast alerts).
-  * [ ] Wire live WebSocket updates into **Applicant views** (`BrowseJobs.tsx` for `job:*` and `MyApplications.tsx` for `application:moved`/`withdrawn`) and the Notifications Center page (`/dashboard/notifications`) so multi-role real-time updates work across both HR and Applicant browser tabs.
+  * [x] Wired live WebSocket updates into **Applicant views** (`BrowseJobs.tsx` + `JobGrid.tsx` for `job:created`/`updated`/`deleted` with live modal sync, and `MyApplications.tsx` for `application:created`/`moved`/`withdrawn`) so multi-role real-time updates work across both HR and Applicant browser tabs (PR #105).
 
 ---
 
@@ -128,7 +128,7 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 
 ---
 
-### Module 4: Complete LLM System Interface (`IV.4 Artificial Intelligence` — Major: 2 pts)
+### Module 4: Complete LLM System Interface (`IV.4 Artificial Intelligence` — Major: 2 pts) — **READY (2/2)**
 Subject p. 15 requires **all three** sub-bullets:
 1. *Generate text and/or images based on user input.*
 2. *Handle streaming responses properly.*
@@ -143,7 +143,7 @@ Subject p. 15 requires **all three** sub-bullets:
 * **Frontend Tasks:**
   * [x] Displayed structured AI Resume Evaluation (`matchScore`, `recommendation`, `summary`, `skillMatches` badges, `"Run AI analysis"` calling `POST /api/ats/applications/:id/analyze`, `"Retry AI analysis"` / `"Re-analyze"` calling `POST /api/ats/applications/:id/reanalyze`, and deleted-resume guard) on HR Kanban cards and detail drawer (`KanbanPipeline.tsx`).
   * [x] Added required/preferred skills selector + create-skill input to the HR Create/Edit Job modal (`JobPostingsManager.tsx`).
-  * [ ] Build an **Interactive AI Assistant / Generator Panel** (e.g., in HR Job creation/Kanban application drawer and/or dedicated AI Assistant drawer) calling `POST /api/ats/ai/stream` where HR/Admin enters prompt instructions/context, sees **live token-by-token streaming text**, can stop generation mid-stream (`AbortController`), and sees clear error/rate-limit (`429`) banners.
+  * [x] Built **Interactive AI Description Assistant (`AiDescriptionAssistant.tsx` in `JobPostingsManager.tsx`, PR #105)** calling `POST /api/ats/ai/stream` with job context + HR instructions, **live token-by-token SSE streaming**, stop/abort mid-stream (`AbortController` + reader cancel cleanup), reusable generated/partial output (`Use generated text`), and clear error / `429 RATE_LIMIT_EXCEEDED` (`Retry-After`) banners.
 
 ---
 
