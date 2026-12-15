@@ -79,6 +79,7 @@ public class Me {
 
         User user = authHelper.requireAuthenticatedUser(authHeader);
 
+        boolean emailChanged = false;
         if (req.email() != null && !req.email().isBlank()) {
             String newEmail = authHelper.normalizeEmail(req.email());
             if (!newEmail.equals(user.getEmail())) {
@@ -91,6 +92,7 @@ public class Me {
                 authHelper.requireUniqueEmail(newEmail);
                 user.setEmail(newEmail);
                 user.setEmailVerified(false);
+                emailChanged = true;
             }
         }
 
@@ -105,7 +107,11 @@ public class Me {
         if (req.department() != null) user.setDepartment(req.department().trim());
         if (req.jobTitle() != null) user.setJobTitle(req.jobTitle().trim());
 
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        if (emailChanged) {
+            authHelper.sendVerificationEmail(saved);
+        }
+        return saved;
     }
 
     @DeleteMapping("/api/auth/me")

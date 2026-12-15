@@ -7,7 +7,7 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 
 ---
 
-## 0. Current Scoreboard Snapshot (`feature/front-admin` — post PR #90 + HR/Admin Frontend)
+## 0. Current Scoreboard Snapshot (`feature/front-search` — post PR #105 + Advanced Search & Pagination)
 
 | Category | Module | Points | Backend Status | Frontend Status | Overall |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -17,15 +17,15 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 | **IV.3 User Mgmt** | Remote Authentication with OAuth 2.0 (42 Intra) | **1** (Minor) | Done | Done | **READY (1/1)** |
 | **IV.7 DevOps** | Monitoring System (Prometheus + Grafana + Alerts) | **2** (Major) | Done | N/A | **READY (2/2)** |
 | **IV.1 Web** | Server-Side Rendering (SSR) | **1** (Minor) | Done (`ATS_API_URL` + `JWT_PUBLIC_KEY`) | Done (PR #80 + PR #81) | **READY (1/1)** |
-| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Done (Admin Users CRUD, HR Jobs/Skills, Kanban Pipeline, RBAC & role views) | **READY (2/2)** |
-| **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done | Partial (`useSocket`, HR Jobs/Kanban/AI, Sidebar badge & toasts done; Applicant live sync remaining) | **NEEDS WORK (0/2)** |
-| **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90: manual HR `/analyze`, HR SSE `/ai/stream`, rate limits) | Partial (manual HR AI review & job skills done; SSE streaming AI assistant panel remaining) | **NEEDS WORK (0/2)** |
+| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Done (Admin Users CRUD, HR Jobs/Skills, Kanban Pipeline, Settings, RBAC & role views) | **READY (2/2)** |
+| **IV.1 Web** | Complete Notification System | **1** (Minor) | Done (PR #90 + PR #104: CRUD notifications, `isRead` filter, `readCount`, single & bulk read delete) | Done (`NotificationsCenter` with All/Unread tabs, read/delete/clear-read, pagination, deep-links, live WS sync, Sidebar badge & toasts) | **READY (1/1)** |
+| **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done (PR #105: `wasOpen` job visibility transitions + tests) | Done (`useSocket`, HR Jobs/Kanban/AI, Notifications Center, Applicant `BrowseJobs`/`JobGrid`/`MyApplications`, Sidebar badge & toasts) | **READY (2/2)** |
+| **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90: manual HR `/analyze`, HR SSE `/ai/stream`, rate limits) | Done (manual HR AI review, job skills & streaming `AiDescriptionAssistant` with stop & `429` handling) | **READY (2/2)** |
+| **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Done (PR #90 + PR #106: `q`, salary overlap, `recommendation`/`NOT_ANALYZED`, `excludeStatus`, sorting, `totalPages`) | Done (`BrowseJobs`/`Filterbar`, HR `JobPostingsManager` & `KanbanPipeline` URL-synced search/filters/sort + shared `Pagination`) | **READY (1/1)** |
 | **IV.1 Web** | File Upload & Management System | **1** (Minor) | Done (PR #90: resume delete + `/avatars` CRUD & staff view) | Partial (PDF upload/progress/validation + HR PDF view/download; Avatar UI & resume delete remaining) | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Complete Notification System | **1** (Minor) | Done (PR #90: CRUD notifications, single & bulk read delete) | Partial (live Sidebar badge & toasts done; `/dashboard/notifications` page stub) | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Done (PR #90: `q`, salary overlap, `recommendation`, sorting, `totalPages`) | Partial (client filters on Users/Jobs/Kanban; server-side search/sort/pagination remaining) | **NEEDS WORK (0/1)** |
-| **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (3/10 UI components) | **NEEDS WORK (0/1)** |
+| **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (4/10 UI components) | **NEEDS WORK (0/1)** |
 | **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Done (PR #90: `/audit-logs`, `/recent-activity`, daily & AI trends) | Template only (`HrDashboard.tsx` scaffolded; wire `/api/ats/analytics` & `/dashboard/audit`) | **NEEDS WORK (0/1)** |
-| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **6 / 15 Frontend pts Done** | **11 / 20 Ready** |
+| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **12 / 15 Frontend pts Done** | **17 / 20 Ready** |
 
 ---
 
@@ -33,24 +33,16 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 
 Missing **any** item in this section causes an immediate **0 / Project Rejection** during evaluation even if all 20 module points work.
 
-### 1.1 Accessible Privacy Policy & Terms of Service Pages (`III.2`, p. 8)
+### 1.1 Accessible Privacy Policy & Terms of Service Pages (`III.2`, p. 8) — **DONE**
 Subject requirement: *"Must be easily accessible from the application (e.g., footer links), contain relevant and appropriate content for your project, and not be placeholder or empty pages. Missing or inadequate Privacy Policy/Terms of Service pages will result in project rejection."*
 
 * **Backend Tasks:**
   * None required (public Next.js pages served over HTTPS via NGINX `/`).
 * **Frontend Tasks:**
-  * [ ] Create `src/frontend/app/privacy/page.tsx` (**Privacy Policy**) with complete, ATS-specific content covering:
-    * Personal data collected (name, email, phone, location, social links, uploaded resume files, cover letters, application status history).
-    * How candidate resumes are processed by the AI Worker / LLM service for skill matching and summarization.
-    * 42 Intra OAuth 2.0 profile data usage (`email`, `first_name`, `last_name`) and session JWT cookies.
-    * Data storage separation (`auth_db` MongoDB vs `ats_db` PostgreSQL), retention, and user deletion/access rights.
-  * [ ] Create `src/frontend/app/terms/page.tsx` (**Terms of Service**) with complete, ATS-specific rules covering:
-    * Acceptable use for Applicants (accurate resume submissions, prohibited malicious uploads) and HR/Admin staff (confidentiality of candidate data, non-discrimination, authorized role usage).
-    * Account suspension/termination (`active = false`) and limitation of liability.
-  * [ ] Ensure `src/frontend/proxy.ts` does **not** block unauthenticated access to `/privacy` or `/terms`.
-  * [ ] Add a visible footer (or persistent footer links) linking to `/privacy` and `/terms` on:
-    * Public pages (`/` SSR Job Board, `/login`, `/register`, `/forgot-password`, `/reset-password`).
-    * Authenticated dashboard layout (`src/frontend/app/dashboard/layout.tsx` or `Sidebar.tsx`).
+  * [x] Created `src/frontend/app/privacy/page.tsx` (**Privacy Policy**, shared `LegalPage.tsx` + `BackButton.tsx`) with ATS-specific content covering account/profile data, uploaded PDF resumes, applications, automated AI analysis (with human-review notice), role-based visibility, essential session cookies (`token` 15 min + `HttpOnly` `refreshToken` 7 days), retention/deletion, security, user rights, and contact.
+  * [x] Created `src/frontend/app/terms/page.tsx` (**Terms of Service**) with ATS-specific rules covering acceptance, accounts & roles, acceptable use, user content, HR obligations & non-discrimination, automated AI analysis disclaimer, availability, suspension/termination, limitation of liability, and contact.
+  * [x] Verified `src/frontend/proxy.ts` does **not** block unauthenticated access to `/privacy` or `/terms` (`matcher` scopes only `/dashboard/:path*`, `/login/:path*`, `/register/:path*`).
+  * [x] Added visible `LegalLinks` (`/terms` and `/privacy`) on `/login`, `/register` (agreement notice), and the authenticated dashboard `Sidebar.tsx`. *(Optional polish: add `LegalLinks` on `/forgot-password` and `/reset-password` if desired.)*
 
 ### 1.2 Complete Root `README.md` (`II.1.1` & `VI`, pp. 4–6, 27–29)
 `README.md` is currently `# ft_transcendence` (1 line). It must be written in **English** and satisfy every required section:
@@ -94,17 +86,17 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 
 ---
 
-### Module 2: Real-Time Features Using WebSockets (`IV.1 Web` — Major: 2 pts)
-*Already done on `dev`:* Full backend Socket.io server (`/api/ats/ws`), RS256 handshake auth, room isolation (`user:<uuid>`, `role:hr`, `job:<id>`), graceful shutdown, NGINX WSS upgrade, and `notification:deleted` typed event/emitter/tests (PR #77).
+### Module 2: Real-Time Features Using WebSockets (`IV.1 Web` — Major: 2 pts) — **READY (2/2)**
+*Already done on `dev` + PR #105:* Full backend Socket.io server (`/api/ats/ws`), RS256 handshake auth, room isolation (`user:<uuid>`, `role:hr`, `job:<id>`), graceful shutdown, NGINX WSS upgrade, `notification:deleted` typed event/emitter/tests (PR #77), and `wasOpen` job visibility transition broadcasts with tests (PR #105).
 
 * **Backend Tasks:**
-  * Backend WebSocket infrastructure is complete (only add new event triggers as needed when adding Job/Resume delete notifications below).
-* **Frontend Tasks (Remaining for `Real-time updates across clients`):**
+  * [x] Backend WebSocket infrastructure is complete, including `wasOpen` handling in `src/ats-service/src/routes/jobs.ts` and `src/ats-service/src/websocket/events.ts` (with tests in `test/websocket.test.ts`) so applicants receive `job:updated` when an `OPEN` job closes/archives while non-public drafts stay staff-only.
+* **Frontend Tasks (`Real-time updates across clients`):**
   * [x] Installed `socket.io-client` in `src/frontend/package.json`.
   * [x] Created shared `SocketProvider` / `useSocket` (`src/frontend/hooks/useSocket.tsx`) connecting to `/api/ats/ws` with dynamic JWT handshake auth, automatic `refreshAccessToken()` recovery on `UNAUTHORIZED`, reconnect unread sync, and cleaned toast timers.
   * [x] Subscribed HR/Admin Kanban views to job pipeline rooms (`subscribeJob` / `unsubscribeJob`) on `/dashboard/applications?jobId=...`.
-  * [x] Reflected live events in HR/Admin views without reload: `job:created`/`updated`/`deleted` (`JobPostingsManager.tsx`), `application:created`/`moved`/`withdrawn` & `ai:analysis_started`/`ready`/`failed` (`KanbanPipeline.tsx`), and `notification:new`/`read`/`deleted` (Sidebar live unread badge & toast alerts).
-  * [ ] Wire live WebSocket updates into **Applicant views** (`BrowseJobs.tsx` for `job:*` and `MyApplications.tsx` for `application:moved`/`withdrawn`) and the Notifications Center page (`/dashboard/notifications`) so multi-role real-time updates work across both HR and Applicant browser tabs.
+  * [x] Reflected live events in HR/Admin views and Notifications Center without reload: `job:created`/`updated`/`deleted` (`JobPostingsManager.tsx`), `application:created`/`moved`/`withdrawn` & `ai:analysis_started`/`ready`/`failed` (`KanbanPipeline.tsx`), and `notification:new`/`read`/`deleted` (`NotificationsCenter.tsx`, Sidebar live unread badge & toast alerts).
+  * [x] Wired live WebSocket updates into **Applicant views** (`BrowseJobs.tsx` + `JobGrid.tsx` for `job:created`/`updated`/`deleted` with live modal sync, and `MyApplications.tsx` for `application:created`/`moved`/`withdrawn`) so multi-role real-time updates work across both HR and Applicant browser tabs (PR #105).
 
 ---
 
@@ -124,11 +116,11 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
   * **Applicant Views (`ROLE_APPLICANT`) & Shared Account Pages:**
     * [x] `/dashboard/myapplications`: Lists applicant's submitted applications (`GET /api/ats/applications`), status progress (`AppProgress`), `All`/`In progress`/`Approved`/`Rejected`/`Withdrawn` tabs, and `"Withdraw"` action (`POST /api/ats/applications/:id/withdraw`), guarded by `requireServerRole(["ROLE_APPLICANT"])`.
     * [x] `/dashboard/profile`: Shared across all roles (`app/dashboard/profile/page.tsx`) — view & edit role-appropriate profile fields (`PATCH /api/auth/me` via `ProfileForm.tsx`), applicant-only resume upload/download (`ResumeSection.tsx`), and `"Verify email"` trigger in `Topbar.tsx` (`POST /api/auth/send-verification`).
-    * [ ] `/dashboard/settings`: Change email (`PATCH /api/auth/me`), change password (`POST /api/auth/change-password`), and delete own account (`DELETE /api/auth/me`).
+    * [x] `/dashboard/settings` (`SettingsPanel.tsx`): Change email (`PATCH /api/auth/me` with automatic verification email), change password (`POST /api/auth/change-password` revoking old refresh tokens and reissuing a fresh session refresh cookie), delete own account (`DELETE /api/auth/me` with password confirmation modal), and `INVALID_CREDENTIALS` `401` handling in `authFetch`. *(Follow-up Issue #107: add resend-verification button in Settings.)*
 
 ---
 
-### Module 4: Complete LLM System Interface (`IV.4 Artificial Intelligence` — Major: 2 pts)
+### Module 4: Complete LLM System Interface (`IV.4 Artificial Intelligence` — Major: 2 pts) — **READY (2/2)**
 Subject p. 15 requires **all three** sub-bullets:
 1. *Generate text and/or images based on user input.*
 2. *Handle streaming responses properly.*
@@ -143,7 +135,7 @@ Subject p. 15 requires **all three** sub-bullets:
 * **Frontend Tasks:**
   * [x] Displayed structured AI Resume Evaluation (`matchScore`, `recommendation`, `summary`, `skillMatches` badges, `"Run AI analysis"` calling `POST /api/ats/applications/:id/analyze`, `"Retry AI analysis"` / `"Re-analyze"` calling `POST /api/ats/applications/:id/reanalyze`, and deleted-resume guard) on HR Kanban cards and detail drawer (`KanbanPipeline.tsx`).
   * [x] Added required/preferred skills selector + create-skill input to the HR Create/Edit Job modal (`JobPostingsManager.tsx`).
-  * [ ] Build an **Interactive AI Assistant / Generator Panel** (e.g., in HR Job creation/Kanban application drawer and/or dedicated AI Assistant drawer) calling `POST /api/ats/ai/stream` where HR/Admin enters prompt instructions/context, sees **live token-by-token streaming text**, can stop generation mid-stream (`AbortController`), and sees clear error/rate-limit (`429`) banners.
+  * [x] Built **Interactive AI Description Assistant (`AiDescriptionAssistant.tsx` in `JobPostingsManager.tsx`, PR #105)** calling `POST /api/ats/ai/stream` with job context + HR instructions, **live token-by-token SSE streaming**, stop/abort mid-stream (`AbortController` + reader cancel cleanup), reusable generated/partial output (`Use generated text`), and clear error / `429 RATE_LIMIT_EXCEEDED` (`Retry-After`) banners.
 
 ---
 
@@ -169,30 +161,30 @@ Subject p. 13 requires **all six** sub-bullets:
 
 ---
 
-### Module 6: Complete Notification System (`IV.1 Web` — Minor: 1 pt)
+### Module 6: Complete Notification System (`IV.1 Web` — Minor: 1 pt) — **READY (1/1)**
 Subject p. 12: *"A complete notification system for **all creation, update, and deletion actions**."*
 
 * **Backend Tasks:**
   * [x] Added `notification:deleted` typed WebSocket event, `emitNotificationDeleted` emitter, and multi-tab test (PR #77).
   * [x] Expanded `NotificationType` in `src/postgres/ats-db/prisma/schema.prisma` (migration `20261214000100_notification_actions`, PR #90) with `JOB_CREATED`, `JOB_UPDATED`, `JOB_DELETED`, `RESUME_UPLOADED`, `RESUME_DELETED`, and `APPLICATION_WITHDRAWN`.
   * [x] Persisted & emitted real-time notifications via `publishNotifications()` across `jobs.ts` (create/update/delete), `resumes.ts` (upload/delete), `applications.ts` (create/move/withdraw), and `resumeAnalysis.ts` (AI ready) (PR #90).
-  * [x] Added `DELETE /api/ats/notifications/:id`, `DELETE /api/ats/notifications/read` (bulk clear read), and `totalPages` on `GET /api/ats/notifications` in `src/ats-service/src/routes/notifications.ts` emitting `notification:deleted` (PR #90).
+  * [x] Added `DELETE /api/ats/notifications/:id`, `DELETE /api/ats/notifications/read` (bulk clear read), `totalPages`, `isRead` query filter (`400 VALIDATION_FAILED` on invalid input), and `readCount` on `GET /api/ats/notifications` in `src/ats-service/src/routes/notifications.ts` with integration tests in `ats-workflows.test.ts` (PR #90 + PR #104).
 * **Frontend Tasks:**
-  * [x] Replaced hardcoded `count: 11` in `Sidebar.tsx` with live `unreadCount` synced across `notification:new`, `notification:read`, and `notification:deleted`, plus real-time 5-second toast popups in `useSocket.tsx`.
-  * [ ] Replace the stub in `src/frontend/app/dashboard/notifications/page.tsx` with a complete Notifications Center:
-    * Unread / All filter tabs, `"Mark as read"`, `"Mark all as read"`, `"Delete"` / `"Clear read"` buttons, and pagination.
-    * Deep-link navigation to the relevant job or application when clicking a notification.
+  * [x] Replaced hardcoded `count: 11` in `Sidebar.tsx` with live `unreadCount` synced across `notification:new`, `notification:read`, and `notification:deleted`, plus real-time 5-second toast popups and full 11-value `NotificationType` typing in `useSocket.tsx`.
+  * [x] Replaced the stub in `src/frontend/app/dashboard/notifications/page.tsx` with `NotificationsCenter.tsx` (PR #104):
+    * All / Unread filter tabs (`?isRead=false`), `"Mark read"`, `"Mark all as read"`, `"Delete"` / `"Clear read"` buttons (backed by `readCount`), pagination, and live WebSocket updates.
+    * Deep-link navigation to `/dashboard/applications?applicationId=...`, `/dashboard/myapplications?applicationId=...` (with smooth scroll + highlight ring in `MyApplications.tsx`), `/dashboard/jobs`, and `/dashboard/profile`.
 
 ---
 
-### Module 7: Advanced Search (`IV.1 Web` — Minor: 1 pt)
+### Module 7: Advanced Search (`IV.1 Web` — Minor: 1 pt) — **READY (1/1)**
 Subject p. 13: *"Implement advanced search functionality with **filters, sorting, and pagination**."*
 
 * **Backend Tasks:**
   * [x] **Base Search Filters (`dev`):** Added `skillId`, `location` (case-insensitive substring), `employmentType`, `status`, `dateFrom`, and `dateTo` filters to both `GET /api/ats/jobs` and `GET /api/ats/applications` (plus `jobId` & `statusId` on applications) with pagination (`page`, `limit`, `total`).
-  * [x] **Advanced Search & Stable Sorting (PR #90 — `searchFilters.ts`, `routes/jobs.ts`, `routes/applications.ts`):** Added deterministic `sortBy` + `order` sorting (with `nulls: 'last'` on nullable job columns `salaryMin`/`salaryMax`/`deadline`), keyword search (`q`), `workArrangement`, salary range overlap (`salaryMin`/`salaryMax`), staff-only latest-AI `recommendation` filter inside `RepeatableRead`, and `totalPages` across paginated ATS list endpoints.
+  * [x] **Advanced Search & Stable Sorting (PR #90 + PR #106 — `searchFilters.ts`, `routes/jobs.ts`, `routes/applications.ts`):** Added deterministic `sortBy` + `order` sorting (with `nulls: 'last'` on nullable job columns `salaryMin`/`salaryMax`/`deadline`), keyword search (`q`), `workArrangement`, salary range overlap (`salaryMin`/`salaryMax`), staff-only latest-AI `recommendation` (including `NOT_ANALYZED` covering unanalyzed/`PENDING`/`FAILED` rows) & `excludeStatus` filters inside `RepeatableRead`, and `totalPages` across paginated ATS list endpoints (with unit tests in `test/search.test.ts`).
 * **Frontend Tasks:**
-  * [ ] Upgrade `Filterbar.tsx` and `BrowseJobs.tsx` (and HR Jobs/Applications views) to query the backend with URL-synced **keyword search**, **multi-criteria filters**, a **Sort By / Order selector**, and visible **Pagination controls** (`Previous`, page numbers, `Next`, total count).
+  * [x] Upgraded `Filterbar.tsx`, `BrowseJobs.tsx`, HR `JobPostingsManager.tsx`, and `KanbanPipeline.tsx` (PR #106) to query the backend with URL-synced **keyword search**, **multi-criteria filters** (location, employment type, work arrangement, salary min/max, date range, status, AI rating, with client-side sanitization/range validation and Reset buttons), **Sort By / Order selectors**, silent WebSocket refreshes, and a reusable `components/ui/Pagination.tsx` control (`Previous`, page numbers with ellipsis, `Next`, total count).
 
 ---
 
@@ -217,7 +209,7 @@ Subject p. 12: *"Custom-made design system with reusable components, including a
 * **Frontend Tasks:**
   * [ ] Define explicit design tokens in `src/frontend/app/globals.css` (`@theme` / CSS custom properties for brand/surface/semantic status colors, Poppins typography scale, spacing, border radii, shadows, focus rings).
   * [ ] Add a consistent reusable `Icon` component / SVG icon set (or `lucide-react` wrapped in design-system icon primitives).
-  * [ ] Build **at least 10 reusable, typed UI components** under `src/frontend/components/ui/` (**3/10 started:** `Button`, `Input`, `Tag` exist in `src/frontend/components/ui/`) and refactor pages to use them instead of duplicated raw Tailwind strings:
+  * [ ] Build **at least 10 reusable, typed UI components** under `src/frontend/components/ui/` (**4/10 started:** `Button`, `Input`, `Tag`, `Pagination` exist in `src/frontend/components/ui/`) and refactor pages to use them instead of duplicated raw Tailwind strings:
     1. `Button` (variants: `primary`, `secondary`, `outline`, `danger`, `ghost`; sizes; `loading` state)
     2. `Input` (label, error message, leading/trailing icon)
     3. `Textarea` (label, character counter, error state)

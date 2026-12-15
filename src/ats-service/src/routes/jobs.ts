@@ -61,6 +61,7 @@ function checkSalaryRange({ salaryMin, salaryMax }: Pick<JobFields, 'salaryMin' 
 function broadcastJob(
     event: 'job:created' | 'job:updated' | 'job:deleted',
     job: { id: number; title: string; status: JobStatus; createdBy: string; updatedAt: Date },
+    wasOpen = false,
 ): void {
     emitJobEvent(event, {
         jobId: job.id,
@@ -68,7 +69,7 @@ function broadcastJob(
         status: job.status,
         createdBy: job.createdBy,
         updatedAt: job.updatedAt.toISOString(),
-    });
+    }, wasOpen);
 }
 
 const nullableJobSortFields = new Set(['salaryMin', 'salaryMax', 'deadline'] as const);
@@ -138,7 +139,7 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
     const user = requireStaffUser(req);
     const id = parseQueryPositiveInt(req.params.id, 'id');
     const data = parseJobFields(req.body);
-    const { job, notification } = await prisma.$transaction(async tx => {
+    const { job, notification, wasOpen } = await prisma.$transaction(async tx => {
         const current = await tx.job.findUnique({ where: { id } });
         if (!current) jobNotFound();
         checkSalaryRange({ ...current, ...data });
@@ -155,10 +156,10 @@ jobsRouter.patch('/:id', verifyToken, async (req, res) => {
         const notification = await tx.notification.create({
             data: { userId: updated.createdBy, type: 'JOB_UPDATED', title: 'Job updated', message: updated.title },
         });
-        return { job: updated, notification };
+        return { job: updated, notification, wasOpen: current.status === JobStatus.OPEN };
     }, { isolationLevel: 'Serializable' });
     publishNotifications([notification]);
-    broadcastJob('job:updated', job);
+    broadcastJob('job:updated', job, wasOpen);
     res.json(job);
 });
 

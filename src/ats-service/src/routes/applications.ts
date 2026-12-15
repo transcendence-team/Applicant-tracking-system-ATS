@@ -184,7 +184,7 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
         } : {}),
         ...(jobId === undefined ? {} : { jobId }),
         ...(statusId === undefined ? {} : { statusId }),
-        ...(notAnalyzed ? { aiAnalyses: { none: {} } } : {}),
+        ...(notAnalyzed ? { aiAnalyses: { none: { recommendation: { not: null } } } } : {}),
     };
     const [items, total] = await prisma.$transaction(async tx => {
         if (recommendation !== undefined) {

@@ -59,6 +59,17 @@ export async function logout(): Promise<void> {
 	clearToken();
 }
 
+async function isCredentialRejection(res: Response): Promise<boolean> {
+	const contentType = res.headers.get("content-type") ?? "";
+	if (!contentType.includes("application/json")) return false;
+	const payload = await res.clone().json().catch(() => null);
+	return (
+		typeof payload === "object" &&
+		payload !== null &&
+		(payload as { error?: unknown }).error === "INVALID_CREDENTIALS"
+	);
+}
+
 export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
 	let token = getToken();
 	if (!token) {
@@ -70,7 +81,7 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
 
 	let res = await fetch(url, { ...init, headers });
 
-	if (res.status === 401) {
+	if (res.status === 401 && !(await isCredentialRejection(res))) {
 		const refreshedToken = await refreshAccessToken();
 		if (refreshedToken) {
 			const retryHeaders = new Headers(init.headers);
@@ -79,7 +90,7 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
 		}
 	}
 
-	if (res.status === 401) {
+	if (res.status === 401 && !(await isCredentialRejection(res))) {
 		clearToken();
 		window.location.replace("/login");
 	}

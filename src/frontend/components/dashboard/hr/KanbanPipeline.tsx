@@ -47,7 +47,25 @@ import {
 	workArrangementLabels,
 	type Job,
 } from "@/utils/jobs";
-import { getVisiblePages } from "@/utils/pagination";
+import Pagination from "@/components/ui/Pagination";
+import { buildCleanSearchParams, sanitizeSalaryInput } from "@/utils/pagination";
+
+const BOARD_QUERY_KEYS = [
+	"page",
+	"q",
+	"location",
+	"employmentType",
+	"workArrangement",
+	"salaryMin",
+	"salaryMax",
+	"jobId",
+	"statusId",
+	"recommendation",
+	"dateFrom",
+	"dateTo",
+	"sortBy",
+	"order",
+] as const;
 
 type RecommendationFilter = "ALL" | Recommendation | "NOT_ANALYZED";
 
@@ -137,25 +155,24 @@ function KanbanPipelineContent() {
 	const searchParams = useSearchParams();
 	const { loading: authLoading, isStaff } = useAuth();
 	const { connected, onSocketEvent, subscribeJob, unsubscribeJob } = useSocket();
-	const hasSearchTerm = Boolean(searchParams.get("q"));
+	const hasTextSearch = Boolean(searchParams.get("q") || searchParams.get("location"));
+	const urlMin = searchParams.get("salaryMin") ?? "";
+	const urlMax = searchParams.get("salaryMax") ?? "";
+	const [minInput, setMinInput] = useState(urlMin);
+	const [maxInput, setMaxInput] = useState(urlMax);
+	const [syncedSalaryUrl, setSyncedSalaryUrl] = useState({ min: urlMin, max: urlMax });
+	if (syncedSalaryUrl.min !== urlMin || syncedSalaryUrl.max !== urlMax) {
+		setSyncedSalaryUrl({ min: urlMin, max: urlMax });
+		setMinInput(urlMin);
+		setMaxInput(urlMax);
+	}
 	const queryString = searchParams.toString();
+	const queryStringRef = useRef(queryString);
+	useEffect(() => {
+		queryStringRef.current = queryString;
+	}, [queryString]);
 	const boardQueryParams = new URLSearchParams();
-	for (const key of [
-		"page",
-		"q",
-		"location",
-		"employmentType",
-		"workArrangement",
-		"salaryMin",
-		"salaryMax",
-		"jobId",
-		"statusId",
-		"recommendation",
-		"dateFrom",
-		"dateTo",
-		"sortBy",
-		"order",
-	]) {
+	for (const key of BOARD_QUERY_KEYS) {
 		const value = searchParams.get(key);
 		if (value) boardQueryParams.set(key, value);
 	}
@@ -228,31 +245,17 @@ function KanbanPipelineContent() {
 	}, []);
 
 	const loadBoard = useCallback(
-		async (isCurrent: () => boolean = () => true) => {
+		async (isCurrent: () => boolean = () => true, showLoading = true) => {
+			const source = new URLSearchParams(boardQueryString);
+			const { params, validationError } = buildCleanSearchParams(source, BOARD_QUERY_KEYS);
+			if (validationError) {
+				setError(validationError);
+				setLoading(false);
+				return;
+			}
 			const requestId = ++boardRequestRef.current;
-			setLoading(true);
+			if (showLoading) setLoading(true);
 			try {
-				const source = new URLSearchParams(boardQueryString);
-				const params = new URLSearchParams();
-				for (const key of [
-					"page",
-					"q",
-					"location",
-					"employmentType",
-					"workArrangement",
-					"salaryMin",
-					"salaryMax",
-					"jobId",
-					"statusId",
-					"recommendation",
-					"dateFrom",
-					"dateTo",
-					"sortBy",
-					"order",
-				]) {
-					const value = source.get(key);
-					if (value) params.set(key, value);
-				}
 				params.set("limit", "25");
 				params.set("excludeStatus", "Withdrawn");
 
@@ -261,16 +264,19 @@ function KanbanPipelineContent() {
 					fetchApplicationsPage(params),
 				]);
 				if (!isCurrent() || requestId !== boardRequestRef.current) return;
+				const lastPage = Math.max(1, result.totalPages);
 				setStatuses(statusList);
 				setApplications(result.items);
 				setTotal(result.total);
-				setTotalPages(Math.max(1, result.totalPages));
+				setTotalPages(lastPage);
 				ensureProfiles(result.items.map((a) => a.userId));
 				setError("");
-				if (page > Math.max(1, result.totalPages)) {
-					const corrected = new URLSearchParams(source);
-					corrected.set("page", String(Math.max(1, result.totalPages)));
-					router.replace(`${pathname}?${corrected.toString()}`);
+				if (page > lastPage) {
+					const corrected = new URLSearchParams(queryStringRef.current);
+					if (lastPage <= 1) corrected.delete("page");
+					else corrected.set("page", String(lastPage));
+					const qs = corrected.toString();
+					router.replace(qs ? `${pathname}?${qs}` : pathname);
 				}
 			} catch (err) {
 				if (isCurrent() && requestId === boardRequestRef.current) {
@@ -314,14 +320,14 @@ function KanbanPipelineContent() {
 		if (authLoading || !isStaff) return;
 		let active = true;
 		const timer = window.setTimeout(
-			() => void loadBoard(() => active),
-			hasSearchTerm ? 250 : 0,
+			() => void loadBoard(() => active, true),
+			hasTextSearch ? 250 : 0,
 		);
 		return () => {
 			active = false;
 			window.clearTimeout(timer);
 		};
-	}, [authLoading, hasSearchTerm, isStaff, loadBoard]);
+	}, [authLoading, hasTextSearch, isStaff, loadBoard]);
 
 	const openDrawer = useCallback(
 		async (applicationId: number) => {
@@ -372,18 +378,18 @@ function KanbanPipelineContent() {
 
 		const offCreated = onSocketEvent("application:created", (payload) => {
 			if (selectedJobId !== null && payload.jobId !== selectedJobId) return;
-			void loadBoard();
+			void loadBoard(() => true, false);
 		});
 
 		const offMoved = onSocketEvent("application:moved", (payload) => {
-			void loadBoard();
+			void loadBoard(() => true, false);
 			if (drawerIdRef.current === payload.applicationId) {
 				void openDrawer(payload.applicationId);
 			}
 		});
 
 		const offWithdrawn = onSocketEvent("application:withdrawn", (payload) => {
-			void loadBoard();
+			void loadBoard(() => true, false);
 			if (drawerIdRef.current === payload.applicationId) {
 				void openDrawer(payload.applicationId);
 			}
@@ -403,7 +409,7 @@ function KanbanPipelineContent() {
 					? { ...prev, aiAnalyses: [latest] }
 					: prev
 			);
-			void loadBoard();
+			void loadBoard(() => true, false);
 		};
 
 		const offAiStarted = onSocketEvent("ai:analysis_started", applyAiEvent);
@@ -471,14 +477,14 @@ function KanbanPipelineContent() {
 			if (drawerDetail?.id === app.id) {
 				void openDrawer(app.id);
 			}
-			void loadBoard();
+			void loadBoard(() => true, false);
 			setFeedback({
 				type: "success",
 				text: `Moved application #${app.id} to ${targetStatus.name}.`,
 			});
 		} catch (err) {
 			if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
-				await loadBoard();
+				await loadBoard(() => true, false);
 				if (drawerDetail?.id === app.id) {
 					void openDrawer(app.id);
 				}
@@ -557,7 +563,7 @@ function KanbanPipelineContent() {
 				(err.code === "ALREADY_ANALYZED" || err.code === "ANALYSIS_IN_PROGRESS")
 			) {
 				void openDrawer(appId);
-				void loadBoard();
+				void loadBoard(() => true, false);
 			}
 			setFeedback({
 				type: "error",
@@ -576,12 +582,26 @@ function KanbanPipelineContent() {
 		if (value) params.set(key, value);
 		else params.delete(key);
 		if (key === "page") {
-			if (value) params.set("page", value);
+			if (value && Number(value) > 1) params.set("page", value);
 			else params.delete("page");
 		} else {
-			params.set("page", "1");
+			params.delete("page");
 		}
-		router.replace(`${pathname}?${params.toString()}`);
+		const qs = params.toString();
+		router.replace(qs ? `${pathname}?${qs}` : pathname);
+	}
+
+	function commitSalary(key: "salaryMin" | "salaryMax", raw: string) {
+		const clean = sanitizeSalaryInput(raw);
+		if (key === "salaryMin") setMinInput(clean);
+		else setMaxInput(clean);
+		setBoardParam(key, clean);
+	}
+
+	function handleResetFilters() {
+		setMinInput("");
+		setMaxInput("");
+		router.replace(pathname);
 	}
 
 	function handleSelectJobFilter(nextJobId: string) {
@@ -732,8 +752,13 @@ function KanbanPipelineContent() {
 						<input
 							type="number"
 							min={0}
-							value={searchParams.get("salaryMin") ?? ""}
-							onChange={(e) => setBoardParam("salaryMin", e.target.value)}
+							step={1}
+							value={minInput}
+							onChange={(e) => setMinInput(e.target.value)}
+							onBlur={(e) => commitSalary("salaryMin", e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") commitSalary("salaryMin", e.currentTarget.value);
+							}}
 							placeholder="Min salary"
 							aria-label="Minimum job salary"
 							className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
@@ -741,8 +766,13 @@ function KanbanPipelineContent() {
 						<input
 							type="number"
 							min={0}
-							value={searchParams.get("salaryMax") ?? ""}
-							onChange={(e) => setBoardParam("salaryMax", e.target.value)}
+							step={1}
+							value={maxInput}
+							onChange={(e) => setMaxInput(e.target.value)}
+							onBlur={(e) => commitSalary("salaryMax", e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") commitSalary("salaryMax", e.currentTarget.value);
+							}}
 							placeholder="Max salary"
 							aria-label="Maximum job salary"
 							className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
@@ -791,6 +821,13 @@ function KanbanPipelineContent() {
 							<option value="asc">Ascending</option>
 						</select>
 
+						<button
+							type="button"
+							onClick={handleResetFilters}
+							className="h-10 px-4 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
+						>
+							Reset
+						</button>
 						<button
 							type="button"
 							disabled={loading}
@@ -1001,46 +1038,14 @@ function KanbanPipelineContent() {
 				)}
 			</div>
 
-			{totalPages > 1 && (
-				<nav aria-label="Application pages" className="flex items-center justify-center gap-4 border-t border-[#EDEDED] pt-4">
-					<button
-						type="button"
-						disabled={page <= 1 || loading}
-						onClick={() => setBoardParam("page", String(page - 1))}
-						className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
-					>
-						Previous
-					</button>
-					<span className="text-sm text-[#1A1A1A]/70">
-						Page {page} of {totalPages} · {total} results
-					</span>
-					{getVisiblePages(page, totalPages).map((pageNumber, index, pages) => (
-						<span key={pageNumber} className="flex items-center gap-4">
-							{index > 0 && pages[index - 1] < pageNumber - 1 && (
-								<span aria-hidden="true" className="text-sm text-[#1A1A1A]/50">…</span>
-							)}
-							<button
-								type="button"
-								aria-current={pageNumber === page ? "page" : undefined}
-								onClick={() => setBoardParam("page", String(pageNumber))}
-								className={`h-9 min-w-9 rounded-[10px] px-2 text-sm font-medium ${
-									pageNumber === page ? "bg-[#1A1A1A] text-white" : "border border-[#E5E5E5]"
-								}`}
-							>
-								{pageNumber}
-							</button>
-						</span>
-					))}
-					<button
-						type="button"
-						disabled={page >= totalPages || loading}
-						onClick={() => setBoardParam("page", String(page + 1))}
-						className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
-					>
-						Next
-					</button>
-				</nav>
-			)}
+			<Pagination
+				page={page}
+				totalPages={totalPages}
+				total={total}
+				loading={loading}
+				ariaLabel="Application pages"
+				onPageChange={(nextPage) => setBoardParam("page", nextPage <= 1 ? "" : String(nextPage))}
+			/>
 
 			{drawerDetail &&
 				createPortal(

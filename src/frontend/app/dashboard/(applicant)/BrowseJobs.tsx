@@ -1,11 +1,14 @@
-"use client"
-import { useEffect, useState } from "react";
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getJobsPage, type Job } from "@/utils/jobs";
-import { getVisiblePages } from "@/utils/pagination";
+import { buildCleanSearchParams } from "@/utils/pagination";
+import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import FilterBar from "@/components/dashboard/applicant/Filterbar";
 import JobGrid from "@/components/dashboard/applicant/JobGrid";
+import Pagination from "@/components/ui/Pagination";
 
 const PAGE_LIMIT = 12;
 const JOB_QUERY_KEYS = [
@@ -27,40 +30,45 @@ type BrowseJobsProps = {
 	initialError?: string;
 };
 
-export default function BrowseJobsPage({ initialJobs, initialError = "" }: BrowseJobsProps)
-{
+export default function BrowseJobsPage({ initialJobs, initialError = "" }: BrowseJobsProps) {
 	const searchParams = useSearchParams();
 	const pathname = usePathname();
 	const router = useRouter();
+	const { onSocketEvent } = useSocket();
 	const queryString = searchParams.toString();
-	const [jobs, setJobs] = useState(initialJobs);
+	const [jobs, setJobs] = useState<Job[]>(() => initialJobs.slice(0, PAGE_LIMIT));
 	const [total, setTotal] = useState(initialJobs.length);
 	const [totalPages, setTotalPages] = useState(Math.max(1, Math.ceil(initialJobs.length / PAGE_LIMIT)));
 	const [loading, setLoading] = useState(Boolean(queryString));
 	const [error, setError] = useState(initialError);
+	const requestId = useRef(0);
+	const initializedRef = useRef(false);
 	const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
-	useEffect(() => {
-		let cancelled = false;
-		const currentParams = new URLSearchParams(queryString);
-		const params = new URLSearchParams();
-		for (const key of JOB_QUERY_KEYS) {
-			const value = currentParams.get(key);
-			if (value) params.set(key, value);
-		}
-		params.set("limit", String(PAGE_LIMIT));
-		const requestedPage = Math.max(1, Number(currentParams.get("page")) || 1);
+	const loadJobs = useCallback(
+		async (isCurrent: () => boolean = () => true, showLoading = true) => {
+			const currentParams = new URLSearchParams(queryString);
+			const { params, validationError } = buildCleanSearchParams(currentParams, JOB_QUERY_KEYS);
+			if (validationError) {
+				setError(validationError);
+				setLoading(false);
+				return;
+			}
 
-		const timer = window.setTimeout(async () => {
-			setLoading(true);
+			params.set("limit", String(PAGE_LIMIT));
+			const requestedPage = Math.max(1, Number(currentParams.get("page")) || 1);
+			const currentRequest = ++requestId.current;
+			if (showLoading) setLoading(true);
 			try {
 				const result = await getJobsPage(params, { auth: true });
-				if (cancelled) return;
+				if (!isCurrent() || currentRequest !== requestId.current) return;
 				const lastPage = Math.max(1, result.totalPages);
 				if (requestedPage > lastPage) {
 					const corrected = new URLSearchParams(currentParams);
-					corrected.set("page", String(lastPage));
-					router.replace(`${pathname}?${corrected.toString()}`);
+					if (lastPage <= 1) corrected.delete("page");
+					else corrected.set("page", String(lastPage));
+					const qs = corrected.toString();
+					router.replace(qs ? `${pathname}?${qs}` : pathname);
 					return;
 				}
 				setJobs(result.items);
@@ -68,19 +76,52 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 				setTotalPages(lastPage);
 				setError("");
 			} catch (err) {
-				if (!cancelled) {
+				if (isCurrent() && currentRequest === requestId.current) {
 					setError(err instanceof Error ? err.message : "Could not load jobs.");
 				}
 			} finally {
-				if (!cancelled) setLoading(false);
+				if (isCurrent() && currentRequest === requestId.current) setLoading(false);
 			}
-		}, currentParams.has("q") ? 250 : 0);
+		},
+		[pathname, queryString, router],
+	);
 
+	useEffect(() => {
+		if (!initializedRef.current) {
+			initializedRef.current = true;
+			if (!queryString && !initialError) return;
+		}
+		let active = true;
+		const currentParams = new URLSearchParams(queryString);
+		const hasTextSearch = Boolean(currentParams.get("q") || currentParams.get("location"));
+		const timer = window.setTimeout(
+			() => void loadJobs(() => active, true),
+			hasTextSearch ? 250 : 0,
+		);
 		return () => {
-			cancelled = true;
+			active = false;
 			window.clearTimeout(timer);
 		};
-	}, [pathname, queryString, router]);
+	}, [initialError, loadJobs, queryString]);
+
+	useEffect(() => {
+		const offCreated = onSocketEvent("job:created", () => void loadJobs(() => true, false));
+		const offUpdated = onSocketEvent("job:updated", () => void loadJobs(() => true, false));
+		const offDeleted = onSocketEvent("job:deleted", () => void loadJobs(() => true, false));
+		return () => {
+			offCreated();
+			offUpdated();
+			offDeleted();
+		};
+	}, [loadJobs, onSocketEvent]);
+
+	function goToPage(nextPage: number) {
+		const params = new URLSearchParams(queryString);
+		if (nextPage <= 1) params.delete("page");
+		else params.set("page", String(nextPage));
+		const qs = params.toString();
+		router.replace(qs ? `${pathname}?${qs}` : pathname);
+	}
 
 	return (
 		<div className="h-full flex flex-col">
@@ -102,56 +143,14 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 					<JobGrid jobs={jobs} />
 				)}
 			</div>
-			{totalPages > 1 && (
-				<nav aria-label="Job results pages" className="flex items-center justify-center gap-4 border-t border-[#EDEDED] pt-4">
-					<button
-						type="button"
-						disabled={page <= 1 || loading}
-						onClick={() => {
-							const params = new URLSearchParams(queryString);
-							params.set("page", String(page - 1));
-							router.replace(`${pathname}?${params.toString()}`);
-						}}
-						className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
-					>
-						Previous
-					</button>
-					<span className="text-sm text-[#1A1A1A]/70">Page {page} of {totalPages}</span>
-					{getVisiblePages(page, totalPages).map((pageNumber, index, pages) => (
-						<span key={pageNumber} className="flex items-center gap-4">
-							{index > 0 && pages[index - 1] < pageNumber - 1 && (
-								<span aria-hidden="true" className="text-sm text-[#1A1A1A]/50">…</span>
-							)}
-							<button
-								type="button"
-								aria-current={pageNumber === page ? "page" : undefined}
-								onClick={() => {
-									const params = new URLSearchParams(queryString);
-									params.set("page", String(pageNumber));
-									router.replace(`${pathname}?${params.toString()}`);
-								}}
-								className={`h-9 min-w-9 rounded-[10px] px-2 text-sm font-medium ${
-									pageNumber === page ? "bg-[#1A1A1A] text-white" : "border border-[#E5E5E5]"
-								}`}
-							>
-								{pageNumber}
-							</button>
-						</span>
-					))}
-					<button
-						type="button"
-						disabled={page >= totalPages || loading}
-						onClick={() => {
-							const params = new URLSearchParams(queryString);
-							params.set("page", String(page + 1));
-							router.replace(`${pathname}?${params.toString()}`);
-						}}
-						className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
-					>
-						Next
-					</button>
-				</nav>
-			)}
+			<Pagination
+				page={page}
+				totalPages={totalPages}
+				total={total}
+				loading={loading}
+				ariaLabel="Job results pages"
+				onPageChange={goToPage}
+			/>
 		</div>
 	);
 }
