@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BackButton from "./BackButton";
 
 export type LegalSection = { title: string; paragraphs: string[] };
 
@@ -15,9 +16,7 @@ export default function LegalPage({
 }) {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
-      <Link href="/dashboard" className="text-sm text-gray-500 hover:underline">
-        ← Back
-      </Link>
+      <BackButton />
       <h1 className="mt-6 text-3xl font-semibold">{title}</h1>
       <p className="mt-1 text-sm text-gray-500">Last updated: {updated}</p>
       <p className="mt-6">{intro}</p>
