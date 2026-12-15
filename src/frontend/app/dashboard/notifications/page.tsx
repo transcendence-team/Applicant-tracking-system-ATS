@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import PageHeader from "@/components/dashboard/PageHeader";
+import NotificationsCenter from "./NotificationsCenter";
 
 export const metadata: Metadata = {
 	title: "Notifications",
 };
 
-export default function Notifications() {
-    return (
-        <PageHeader title="Notifications"/>
-    );
+export default function NotificationsPage() {
+	return <NotificationsCenter />;
 }

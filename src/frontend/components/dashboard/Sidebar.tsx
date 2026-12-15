@@ -5,6 +5,7 @@ import { useSocket } from "@/hooks/useSocket";
 import { logout } from "@/utils/auth";
 import type { UserRole } from "@/utils/roles";
 import { useCurrentUser } from "@/utils/UserContext";
+import LegalLinks from "../legal/LegalLinks";
 
 type MenuItem = {
 	label: string;
@@ -114,6 +115,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 				<button className="text-white text-left cursor-pointer" onClick={HandleLogout}>
 					Logout
 				</button>
+				<LegalLinks/>
 			</div>
 		</aside>
 	);

@@ -26,6 +26,7 @@ import java.time.Duration;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -335,6 +336,29 @@ class AuthServiceApplicationTests {
     @Test
     @Order(13)
     void updateEmailAddressWithCurrentPassword() throws Exception {
+        authTokenRepository.deleteAll();
+
+        mockMvc.perform(patch("/api/auth/me")
+                        .header("Authorization", "Bearer " + authToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "password": "securePassword123",
+                                  "email": "candidate.updated@example.com"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("candidate.updated@example.com"))
+                .andExpect(jsonPath("$.emailVerified").value(false));
+
+        User updatedCandidate = userRepository.findByEmail("candidate.updated@example.com");
+        assertTrue(authTokenRepository.findAll().stream().anyMatch(
+                token -> token.getUserId().equals(updatedCandidate.getId())
+                        && token.getType() == AuthToken.TokenType.EMAIL_VERIFICATION
+                        && !token.isUsed()
+        ));
+
+        // Restore original email for subsequent ordered tests
         mockMvc.perform(patch("/api/auth/me")
                         .header("Authorization", "Bearer " + authToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -810,7 +834,7 @@ class AuthServiceApplicationTests {
         String access1 = extractJsonField(login1.getResponse().getContentAsString(), "accessToken");
         String refresh1 = extractSetCookieValue(login1, TokenService.REFRESH_COOKIE_NAME);
 
-        mockMvc.perform(post("/api/auth/change-password")
+        MvcResult changePasswordResult = mockMvc.perform(post("/api/auth/change-password")
                         .header("Authorization", "Bearer " + access1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -819,13 +843,25 @@ class AuthServiceApplicationTests {
                                   "newPassword": "changedPassword456"
                                 }
                                 """))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refreshToken=")))
+                .andReturn();
+
+        String reissuedRefresh = extractSetCookieValue(changePasswordResult, TokenService.REFRESH_COOKIE_NAME);
+        assertFalse(reissuedRefresh.isBlank());
+        assertNotEquals(refresh1, reissuedRefresh);
 
         // Refresh token issued before password change must be revoked
         mockMvc.perform(post("/api/auth/refresh")
                         .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, refresh1)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("INVALID_OR_EXPIRED_TOKEN"));
+
+        // Reissued refresh token from change-password must work for the current session
+        mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie(TokenService.REFRESH_COOKIE_NAME, reissuedRefresh)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
 
         // Login with changed password, then reset password
         MvcResult login2 = mockMvc.perform(post("/api/auth/login")
