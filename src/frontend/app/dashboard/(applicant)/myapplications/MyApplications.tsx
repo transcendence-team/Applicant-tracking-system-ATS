@@ -35,9 +35,11 @@ export default function MyApplicationsPage({
 	}, []);
 
 	useEffect(() => {
+		const offCreated = onSocketEvent("application:created", () => void loadApplications());
 		const offMoved = onSocketEvent("application:moved", () => void loadApplications());
 		const offWithdrawn = onSocketEvent("application:withdrawn", () => void loadApplications());
 		return () => {
+			offCreated();
 			offMoved();
 			offWithdrawn();
 		};

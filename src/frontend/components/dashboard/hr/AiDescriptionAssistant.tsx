@@ -125,26 +125,30 @@ export default function AiDescriptionAssistant({
 				}
 			};
 
-			while (!controller.signal.aborted) {
-				const { value, done } = await reader.read();
-				if (value) buffer += decoder.decode(value, { stream: !done });
-				if (done) buffer += decoder.decode();
+			try {
+				while (!controller.signal.aborted) {
+					const { value, done } = await reader.read();
+					if (value) buffer += decoder.decode(value, { stream: !done });
+					if (done) buffer += decoder.decode();
 
-				let separator = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
-				while (separator?.index !== undefined) {
-					consumeFrame(buffer.slice(0, separator.index));
-					buffer = buffer.slice(separator.index + separator[0].length);
-					if (streamError) throw streamError;
-					separator = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
+					let separator = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
+					while (separator?.index !== undefined) {
+						consumeFrame(buffer.slice(0, separator.index));
+						buffer = buffer.slice(separator.index + separator[0].length);
+						if (streamError) throw streamError;
+						separator = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
+					}
+					if (done) break;
 				}
-				if (done) break;
-			}
 
-			if (controller.signal.aborted) {
-				setStopped(true);
-			} else if (buffer.trim()) {
-				consumeFrame(buffer);
-				if (streamError) throw streamError;
+				if (controller.signal.aborted) {
+					setStopped(true);
+				} else if (buffer.trim()) {
+					consumeFrame(buffer);
+					if (streamError) throw streamError;
+				}
+			} finally {
+				await reader.cancel().catch(() => undefined);
 			}
 		} catch (caught) {
 			if (controller.signal.aborted) {
@@ -161,7 +165,7 @@ export default function AiDescriptionAssistant({
 	}
 
 	return (
-		<section className="space-y-3 rounded-[14px] border border-[#EAEAEA] bg-[#FAFAFA] p-4">
+		<section className="mt-3 space-y-3 rounded-[14px] border border-[#EAEAEA] bg-[#FAFAFA] p-4">
 			<div>
 				<h3 className="text-sm font-semibold text-[#1A1A1A]">AI description assistant</h3>
 				<p className="mt-1 text-xs text-[#1A1A1A]/60">
@@ -192,7 +196,7 @@ export default function AiDescriptionAssistant({
 						<button
 							type="button"
 							onClick={() => controllerRef.current?.abort()}
-							className="h-9 rounded-[10px] border border-[#DEDEDE] bg-white px-4 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F0F0F0]"
+							className="h-9 cursor-pointer rounded-[10px] border border-[#DEDEDE] bg-white px-4 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F0F0F0]"
 						>
 							Stop generation
 						</button>
@@ -201,7 +205,7 @@ export default function AiDescriptionAssistant({
 							type="button"
 							onClick={() => void generateDescription()}
 							disabled={!prompt.trim()}
-							className="h-9 rounded-[10px] bg-[#1A1A1A] px-4 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
+							className="h-9 cursor-pointer rounded-[10px] bg-[#1A1A1A] px-4 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
 						>
 							Generate description
 						</button>
@@ -210,7 +214,7 @@ export default function AiDescriptionAssistant({
 						type="button"
 						onClick={() => onUse(output)}
 						disabled={!output.trim() || streaming}
-						className="h-9 rounded-[10px] border border-[#DEDEDE] bg-white px-4 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F0F0F0] disabled:cursor-not-allowed disabled:opacity-40"
+						className="h-9 cursor-pointer rounded-[10px] border border-[#DEDEDE] bg-white px-4 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F0F0F0] disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						Use generated text
 					</button>
