@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type JobStatus } from "@/hooks/useSocket";
 import { ApiError } from "@/utils/api";
+import { getVisiblePages } from "@/utils/pagination";
 import {
 	addJobSkill,
 	createJob,
@@ -14,8 +16,7 @@ import {
 	EMPLOYMENT_TYPES,
 	formatEmploymentType,
 	formatSalary,
-	getJobById,
-	getJobs,
+	getJobsPage,
 	getJobSkills,
 	getSkills,
 	JOB_STATUSES,
@@ -31,6 +32,21 @@ import {
 } from "@/utils/jobs";
 
 const MAX_SALARY_INT = 2_147_483_647;
+const PAGE_LIMIT = 10;
+const JOB_QUERY_KEYS = [
+	"page",
+	"status",
+	"q",
+	"location",
+	"employmentType",
+	"workArrangement",
+	"salaryMin",
+	"salaryMax",
+	"dateFrom",
+	"dateTo",
+	"sortBy",
+	"order",
+] as const;
 
 type StatusFilter = "ALL" | JobStatus;
 
@@ -93,11 +109,22 @@ function formFromJob(job: Job): JobFormState {
 export default function ManageJobsPage() {
 	const { loading: authLoading, isStaff } = useAuth();
 	const { onSocketEvent } = useSocket();
+	const router = useRouter();
+	const pathname = usePathname();
+	const searchParams = useSearchParams();
+	const queryString = searchParams.toString();
+	const page = Math.max(1, Number(searchParams.get("page")) || 1);
+	const hasSearchTerm = Boolean(searchParams.get("q"));
+	const rawStatus = searchParams.get("status");
+	const statusFilter: StatusFilter = rawStatus && JOB_STATUSES.includes(rawStatus as JobStatus)
+		? rawStatus as JobStatus
+		: "ALL";
 	const [jobs, setJobs] = useState<Job[]>([]);
+	const [total, setTotal] = useState(0);
+	const [totalPages, setTotalPages] = useState(1);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
-	const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
-	const [search, setSearch] = useState("");
+	const requestId = useRef(0);
 
 	const [modalOpen, setModalOpen] = useState(false);
 	const [editingJob, setEditingJob] = useState<Job | null>(null);
@@ -122,60 +149,76 @@ export default function ManageJobsPage() {
 		text: string;
 	} | null>(null);
 
+	const refreshJobs = useCallback(async (isCurrent: () => boolean = () => true) => {
+		const currentRequest = ++requestId.current;
+		setLoading(true);
+		try {
+			const source = new URLSearchParams(queryString);
+			const params = new URLSearchParams();
+			for (const key of JOB_QUERY_KEYS) {
+				const value = source.get(key);
+				if (value) params.set(key, value);
+			}
+			params.set("limit", String(PAGE_LIMIT));
+			const result = await getJobsPage(params, { auth: true });
+			if (!isCurrent() || currentRequest !== requestId.current) return;
+			const lastPage = Math.max(1, result.totalPages);
+			setJobs(result.items);
+			setTotal(result.total);
+			setTotalPages(lastPage);
+			setError("");
+			if (page > lastPage) {
+				const corrected = new URLSearchParams(queryString);
+				corrected.set("page", String(lastPage));
+				router.replace(`${pathname}?${corrected.toString()}`);
+			}
+		} catch (err) {
+			if (isCurrent() && currentRequest === requestId.current) {
+				setError(err instanceof ApiError ? err.message : "Could not load job postings.");
+			}
+		} finally {
+			if (isCurrent() && currentRequest === requestId.current) setLoading(false);
+		}
+	}, [page, pathname, queryString, router]);
+
 	useEffect(() => {
 		if (authLoading || !isStaff) return;
-		let cancelled = false;
-
-		getJobs({ auth: true })
-			.then((data) => {
-				if (cancelled) return;
-				setJobs(data);
-				setError("");
-			})
-			.catch((err) => {
-				if (cancelled) return;
-				setError(
-					err instanceof ApiError ? err.message : "Could not load job postings."
-				);
-			})
-			.finally(() => {
-				if (!cancelled) setLoading(false);
-			});
-
+		let active = true;
+		const timer = window.setTimeout(
+			() => void refreshJobs(() => active),
+			hasSearchTerm ? 250 : 0,
+		);
 		return () => {
-			cancelled = true;
+			active = false;
+			window.clearTimeout(timer);
 		};
-	}, [authLoading, isStaff]);
+	}, [authLoading, hasSearchTerm, isStaff, queryString, refreshJobs]);
 
 	useEffect(() => {
 		if (!isStaff) return;
-
-		const upsert = async (jobId: number) => {
-			try {
-				const fresh = await getJobById(jobId, { auth: true });
-				setJobs((prev) => {
-					const exists = prev.some((j) => j.id === fresh.id);
-					return exists
-						? prev.map((j) => (j.id === fresh.id ? fresh : j))
-						: [fresh, ...prev];
-				});
-			} catch {
-				// Ignore if job was already deleted
-			}
-		};
-
-		const offCreated = onSocketEvent("job:created", (p) => void upsert(p.jobId));
-		const offUpdated = onSocketEvent("job:updated", (p) => void upsert(p.jobId));
-		const offDeleted = onSocketEvent("job:deleted", (p) => {
-			setJobs((prev) => prev.filter((j) => j.id !== p.jobId));
-		});
+		const offCreated = onSocketEvent("job:created", () => void refreshJobs());
+		const offUpdated = onSocketEvent("job:updated", () => void refreshJobs());
+		const offDeleted = onSocketEvent("job:deleted", () => void refreshJobs());
 
 		return () => {
 			offCreated();
 			offUpdated();
 			offDeleted();
 		};
-	}, [isStaff, onSocketEvent]);
+	}, [isStaff, onSocketEvent, refreshJobs]);
+
+	function setListParam(key: string, value: string) {
+		const params = new URLSearchParams(queryString);
+		if (value) params.set(key, value);
+		else params.delete(key);
+		if (key === "page") {
+			if (value) params.set("page", value);
+			else params.delete("page");
+		} else {
+			params.set("page", "1");
+		}
+		router.replace(`${pathname}?${params.toString()}`);
+	}
 
 	useEffect(() => {
 		if (!modalOpen) return;
@@ -379,7 +422,7 @@ export default function ManageJobsPage() {
 		try {
 			if (editingJob) {
 				const updated = await updateJob(editingJob.id, payload);
-				setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+				void refreshJobs();
 				setFeedback({
 					type: "success",
 					text: `Updated job "${updated.title}".`,
@@ -396,7 +439,7 @@ export default function ManageJobsPage() {
 						)
 					);
 				}
-				setJobs((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
+				void refreshJobs();
 				setFeedback({
 					type: "success",
 					text: `Created job "${created.title}".`,
@@ -422,7 +465,7 @@ export default function ManageJobsPage() {
 				payload.publishedAt = new Date().toISOString();
 			}
 			const updated = await updateJob(job.id, payload);
-			setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+			void refreshJobs();
 			setFeedback({
 				type: "success",
 				text: `"${updated.title}" moved to ${nextStatus}.`,
@@ -446,7 +489,7 @@ export default function ManageJobsPage() {
 		setArchivePromptJobId(null);
 		try {
 			await deleteJob(job.id);
-			setJobs((prev) => prev.filter((j) => j.id !== job.id));
+			void refreshJobs();
 			setConfirmDeleteId(null);
 			setFeedback({
 				type: "success",
@@ -491,20 +534,7 @@ export default function ManageJobsPage() {
 		);
 	}
 
-	const query = search.trim().toLowerCase();
-	const filteredJobs = jobs.filter((job) => {
-		if (statusFilter !== "ALL" && job.status !== statusFilter) return false;
-		if (!query) return true;
-		return (
-			job.title.toLowerCase().includes(query) ||
-			(job.location ?? "").toLowerCase().includes(query)
-		);
-	});
-
-	const countByStatus = (status: StatusFilter) =>
-		status === "ALL"
-			? jobs.length
-			: jobs.filter((j) => j.status === status).length;
+	const filteredJobs = jobs;
 
 	return (
 		<div className="h-full flex flex-col">
@@ -513,7 +543,7 @@ export default function ManageJobsPage() {
 				subtitle={
 					loading
 						? "Loading..."
-						: `${filteredJobs.length} of ${jobs.length} posting${jobs.length === 1 ? "" : "s"}`
+						: `${total} posting${total === 1 ? "" : "s"}`
 				}
 				action={
 					<button
@@ -532,25 +562,112 @@ export default function ManageJobsPage() {
 						<button
 							key={status}
 							type="button"
-							onClick={() => setStatusFilter(status)}
+							onClick={() => setListParam("status", status === "ALL" ? "" : status)}
 							className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
 								statusFilter === status
 									? "bg-[#1A1A1A] text-white"
 									: "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
 							}`}
 						>
-							{status === "ALL" ? "All" : status} ({countByStatus(status)})
+							{status === "ALL" ? "All" : status}
 						</button>
 					))}
 				</div>
 
-				<input
-					type="search"
-					value={search}
-					onChange={(e) => setSearch(e.target.value)}
-					placeholder="Search by title or location..."
-					className="h-10 w-full sm:w-64 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
-				/>
+				<div className="flex flex-1 flex-wrap justify-end gap-2">
+					<input
+						type="search"
+						maxLength={250}
+						value={searchParams.get("q") ?? ""}
+						onChange={(event) => setListParam("q", event.target.value)}
+						placeholder="Search title or description..."
+						aria-label="Search jobs"
+						className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+					/>
+					<input
+						type="search"
+						maxLength={250}
+						value={searchParams.get("location") ?? ""}
+						onChange={(event) => setListParam("location", event.target.value)}
+						placeholder="Location"
+						aria-label="Filter by location"
+						className="h-10 w-36 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+					/>
+					<select
+						value={searchParams.get("employmentType") ?? ""}
+						onChange={(event) => setListParam("employmentType", event.target.value)}
+						aria-label="Filter by employment type"
+						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+					>
+						<option value="">All employment types</option>
+						{EMPLOYMENT_TYPES.map((type) => (
+							<option key={type} value={type}>{formatEmploymentType(type)}</option>
+						))}
+					</select>
+					<select
+						value={searchParams.get("workArrangement") ?? ""}
+						onChange={(event) => setListParam("workArrangement", event.target.value)}
+						aria-label="Filter by work arrangement"
+						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+					>
+						<option value="">All arrangements</option>
+						{Object.entries(workArrangementLabels).map(([value, label]) => (
+							<option key={value} value={value}>{label}</option>
+						))}
+					</select>
+					<input
+						type="number"
+						min={0}
+						value={searchParams.get("salaryMin") ?? ""}
+						onChange={(event) => setListParam("salaryMin", event.target.value)}
+						placeholder="Min salary"
+						aria-label="Minimum salary"
+						className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+					/>
+					<input
+						type="number"
+						min={0}
+						value={searchParams.get("salaryMax") ?? ""}
+						onChange={(event) => setListParam("salaryMax", event.target.value)}
+						placeholder="Max salary"
+						aria-label="Maximum salary"
+						className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+					/>
+					<input
+						type="date"
+						value={searchParams.get("dateFrom") ?? ""}
+						onChange={(event) => setListParam("dateFrom", event.target.value)}
+						aria-label="Posted from date"
+						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+					/>
+					<input
+						type="date"
+						value={searchParams.get("dateTo") ?? ""}
+						onChange={(event) => setListParam("dateTo", event.target.value)}
+						aria-label="Posted through date"
+						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+					/>
+					<select
+						value={searchParams.get("sortBy") ?? "createdAt"}
+						onChange={(event) => setListParam("sortBy", event.target.value)}
+						aria-label="Sort job postings by"
+						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+					>
+						<option value="createdAt">Newest</option>
+						<option value="title">Title</option>
+						<option value="salaryMin">Minimum salary</option>
+						<option value="deadline">Deadline</option>
+					</select>
+					<select
+						value={searchParams.get("order") ?? "desc"}
+						onChange={(event) => setListParam("order", event.target.value)}
+						aria-label="Sort direction"
+						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+					>
+						<option value="desc">Descending</option>
+						<option value="asc">Ascending</option>
+					</select>
+				</div>
 			</div>
 
 			{feedback && (
@@ -730,6 +847,45 @@ export default function ManageJobsPage() {
 												</>
 											)}
 										</div>
+
+										{totalPages > 1 && (
+											<nav aria-label="Job posting pages" className="flex items-center justify-center gap-4 border-t border-[#EDEDED] pt-4">
+												<button
+													type="button"
+													disabled={page <= 1 || loading}
+													onClick={() => setListParam("page", String(page - 1))}
+													className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
+												>
+													Previous
+												</button>
+												<span className="text-sm text-[#1A1A1A]/70">Page {page} of {totalPages}</span>
+												{getVisiblePages(page, totalPages).map((pageNumber, index, pages) => (
+													<span key={pageNumber} className="flex items-center gap-4">
+														{index > 0 && pages[index - 1] < pageNumber - 1 && (
+															<span aria-hidden="true" className="text-sm text-[#1A1A1A]/50">…</span>
+														)}
+														<button
+															type="button"
+															aria-current={pageNumber === page ? "page" : undefined}
+															onClick={() => setListParam("page", String(pageNumber))}
+															className={`h-9 min-w-9 rounded-[10px] px-2 text-sm font-medium ${
+																pageNumber === page ? "bg-[#1A1A1A] text-white" : "border border-[#E5E5E5]"
+															}`}
+														>
+															{pageNumber}
+														</button>
+													</span>
+												))}
+												<button
+													type="button"
+													disabled={page >= totalPages || loading}
+													onClick={() => setListParam("page", String(page + 1))}
+													className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
+												>
+													Next
+												</button>
+											</nav>
+										)}
 									</div>
 
 									{job.description && (

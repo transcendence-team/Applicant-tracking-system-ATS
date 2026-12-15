@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/dashboard/PageHeader";
 import Tag from "@/components/ui/Tag";
 import { useAuth } from "@/hooks/useAuth";
@@ -28,7 +28,7 @@ import {
 } from "@/utils/api";
 import {
 	analyzeApplication,
-	fetchAllApplications,
+	fetchApplicationsPage,
 	fetchApplicationById,
 	fetchStatuses,
 	moveApplicationStatus,
@@ -40,7 +40,14 @@ import {
 	type ApplicationItem,
 	type ApplicationStatusItem,
 } from "@/utils/applicationPipeline";
-import { getJobs, type Job } from "@/utils/jobs";
+import {
+	EMPLOYMENT_TYPES,
+	formatEmploymentType,
+	getJobs,
+	workArrangementLabels,
+	type Job,
+} from "@/utils/jobs";
+import { getVisiblePages } from "@/utils/pagination";
 
 type RecommendationFilter = "ALL" | Recommendation | "NOT_ANALYZED";
 
@@ -126,22 +133,58 @@ function analysisFromEvent(payload: AiAnalysisEventPayload): AiAnalysisItem {
 
 function KanbanPipelineContent() {
 	const router = useRouter();
+	const pathname = usePathname();
 	const searchParams = useSearchParams();
 	const { loading: authLoading, isStaff } = useAuth();
 	const { connected, onSocketEvent, subscribeJob, unsubscribeJob } = useSocket();
+	const hasSearchTerm = Boolean(searchParams.get("q"));
+	const queryString = searchParams.toString();
+	const boardQueryParams = new URLSearchParams();
+	for (const key of [
+		"page",
+		"q",
+		"location",
+		"employmentType",
+		"workArrangement",
+		"salaryMin",
+		"salaryMax",
+		"jobId",
+		"statusId",
+		"recommendation",
+		"dateFrom",
+		"dateTo",
+		"sortBy",
+		"order",
+	]) {
+		const value = searchParams.get(key);
+		if (value) boardQueryParams.set(key, value);
+	}
+	const boardQueryString = boardQueryParams.toString();
 
 	const jobIdParam = searchParams.get("jobId");
 	const selectedJobId =
 		jobIdParam && /^\d+$/.test(jobIdParam) ? Number(jobIdParam) : null;
+	const page = Math.max(1, Number(searchParams.get("page")) || 1);
+	const recommendationParam = searchParams.get("recommendation");
+	const recommendationValues: RecommendationFilter[] = [
+		"STRONG_MATCH",
+		"MATCH",
+		"PARTIAL_MATCH",
+		"NO_MATCH",
+		"NOT_ANALYZED",
+	];
+	const recFilter = recommendationValues.includes(recommendationParam as RecommendationFilter)
+		? recommendationParam as RecommendationFilter
+		: "ALL";
 
 	const [jobs, setJobs] = useState<Job[]>([]);
 	const [statuses, setStatuses] = useState<ApplicationStatusItem[]>([]);
 	const [applications, setApplications] = useState<ApplicationItem[]>([]);
+	const [total, setTotal] = useState(0);
+	const [totalPages, setTotalPages] = useState(1);
 	const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
 	const requestedProfilesRef = useRef<Set<string>>(new Set());
-
-	const [search, setSearch] = useState("");
-	const [recFilter, setRecFilter] = useState<RecommendationFilter>("ALL");
+	const boardRequestRef = useRef(0);
 
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
@@ -185,28 +228,63 @@ function KanbanPipelineContent() {
 	}, []);
 
 	const loadBoard = useCallback(
-		async (jobId: number | null) => {
+		async (isCurrent: () => boolean = () => true) => {
+			const requestId = ++boardRequestRef.current;
 			setLoading(true);
 			try {
-				const [statusList, apps] = await Promise.all([
+				const source = new URLSearchParams(boardQueryString);
+				const params = new URLSearchParams();
+				for (const key of [
+					"page",
+					"q",
+					"location",
+					"employmentType",
+					"workArrangement",
+					"salaryMin",
+					"salaryMax",
+					"jobId",
+					"statusId",
+					"recommendation",
+					"dateFrom",
+					"dateTo",
+					"sortBy",
+					"order",
+				]) {
+					const value = source.get(key);
+					if (value) params.set(key, value);
+				}
+				params.set("limit", "25");
+				params.set("excludeStatus", "Withdrawn");
+
+				const [statusList, result] = await Promise.all([
 					fetchStatuses(),
-					fetchAllApplications(jobId ? { jobId } : undefined),
+					fetchApplicationsPage(params),
 				]);
+				if (!isCurrent() || requestId !== boardRequestRef.current) return;
 				setStatuses(statusList);
-				setApplications(apps);
-				ensureProfiles(apps.map((a) => a.userId));
+				setApplications(result.items);
+				setTotal(result.total);
+				setTotalPages(Math.max(1, result.totalPages));
+				ensureProfiles(result.items.map((a) => a.userId));
 				setError("");
+				if (page > Math.max(1, result.totalPages)) {
+					const corrected = new URLSearchParams(source);
+					corrected.set("page", String(Math.max(1, result.totalPages)));
+					router.replace(`${pathname}?${corrected.toString()}`);
+				}
 			} catch (err) {
-				setError(
-					err instanceof ApiError
-						? err.message
-						: "Could not load applications pipeline."
-				);
+				if (isCurrent() && requestId === boardRequestRef.current) {
+					setError(
+						err instanceof ApiError
+							? err.message
+							: "Could not load applications pipeline."
+					);
+				}
 			} finally {
-				setLoading(false);
+				if (isCurrent() && requestId === boardRequestRef.current) setLoading(false);
 			}
 		},
-		[ensureProfiles]
+		[boardQueryString, ensureProfiles, page, pathname, router]
 	);
 
 	useEffect(() => {
@@ -234,35 +312,16 @@ function KanbanPipelineContent() {
 
 	useEffect(() => {
 		if (authLoading || !isStaff) return;
-		let cancelled = false;
-
-		Promise.all([
-			fetchStatuses(),
-			fetchAllApplications(selectedJobId ? { jobId: selectedJobId } : undefined),
-		])
-			.then(([statusList, apps]) => {
-				if (cancelled) return;
-				setStatuses(statusList);
-				setApplications(apps);
-				ensureProfiles(apps.map((a) => a.userId));
-				setError("");
-			})
-			.catch((err) => {
-				if (cancelled) return;
-				setError(
-					err instanceof ApiError
-						? err.message
-						: "Could not load applications pipeline."
-				);
-			})
-			.finally(() => {
-				if (!cancelled) setLoading(false);
-			});
-
+		let active = true;
+		const timer = window.setTimeout(
+			() => void loadBoard(() => active),
+			hasSearchTerm ? 250 : 0,
+		);
 		return () => {
-			cancelled = true;
+			active = false;
+			window.clearTimeout(timer);
 		};
-	}, [authLoading, isStaff, selectedJobId, ensureProfiles]);
+	}, [authLoading, hasSearchTerm, isStaff, loadBoard]);
 
 	const openDrawer = useCallback(
 		async (applicationId: number) => {
@@ -310,65 +369,21 @@ function KanbanPipelineContent() {
 
 	useEffect(() => {
 		if (!isStaff) return;
-		const statusById = new Map(statuses.map((s) => [s.id, s]));
 
 		const offCreated = onSocketEvent("application:created", (payload) => {
 			if (selectedJobId !== null && payload.jobId !== selectedJobId) return;
-			void fetchApplicationById(payload.applicationId)
-				.then((fresh) => {
-					setApplications((prev) => {
-						if (prev.some((a) => a.id === fresh.id)) return prev;
-						return [fresh, ...prev];
-					});
-					ensureProfiles([fresh.userId]);
-				})
-				.catch(() => {});
+			void loadBoard();
 		});
 
 		const offMoved = onSocketEvent("application:moved", (payload) => {
-			const nextStatus = statusById.get(payload.toStatusId);
-			setApplications((prev) =>
-				prev.map((app) =>
-					app.id === payload.applicationId
-						? {
-								...app,
-								statusId: payload.toStatusId,
-								version: payload.version,
-								updatedAt: payload.changedAt,
-								status: nextStatus ?? {
-									...app.status,
-									id: payload.toStatusId,
-									name: payload.toStatusName ?? app.status.name,
-								},
-							}
-						: app
-				)
-			);
+			void loadBoard();
 			if (drawerIdRef.current === payload.applicationId) {
 				void openDrawer(payload.applicationId);
 			}
 		});
 
 		const offWithdrawn = onSocketEvent("application:withdrawn", (payload) => {
-			const nextStatus = statusById.get(payload.statusId);
-			setApplications((prev) =>
-				prev.map((app) =>
-					app.id === payload.applicationId
-						? {
-								...app,
-								statusId: payload.statusId,
-								version: payload.version,
-								updatedAt: payload.timestamp,
-								status: nextStatus ?? {
-									...app.status,
-									id: payload.statusId,
-									name: payload.statusName ?? "Withdrawn",
-									isTerminal: true,
-								},
-							}
-						: app
-				)
-			);
+			void loadBoard();
 			if (drawerIdRef.current === payload.applicationId) {
 				void openDrawer(payload.applicationId);
 			}
@@ -388,6 +403,7 @@ function KanbanPipelineContent() {
 					? { ...prev, aiAnalyses: [latest] }
 					: prev
 			);
+			void loadBoard();
 		};
 
 		const offAiStarted = onSocketEvent("ai:analysis_started", applyAiEvent);
@@ -402,7 +418,7 @@ function KanbanPipelineContent() {
 			offAiReady();
 			offAiFailed();
 		};
-	}, [isStaff, onSocketEvent, selectedJobId, statuses, ensureProfiles, openDrawer]);
+	}, [isStaff, onSocketEvent, selectedJobId, loadBoard, openDrawer]);
 
 	useEffect(() => {
 		if (!drawerDetail) return;
@@ -455,13 +471,14 @@ function KanbanPipelineContent() {
 			if (drawerDetail?.id === app.id) {
 				void openDrawer(app.id);
 			}
+			void loadBoard();
 			setFeedback({
 				type: "success",
 				text: `Moved application #${app.id} to ${targetStatus.name}.`,
 			});
 		} catch (err) {
 			if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
-				await loadBoard(selectedJobId);
+				await loadBoard();
 				if (drawerDetail?.id === app.id) {
 					void openDrawer(app.id);
 				}
@@ -540,7 +557,7 @@ function KanbanPipelineContent() {
 				(err.code === "ALREADY_ANALYZED" || err.code === "ANALYSIS_IN_PROGRESS")
 			) {
 				void openDrawer(appId);
-				void loadBoard(selectedJobId);
+				void loadBoard();
 			}
 			setFeedback({
 				type: "error",
@@ -554,15 +571,21 @@ function KanbanPipelineContent() {
 		}
 	}
 
-	function handleSelectJobFilter(nextJobId: string) {
-		const params = new URLSearchParams(searchParams.toString());
-		if (nextJobId) {
-			params.set("jobId", nextJobId);
+	function setBoardParam(key: string, value: string) {
+		const params = new URLSearchParams(queryString);
+		if (value) params.set(key, value);
+		else params.delete(key);
+		if (key === "page") {
+			if (value) params.set("page", value);
+			else params.delete("page");
 		} else {
-			params.delete("jobId");
+			params.set("page", "1");
 		}
-		const qs = params.toString();
-		router.replace(qs ? `/dashboard/applications?${qs}` : "/dashboard/applications");
+		router.replace(`${pathname}?${params.toString()}`);
+	}
+
+	function handleSelectJobFilter(nextJobId: string) {
+		setBoardParam("jobId", nextJobId);
 	}
 
 	async function handleDrawerMoveSubmit(e: FormEvent<HTMLFormElement>) {
@@ -593,15 +616,9 @@ function KanbanPipelineContent() {
 	const boardColumns = movableColumns;
 	const statusNameById = new Map(sortedStatuses.map((status) => [status.id, status.name]));
 
-	const query = search.trim().toLowerCase();
+	const query = (searchParams.get("candidate") ?? "").trim().toLowerCase();
 	const filteredApplications = applications.filter((app) => {
 		if (app.status.name === "Withdrawn") return false;
-		const ai = app.aiAnalyses?.[0];
-		if (recFilter === "NOT_ANALYZED") {
-			if (ai) return false;
-		} else if (recFilter !== "ALL") {
-			if (ai?.recommendation !== recFilter) return false;
-		}
 		if (!query) return true;
 		const candidate = profiles[app.userId];
 		const candidateName = candidate ? userDisplayName(candidate).toLowerCase() : "";
@@ -613,9 +630,6 @@ function KanbanPipelineContent() {
 			String(app.id).includes(query)
 		);
 	});
-
-	const withdrawnCount = applications.filter((app) => app.status.name === "Withdrawn").length;
-	const activeCount = applications.length - withdrawnCount;
 	const selectedJob =
 		selectedJobId !== null ? jobs.find((j) => j.id === selectedJobId) ?? null : null;
 
@@ -626,13 +640,7 @@ function KanbanPipelineContent() {
 				subtitle={
 					loading
 						? "Loading..."
-						: `${filteredApplications.length} of ${activeCount} active application${
-								activeCount === 1 ? "" : "s"
-							}${
-								withdrawnCount > 0
-									? ` · ${withdrawnCount} withdrawn excluded`
-									: ""
-							} · ${connected ? "Live updates active" : "Reconnecting..."}`
+						: `${total} matching application${total === 1 ? "" : "s"} · ${connected ? "Live updates active" : "Reconnecting..."}`
 				}
 				action={
 					<>
@@ -653,7 +661,9 @@ function KanbanPipelineContent() {
 						<select
 							aria-label="Filter by AI recommendation"
 							value={recFilter}
-							onChange={(e) => setRecFilter(e.target.value as RecommendationFilter)}
+							onChange={(e) =>
+								setBoardParam("recommendation", e.target.value === "ALL" ? "" : e.target.value)
+							}
 							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
 						>
 							<option value="ALL">All AI ratings</option>
@@ -664,18 +674,127 @@ function KanbanPipelineContent() {
 							<option value="NOT_ANALYZED">Not analyzed</option>
 						</select>
 
+						<select
+							aria-label="Filter by application status"
+							value={searchParams.get("statusId") ?? ""}
+							onChange={(e) => setBoardParam("statusId", e.target.value)}
+							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
+						>
+							<option value="">All statuses</option>
+							{statuses
+								.filter((status) => status.name !== "Withdrawn")
+								.map((status) => (
+									<option key={status.id} value={status.id}>{status.name}</option>
+								))}
+						</select>
+
 						<input
 							type="search"
-							value={search}
-							onChange={(e) => setSearch(e.target.value)}
-							placeholder="Search candidate or job..."
+							maxLength={250}
+							value={searchParams.get("q") ?? ""}
+							onChange={(e) => setBoardParam("q", e.target.value)}
+							placeholder="Search job title or description..."
+							aria-label="Search applications by job"
 							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-xs outline-none focus:border-[#1A1A1A]"
 						/>
+
+						<input
+							type="search"
+							maxLength={250}
+							value={searchParams.get("location") ?? ""}
+							onChange={(e) => setBoardParam("location", e.target.value)}
+							placeholder="Job location"
+							aria-label="Filter by job location"
+							className="h-10 w-36 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						/>
+						<select
+							value={searchParams.get("employmentType") ?? ""}
+							onChange={(e) => setBoardParam("employmentType", e.target.value)}
+							aria-label="Filter by employment type"
+							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						>
+							<option value="">All employment types</option>
+							{EMPLOYMENT_TYPES.map((type) => (
+								<option key={type} value={type}>{formatEmploymentType(type)}</option>
+							))}
+						</select>
+						<select
+							value={searchParams.get("workArrangement") ?? ""}
+							onChange={(e) => setBoardParam("workArrangement", e.target.value)}
+							aria-label="Filter by work arrangement"
+							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						>
+							<option value="">All arrangements</option>
+							{Object.entries(workArrangementLabels).map(([value, label]) => (
+								<option key={value} value={value}>{label}</option>
+							))}
+						</select>
+						<input
+							type="number"
+							min={0}
+							value={searchParams.get("salaryMin") ?? ""}
+							onChange={(e) => setBoardParam("salaryMin", e.target.value)}
+							placeholder="Min salary"
+							aria-label="Minimum job salary"
+							className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+						/>
+						<input
+							type="number"
+							min={0}
+							value={searchParams.get("salaryMax") ?? ""}
+							onChange={(e) => setBoardParam("salaryMax", e.target.value)}
+							placeholder="Max salary"
+							aria-label="Maximum job salary"
+							className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+						/>
+
+						<input
+							type="search"
+							value={searchParams.get("candidate") ?? ""}
+							onChange={(e) => setBoardParam("candidate", e.target.value)}
+							placeholder="Filter applicants on this page..."
+							aria-label="Filter applicants on the current page"
+							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-xs outline-none focus:border-[#1A1A1A]"
+						/>
+
+						<input
+							type="date"
+							value={searchParams.get("dateFrom") ?? ""}
+							onChange={(e) => setBoardParam("dateFrom", e.target.value)}
+							aria-label="Applications from date"
+							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+						/>
+						<input
+							type="date"
+							value={searchParams.get("dateTo") ?? ""}
+							onChange={(e) => setBoardParam("dateTo", e.target.value)}
+							aria-label="Applications through date"
+							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+						/>
+
+						<select
+							value={searchParams.get("sortBy") ?? "appliedAt"}
+							onChange={(e) => setBoardParam("sortBy", e.target.value)}
+							aria-label="Sort applications by"
+							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						>
+							<option value="appliedAt">Application date</option>
+							<option value="updatedAt">Last updated</option>
+						</select>
+						<select
+							value={searchParams.get("order") ?? "desc"}
+							onChange={(e) => setBoardParam("order", e.target.value)}
+							aria-label="Sort direction"
+							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						>
+							<option value="desc">Descending</option>
+							<option value="asc">Ascending</option>
+						</select>
 
 						<button
 							type="button"
 							disabled={loading}
-							onClick={() => void loadBoard(selectedJobId)}
+							onClick={() => void loadBoard()}
 							className="h-10 px-4 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
 						>
 							Refresh
@@ -881,6 +1000,47 @@ function KanbanPipelineContent() {
 					</div>
 				)}
 			</div>
+
+			{totalPages > 1 && (
+				<nav aria-label="Application pages" className="flex items-center justify-center gap-4 border-t border-[#EDEDED] pt-4">
+					<button
+						type="button"
+						disabled={page <= 1 || loading}
+						onClick={() => setBoardParam("page", String(page - 1))}
+						className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
+					>
+						Previous
+					</button>
+					<span className="text-sm text-[#1A1A1A]/70">
+						Page {page} of {totalPages} · {total} results
+					</span>
+					{getVisiblePages(page, totalPages).map((pageNumber, index, pages) => (
+						<span key={pageNumber} className="flex items-center gap-4">
+							{index > 0 && pages[index - 1] < pageNumber - 1 && (
+								<span aria-hidden="true" className="text-sm text-[#1A1A1A]/50">…</span>
+							)}
+							<button
+								type="button"
+								aria-current={pageNumber === page ? "page" : undefined}
+								onClick={() => setBoardParam("page", String(pageNumber))}
+								className={`h-9 min-w-9 rounded-[10px] px-2 text-sm font-medium ${
+									pageNumber === page ? "bg-[#1A1A1A] text-white" : "border border-[#E5E5E5]"
+								}`}
+							>
+								{pageNumber}
+							</button>
+						</span>
+					))}
+					<button
+						type="button"
+						disabled={page >= totalPages || loading}
+						onClick={() => setBoardParam("page", String(page + 1))}
+						className="rounded-[10px] border border-[#E5E5E5] px-4 py-2 text-sm font-medium disabled:opacity-40"
+					>
+						Next
+					</button>
+				</nav>
+			)}
 
 			{drawerDetail &&
 				createPortal(

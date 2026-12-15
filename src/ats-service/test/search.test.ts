@@ -170,3 +170,22 @@ test('application recommendation filter runs inside the RepeatableRead transacti
     assert.equal(queryRaw.mock.callCount(), 1);
     assert.deepEqual(find.mock.calls[0].arguments[0]?.where?.id, { in: [9] });
 });
+
+test('application search can filter unanalyzed records and exclude withdrawn applications', async t => {
+    const find = t.mock.fn(async (_args: Prisma.ApplicationFindManyArgs) => []);
+    const count = t.mock.fn(async (_args: Prisma.ApplicationCountArgs) => 0);
+    mockQueries(t, 'application', { findMany: find, count });
+    const response = await get(
+        '/applications?recommendation=NOT_ANALYZED&excludeStatus=Withdrawn&sortBy=appliedAt',
+        token('ROLE_HR'),
+    );
+    assert.equal(response.status, 200);
+    await response.json();
+    assert.deepEqual(find.mock.calls[0].arguments[0]?.where, {
+        NOT: { status: { is: { name: { equals: 'Withdrawn', mode: 'insensitive' } } } },
+        aiAnalyses: { none: {} },
+        appliedAt: undefined,
+        job: undefined,
+        status: undefined,
+    });
+});
