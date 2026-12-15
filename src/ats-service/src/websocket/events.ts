@@ -60,11 +60,12 @@ export function emitToStaff<E extends keyof ServerToClientEvents>(
 export function emitJobEvent(
     event: 'job:created' | 'job:updated' | 'job:deleted',
     payload: JobEventPayload,
+    wasOpen = false,
 ): void {
     const io = getWebSocketServer();
     if (!io) return;
 
-    if (payload.status === 'OPEN') {
+    if (payload.status === 'OPEN' || wasOpen) {
         websocketEventsTotal.inc({ event });
         io.emit(event, payload);
         return;
