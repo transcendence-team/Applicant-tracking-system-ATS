@@ -6,7 +6,10 @@ export default function BackButton() {
   const router = useRouter();
 
   function handleBack() {
-    if (window.history.length > 1) {
+    const canGoBack =
+      window.history.length > 1 &&
+      (!document.referrer || document.referrer.startsWith(window.location.origin));
+    if (canGoBack) {
       router.back();
     } else {
       router.push("/login");
@@ -14,7 +17,7 @@ export default function BackButton() {
   }
 
   return (
-    <button onClick={handleBack} className="text-sm text-gray-500 hover:underline">
+    <button type="button" onClick={handleBack} className="text-sm text-gray-500 hover:underline cursor-pointer">
       ← Back
     </button>
   );

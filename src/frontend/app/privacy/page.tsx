@@ -16,7 +16,7 @@ const sections: LegalSection[] = [
       "Profile data you choose to provide: phone number, location, job title, links (LinkedIn, GitHub, portfolio), and a short bio.",
       "Documents: the resume (PDF) you upload.",
       "Application data: the jobs you apply to, their status, and the results of the automated analysis of your application.",
-      "Technical data: your role, the date of your account creation and last login, and the session cookie described below.",
+      "Technical data: your role, the date of your account creation and last login, and the session cookies described below.",
     ],
   },
   {
@@ -42,7 +42,7 @@ const sections: LegalSection[] = [
   {
     title: "Cookies",
     paragraphs: [
-      "We use one essential cookie, named \"token\", that keeps you signed in. It expires after 2 hours or when you log out. We do not use advertising or tracking cookies.",
+      "We use two essential cookies to keep you signed in: \"token\" (a short-lived access token that expires after 15 minutes) and \"refreshToken\" (an HttpOnly cookie used to renew your session, which expires after 7 days or when you log out). We do not use advertising or tracking cookies.",
     ],
   },
   {
@@ -79,7 +79,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="15-02-2026"
+      updated="15-12-2026"
       intro="Your privacy matters to us. This policy describes the data we collect through the platform, how we use it, and the choices you have."
       sections={sections}
     />

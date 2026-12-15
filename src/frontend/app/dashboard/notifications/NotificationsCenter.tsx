@@ -22,6 +22,7 @@ type NotificationsResponse = {
 	items: NotificationItem[];
 	total: number;
 	unreadCount: number;
+	readCount?: number;
 	page: number;
 	limit: number;
 	totalPages: number;
@@ -73,11 +74,12 @@ function notificationHref(notification: NotificationItem, isStaff: boolean): str
 	return null;
 }
 
-export default function NotificationsPage() {
+export default function NotificationsCenter() {
 	const { user, loading: authLoading, isStaff } = useAuth();
 	const { unreadCount, setUnreadCount, onSocketEvent } = useSocket();
 	const [items, setItems] = useState<NotificationItem[]>([]);
 	const [total, setTotal] = useState(0);
+	const [readCount, setReadCount] = useState(0);
 	const [page, setPage] = useState(1);
 	const [filter, setFilter] = useState<FilterMode>("ALL");
 	const [loading, setLoading] = useState(true);
@@ -105,6 +107,13 @@ export default function NotificationsPage() {
 			setItems(data.items);
 			setTotal(data.total);
 			setUnreadCount(data.unreadCount);
+			setReadCount(
+				typeof data.readCount === "number"
+					? data.readCount
+					: filter === "ALL"
+						? Math.max(0, data.total - data.unreadCount)
+						: 0
+			);
 			setError("");
 		} catch (err) {
 			if (requestId.current !== currentRequest) return;
@@ -213,7 +222,7 @@ export default function NotificationsPage() {
 						<button
 							type="button"
 							onClick={() => void handleClearRead()}
-							disabled={busyAction !== null || (filter === "ALL" && total <= unreadCount)}
+							disabled={busyAction !== null || readCount === 0}
 							className={`${buttonClass} border border-[#E5E5E5] bg-white text-[#1A1A1A] hover:bg-[#F5F5F5]`}
 						>
 							{busyAction === "clear-read" ? "Clearing..." : "Clear read"}

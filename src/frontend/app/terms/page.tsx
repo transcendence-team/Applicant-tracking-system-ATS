@@ -75,7 +75,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      updated="15-02-2026"
+      updated="15-12-2026"
       intro="These terms govern your use of the platform. Please read them carefully."
       sections={sections}
     />

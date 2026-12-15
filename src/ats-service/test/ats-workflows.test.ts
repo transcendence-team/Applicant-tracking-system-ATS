@@ -783,6 +783,7 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
             })
         ).json();
         assert.equal(unreadNotifs.total, listNotifs.unreadCount);
+        assert.equal(unreadNotifs.readCount, 0);
         assert.ok(unreadNotifs.items.every((notification: { isRead: boolean }) => !notification.isRead));
 
         assert.equal(
