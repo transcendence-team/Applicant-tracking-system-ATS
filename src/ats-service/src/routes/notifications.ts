@@ -19,7 +19,7 @@ notificationsRouter.get('/', async (req: AuthRequest, res) => {
         userId: req.user!.sub,
         isRead: isReadQuery === undefined ? undefined : isReadQuery === 'true',
     };
-    const [items, total, unreadCount] = await prisma.$transaction([
+    const [items, total, unreadCount, readCount] = await prisma.$transaction([
         prisma.notification.findMany({
             where,
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -27,9 +27,10 @@ notificationsRouter.get('/', async (req: AuthRequest, res) => {
             take: limit,
         }),
         prisma.notification.count({ where }),
-        prisma.notification.count({ where: { ...where, isRead: false } }),
+        prisma.notification.count({ where: { userId: req.user!.sub, isRead: false } }),
+        prisma.notification.count({ where: { userId: req.user!.sub, isRead: true } }),
     ], { isolationLevel: 'RepeatableRead' });
-    res.json({ items, total, unreadCount, page, limit, totalPages: Math.ceil(total / limit) });
+    res.json({ items, total, unreadCount, readCount, page, limit, totalPages: Math.ceil(total / limit) });
 });
 
 notificationsRouter.patch('/read-all', async (req: AuthRequest, res) => {
