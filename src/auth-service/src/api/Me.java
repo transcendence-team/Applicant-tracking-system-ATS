@@ -16,6 +16,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
+import java.util.Locale;
+
 @RestController
 @RequiredArgsConstructor
 public class Me {
@@ -100,9 +103,9 @@ public class Me {
         if (req.lastName() != null) user.setLastName(req.lastName().trim());
         if (req.phone() != null) user.setPhone(req.phone().trim());
         if (req.location() != null) user.setLocation(req.location().trim());
-        if (req.linkedinUrl() != null) user.setLinkedinUrl(req.linkedinUrl().trim());
-        if (req.githubUrl() != null) user.setGithubUrl(req.githubUrl().trim());
-        if (req.portfolioUrl() != null) user.setPortfolioUrl(req.portfolioUrl().trim());
+        if (req.linkedinUrl() != null) user.setLinkedinUrl(validateUrl(req.linkedinUrl(), "LinkedIn URL", "linkedin.com", true));
+        if (req.githubUrl() != null) user.setGithubUrl(validateUrl(req.githubUrl(), "GitHub URL", "github.com", false));
+        if (req.portfolioUrl() != null) user.setPortfolioUrl(validateUrl(req.portfolioUrl(), "Portfolio URL", null, false));
         if (req.bio() != null) user.setBio(req.bio().trim());
         if (req.department() != null) user.setDepartment(req.department().trim());
         if (req.jobTitle() != null) user.setJobTitle(req.jobTitle().trim());
@@ -130,5 +133,37 @@ public class Me {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, tokenService.clearRefreshCookie().toString())
                 .body("User deleted successfully");
+    }
+
+    private String validateUrl(String raw, String label, String requiredDomain, boolean allowSubdomains) {
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return "";
+
+        URI uri;
+        try {
+            uri = URI.create(trimmed);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", label + " must be a valid URL");
+        }
+
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null
+                || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
+                || host == null
+                || host.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", label + " must start with http:// or https://");
+        }
+
+        if (requiredDomain != null) {
+            String lowerHost = host.toLowerCase(Locale.ROOT);
+            boolean matches = lowerHost.equals(requiredDomain)
+                    || lowerHost.equals("www." + requiredDomain)
+                    || (allowSubdomains && lowerHost.endsWith("." + requiredDomain));
+            if (!matches) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", label + " must be a " + requiredDomain + " URL");
+            }
+        }
+        return trimmed;
     }
 }
