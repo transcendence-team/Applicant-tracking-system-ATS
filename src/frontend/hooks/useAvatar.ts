@@ -1,40 +1,61 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchAvatar } from "@/utils/avatars";
 
-export function useAvatar(enabled: boolean) {
+type AvatarState = {
+	userId: string;
+	key: number;
+	url: string | null;
+};
+
+export function useAvatar(userId: string | null | undefined) {
 	const [refreshKey, setRefreshKey] = useState(0);
-	const [avatar, setAvatar] = useState<{ key: number; url: string | null } | null>(null);
+	const [avatar, setAvatar] = useState<AvatarState | null>(null);
+	const [prevUserId, setPrevUserId] = useState(userId);
+
+	if (prevUserId !== userId) {
+		setPrevUserId(userId);
+		setAvatar(null);
+	}
 
 	useEffect(() => {
 		let cancelled = false;
-		let objectUrl: string | null = null;
 
-		if (!enabled) return;
+		if (!userId) return;
 
 		fetchAvatar()
 			.then((blob) => {
 				if (cancelled) return;
-				if (blob) objectUrl = URL.createObjectURL(blob);
-				setAvatar({ key: refreshKey, url: objectUrl });
+				const nextUrl = blob ? URL.createObjectURL(blob) : null;
+				setAvatar({ userId, key: refreshKey, url: nextUrl });
 			})
 			.catch(() => {
-				if (!cancelled) setAvatar({ key: refreshKey, url: null });
+				if (!cancelled) setAvatar({ userId, key: refreshKey, url: null });
 			});
 
 		return () => {
 			cancelled = true;
-			if (objectUrl) URL.revokeObjectURL(objectUrl);
 		};
-	}, [enabled, refreshKey]);
+	}, [userId, refreshKey]);
 
-	const currentAvatar = enabled && avatar?.key === refreshKey ? avatar.url : null;
+	const activeUrl = avatar?.url ?? null;
+
+	useEffect(() => {
+		if (!activeUrl) return;
+		return () => URL.revokeObjectURL(activeUrl);
+	}, [activeUrl]);
+
+	const refresh = useCallback(() => {
+		setRefreshKey((key) => key + 1);
+	}, []);
+
+	const currentAvatar = userId && avatar?.userId === userId ? avatar.url : null;
 
 	return {
 		avatarUrl: currentAvatar,
 		hasAvatar: currentAvatar !== null,
-		loading: enabled && avatar?.key !== refreshKey,
-		refresh: () => setRefreshKey((key) => key + 1),
+		loading: Boolean(userId) && (avatar?.userId !== userId || avatar?.key !== refreshKey),
+		refresh,
 	};
 }
