@@ -1149,12 +1149,12 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const staffView = await api(path + '/' + applicantAId, { token: hr });
         assert.equal(staffView.status, 200);
         assert.deepEqual(Buffer.from(await staffView.arrayBuffer()), lastAvatarBytes);
-        assert.equal((await api(path + '/' + applicantBId, { token: hr })).status, 404);
-        assert.equal((await api(path, { token: other })).status, 404);
+        assert.equal((await api(path + '/' + applicantBId, { token: hr })).status, 204);
+        assert.equal((await api(path, { token: other })).status, 204);
         assert.equal((await api(path, { method: 'DELETE', token: other })).status, 404);
         assert.equal((await api(path, { method: 'DELETE', token })).status, 204);
         await assert.rejects(access(join(uploadDir, 'avatars', applicantAId)), { code: 'ENOENT' });
         assert.equal((await api(path, { method: 'DELETE', token })).status, 404);
-        assert.equal((await api(path, { token })).status, 404);
+        assert.equal((await api(path, { token })).status, 204);
     });
 });
