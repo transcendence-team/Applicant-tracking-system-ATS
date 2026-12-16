@@ -17,7 +17,7 @@ Spring Boot 3 / Java 21 microservice owning user accounts, authentication, RS256
 | `src/AuthServiceApplication.java` | App entrypoint, `@EnableMongoAuditing`, BCrypt & RSA key beans, `seedAdminUser` runner, static `verifyToken()`, global `@RestControllerAdvice` error handler |
 | `src/document/User.java` | MongoDB `users` document (`Persistable<UUID>`) |
 | `src/document/AuthToken.java` | MongoDB `auth_tokens` document with TTL index (`expireAfter = "0s"`) |
-| `src/repository/UserRepository.java` | `MongoRepository<User, UUID>` (`existsByEmail`, `findByEmail`) |
+| `src/repository/UserRepository.java` | `MongoRepository<User, UUID>` (`existsByEmail`, `findByEmail`, and aggregate `countBy...` queries for stats) |
 | `src/repository/AuthTokenRepository.java` | Token lookup & invalidation for verification and password reset |
 | `src/service/TokenService.java` | Secure token generation, SHA-256 hashing, and consumption |
 | `src/service/EmailService.java` | Optional SMTP delivery for verification and password reset links |
@@ -30,6 +30,7 @@ Spring Boot 3 / Java 21 microservice owning user accounts, authentication, RS256
 | `src/api/ChangePassword.java` | `POST /api/auth/change-password` |
 | `src/api/CreateUser.java` | `POST /api/auth/create-user` |
 | `src/api/AccountManagement.java` | `GET /api/auth/users`, `GET / PATCH / DELETE /api/auth/users/{id}` |
+| `src/api/UserStats.java` | `GET /api/auth/stats` |
 
 ---
 
@@ -65,6 +66,7 @@ All protected endpoints expect `Authorization: Bearer <jwt>`. Errors return `{ "
 | Method & Path | Allowed Roles | Request Body | Success Response | Error Codes |
 | :--- | :--- | :--- | :--- | :--- |
 | `POST /api/auth/create-user` | `ROLE_ADMIN` | `{ firstName, lastName, email, password, role }` (`role`: `ROLE_APPLICANT \| ROLE_HR \| ROLE_ADMIN`) | `201 Created` (`text/plain`): `"User created successfully with role: <role>"` | `400 VALIDATION_FAILED`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `409 EMAIL_ALREADY_EXISTS` |
+| `GET /api/auth/stats` | `ROLE_ADMIN`, `ROLE_HR` | — | `200 OK`: `{ total, active, disabled, emailVerified, emailUnverified, activeLast7d, activeLast30d, neverLoggedIn, newLast7d, newLast30d, byRole }` | `401 UNAUTHORIZED`, `403 FORBIDDEN` |
 | `GET /api/auth/users` | `ROLE_ADMIN` | — | `200 OK`: `User[]` | `401 UNAUTHORIZED`, `403 FORBIDDEN` |
 | `GET /api/auth/users/{id}` | `ROLE_ADMIN`, `ROLE_HR`, or self (`id === sub`) | — | `200 OK`: `User` JSON | `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 USER_NOT_FOUND` |
 | `PATCH /api/auth/users/{id}` | `ROLE_ADMIN` | Optional `{ role, active, department, jobTitle }` | `200 OK`: Updated `User` JSON | `400 VALIDATION_FAILED`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 USER_NOT_FOUND` |
@@ -112,4 +114,3 @@ On startup, `seedAdminUser` ensures an account exists for `ADMIN_EMAIL` (`ROLE_A
 
 - **Stateless JWT expiry on role/status change:** `PATCH /api/auth/users/{id}` updates MongoDB immediately, but existing JWTs keep their `role` claim until `exp`. Keep `JWT_EXPIRATION_MS` bounded or introduce token versioning/revocation if immediate invalidation is needed.
 - **Cross-service delete cascade:** `DELETE /api/auth/me` and `DELETE /api/auth/users/{id}` currently delete only the MongoDB document. If implementing GDPR account deletion, also remove or anonymize the user's records in `ats_db`.
-- **Optional analytics enrichment:** A future `GET /api/auth/stats` (`ROLE_HR` / `ROLE_ADMIN`) endpoint can return user counts by role, `active`, and `emailVerified` for the Activity Analytics dashboard.
