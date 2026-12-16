@@ -40,6 +40,14 @@ export interface ApplicationMovedPayload {
     changedAt: string;
 }
 
+/** Payload broadcast when an application is removed (e.g., deleted user account cleanup). */
+export interface ApplicationDeletedPayload {
+    applicationId: number;
+    jobId: number;
+    userId: string;
+    deletedAt: string;
+}
+
 /** Payload broadcast when AI resume parsing or evaluation changes state. */
 export interface AiAnalysisEventPayload {
     applicationId: number;
@@ -96,6 +104,7 @@ export interface ServerToClientEvents {
     'application:created': (payload: ApplicationEventPayload) => void;
     'application:moved': (payload: ApplicationMovedPayload) => void;
     'application:withdrawn': (payload: ApplicationEventPayload) => void;
+    'application:deleted': (payload: ApplicationDeletedPayload) => void;
     'ai:analysis_started': (payload: AiAnalysisEventPayload) => void;
     'ai:analysis_ready': (payload: AiAnalysisEventPayload) => void;
     'ai:analysis_failed': (payload: AiAnalysisEventPayload) => void;
