@@ -941,4 +941,115 @@ class AuthServiceApplicationTests {
 
         authTokenRepository.deleteAll();
     }
+
+    @Test
+    @Order(34)
+    void userStatsEndpointEnforcesStaffRbacAndReturnsAggregateCounts() throws Exception {
+        // Missing token -> 401
+        mockMvc.perform(get("/api/auth/stats"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+
+        // Create an HR user and an unverified/disabled applicant for aggregate verification
+        mockMvc.perform(post("/api/auth/create-user")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "firstName": "Stats",
+                                  "lastName": "Recruiter",
+                                  "email": "stats-hr@example.com",
+                                  "password": "statsPassword123",
+                                  "role": "ROLE_HR"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "firstName": "Stats",
+                                  "lastName": "Applicant",
+                                  "email": "stats-applicant@example.com",
+                                  "password": "statsPassword123"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        User statsHr = userRepository.findByEmail("stats-hr@example.com");
+        User statsApplicant = userRepository.findByEmail("stats-applicant@example.com");
+
+        try {
+            // Log in as Applicant (active, unverified) and verify 403 FORBIDDEN on /api/auth/stats
+            MvcResult applicantLogin = mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "email": "stats-applicant@example.com",
+                                      "password": "statsPassword123"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            String applicantAccessToken = extractJsonField(applicantLogin.getResponse().getContentAsString(), "accessToken");
+
+            mockMvc.perform(get("/api/auth/stats")
+                            .header("Authorization", "Bearer " + applicantAccessToken))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("FORBIDDEN"));
+
+            // Log in as HR (verified, active, logged in now) and disable the applicant
+            MvcResult hrLogin = mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "email": "stats-hr@example.com",
+                                      "password": "statsPassword123"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            String hrAccessToken = extractJsonField(hrLogin.getResponse().getContentAsString(), "accessToken");
+
+            mockMvc.perform(patch("/api/auth/users/" + statsApplicant.getId())
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "active": false
+                                    }
+                                    """))
+                    .andExpect(status().isOk());
+
+            long expectedTotal = userRepository.count();
+            long expectedActive = userRepository.countByActive(true);
+            long expectedVerified = userRepository.countByEmailVerified(true);
+
+            // Both HR and Admin can access /api/auth/stats with accurate counts and no PII
+            for (String staffToken : new String[]{hrAccessToken, adminToken}) {
+                mockMvc.perform(get("/api/auth/stats")
+                                .header("Authorization", "Bearer " + staffToken))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.total").value(expectedTotal))
+                        .andExpect(jsonPath("$.active").value(expectedActive))
+                        .andExpect(jsonPath("$.disabled").value(expectedTotal - expectedActive))
+                        .andExpect(jsonPath("$.emailVerified").value(expectedVerified))
+                        .andExpect(jsonPath("$.emailUnverified").value(expectedTotal - expectedVerified))
+                        .andExpect(jsonPath("$.activeLast7d").isNumber())
+                        .andExpect(jsonPath("$.activeLast30d").isNumber())
+                        .andExpect(jsonPath("$.neverLoggedIn").isNumber())
+                        .andExpect(jsonPath("$.newLast7d").isNumber())
+                        .andExpect(jsonPath("$.newLast30d").isNumber())
+                        .andExpect(jsonPath("$.byRole.ROLE_ADMIN.total").isNumber())
+                        .andExpect(jsonPath("$.byRole.ROLE_HR.active").value(1))
+                        .andExpect(jsonPath("$.byRole.ROLE_APPLICANT.disabled").value(1))
+                        .andExpect(jsonPath("$.email").doesNotExist());
+            }
+        } finally {
+            if (statsHr != null) userRepository.deleteById(statsHr.getId());
+            if (statsApplicant != null) userRepository.deleteById(statsApplicant.getId());
+            authTokenRepository.deleteAll();
+        }
+    }
 }
