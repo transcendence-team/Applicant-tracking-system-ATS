@@ -1,6 +1,6 @@
 import os
 import json
-# import logging
+import logging
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 from openai import AsyncOpenAI, BadRequestError
@@ -11,7 +11,14 @@ from prompts import (
     USER_PROMPT_TEMPLATE,
 )
 
-# logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
+
+DEFAULT_LLM_MODEL = "qwen/qwen3.8-27b"
+
+
+def get_llm_model() -> str:
+    return os.getenv("LLM_MODEL", DEFAULT_LLM_MODEL)
+
 
 _cloud_client: AsyncOpenAI | None = None
 
@@ -90,10 +97,9 @@ async def _execute_llm_call(
         parsed = response.choices[0].message.parsed
         if parsed is not None:
             return parsed
-        # logger.warning("Constrained decoding returned empty parsed result; falling back to JSON mode.")
+        logger.warning("Constrained decoding returned empty parsed result; falling back to JSON mode.")
     except (BadRequestError, NotImplementedError) as exc:
-        # logger.warning("Constrained decoding not supported (%s); falling back to JSON mode.", exc)
-        pass
+        logger.warning("Constrained decoding not supported (%s); falling back to JSON mode.", exc)
 
     response = await client.chat.completions.create(
         model=model,
@@ -121,6 +127,5 @@ async def evaluate_candidate(
     )
 
     cloud_client = get_cloud_client()
-    cloud_model = os.getenv("LLM_MODEL", "qwen/qwen3.8-27b")
-    return await _execute_llm_call(cloud_client, cloud_model, system_prompt, user_prompt)
+    return await _execute_llm_call(cloud_client, get_llm_model(), system_prompt, user_prompt)
 
