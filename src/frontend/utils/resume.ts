@@ -114,13 +114,26 @@ export async function uploadResume(file: File, onProgress?: (percent: number) =>
 }
 
 export async function downloadResume(resume: Resume): Promise<void> {
-	const res = await authFetch(`/api/ats/resumes/${resume.id}/download?download=1`);
-	if (!res.ok) throw new Error(await errorMessage(res, "Download failed"));
-
-	const url = URL.createObjectURL(await res.blob());
+	const blob = await fetchResumePdf(resume.id, true);
+	const url = URL.createObjectURL(blob);
 	const a = document.createElement("a");
 	a.href = url;
 	a.download = resume.originalFilename;
+	document.body.appendChild(a);
 	a.click();
-	URL.revokeObjectURL(url);
+	a.remove();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function fetchResumePdf(resumeId: number, download = false): Promise<Blob> {
+	const res = await authFetch(
+		`/api/ats/resumes/${resumeId}/download${download ? "?download=1" : ""}`
+	);
+	if (!res.ok) throw new Error(await errorMessage(res, "Could not load resume PDF"));
+	return res.blob();
+}
+
+export async function deleteResume(resumeId: number): Promise<void> {
+	const res = await authFetch(`/api/ats/resumes/${resumeId}`, { method: "DELETE" });
+	if (!res.ok) throw new Error(await errorMessage(res, "Could not delete resume"));
 }
