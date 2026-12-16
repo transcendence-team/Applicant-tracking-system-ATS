@@ -1,5 +1,6 @@
 import asyncio
 import json
+import math
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -55,7 +56,7 @@ QUEUE_TIMEOUT_SECONDS = float(os.getenv("QUEUE_TIMEOUT_SECONDS", "15"))
 def busy_response() -> JSONResponse:
     return JSONResponse(
         status_code=429,
-        headers={"Retry-After": str(int(QUEUE_TIMEOUT_SECONDS))},
+        headers={"Retry-After": str(max(1, math.ceil(QUEUE_TIMEOUT_SECONDS)))},
         content={
             "error": "AI_WORKER_BUSY",
             "message": "AI worker is at capacity. Try again shortly.",
