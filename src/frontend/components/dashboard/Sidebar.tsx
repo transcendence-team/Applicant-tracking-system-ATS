@@ -28,8 +28,7 @@ const hrViewMenu: MenuItem[] = [
 
 const hrMenu: MenuItem[] = [
 	{ label: "Dashboard", href: "/dashboard" },
-	{ label: "Applications", href: "/dashboard/applications" },
-	{ label: "Candidates", href: "/dashboard/candidates" },
+	...hrViewMenu,
 	{ label: "Notifications", href: "/dashboard/notifications" },
 	{ label: "Profile", href: "/dashboard/profile" },
 ];

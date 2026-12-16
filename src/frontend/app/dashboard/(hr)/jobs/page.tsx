@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default async function JobsPage() {
-	await requireServerRole(["ROLE_ADMIN"]);
+	await requireServerRole(["ROLE_HR", "ROLE_ADMIN"]);
 
 	return (
 		<Suspense fallback={<p className="text-[#1A1A1A]/70">Loading job postings...</p>}>

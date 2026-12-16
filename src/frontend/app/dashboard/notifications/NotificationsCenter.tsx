@@ -6,7 +6,6 @@ import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type NotificationType } from "@/hooks/useSocket";
 import { ApiError, apiFetch } from "@/utils/api";
-import type { UserRole } from "@/utils/roles";
 
 type NotificationItem = {
 	id: number;
@@ -60,14 +59,14 @@ function notificationTypeMeta(type: NotificationType): { label: string; badgeCla
 	}
 }
 
-function notificationHref(notification: NotificationItem, role: UserRole): string | null {
+function notificationHref(notification: NotificationItem, isStaff: boolean): string | null {
 	if (notification.applicationId !== null) {
-		return role !== "ROLE_APPLICANT"
+		return isStaff
 			? `/dashboard/applications?applicationId=${notification.applicationId}`
 			: `/dashboard/myapplications?applicationId=${notification.applicationId}`;
 	}
 	if (notification.type.startsWith("JOB_") || notification.type === "JOB_ASSIGNED") {
-		return role === "ROLE_ADMIN" ? "/dashboard/jobs" : "/dashboard";
+		return isStaff ? "/dashboard/jobs" : "/dashboard";
 	}
 	if (notification.type.startsWith("RESUME_")) {
 		return "/dashboard/profile";
@@ -76,7 +75,7 @@ function notificationHref(notification: NotificationItem, role: UserRole): strin
 }
 
 export default function NotificationsCenter() {
-	const { user, loading: authLoading } = useAuth();
+	const { user, loading: authLoading, isStaff } = useAuth();
 	const { unreadCount, setUnreadCount, onSocketEvent } = useSocket();
 	const [items, setItems] = useState<NotificationItem[]>([]);
 	const [total, setTotal] = useState(0);
@@ -301,7 +300,7 @@ export default function NotificationsCenter() {
 					<div className="space-y-3">
 						{items.map((notification) => {
 							const meta = notificationTypeMeta(notification.type);
-							const href = notificationHref(notification, user?.role ?? "ROLE_APPLICANT");
+							const href = notificationHref(notification, isStaff);
 							const busy = busyId !== null || busyAction !== null;
 
 							return (
