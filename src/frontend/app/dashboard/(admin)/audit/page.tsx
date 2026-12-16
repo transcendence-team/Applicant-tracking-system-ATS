@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import PageHeader from "@/components/dashboard/PageHeader";
+import { Suspense } from "react";
 import { requireServerRole } from "@/utils/serverFetch";
+import AuditLogsView from "./AuditLogsView";
 
 export const metadata: Metadata = {
 	title: "Audit Logs",
@@ -9,5 +10,9 @@ export const metadata: Metadata = {
 export default async function AuditLogsPage() {
 	await requireServerRole(["ROLE_ADMIN"]);
 
-	return <PageHeader title="Audit logs" />;
+	return (
+		<Suspense fallback={<p className="text-sm text-[#1A1A1A]/60">Loading audit logs...</p>}>
+			<AuditLogsView />
+		</Suspense>
+	);
 }
