@@ -39,7 +39,7 @@ async function responseError(res: Response, fallback: string): Promise<Error> {
 
 export async function fetchAvatar(): Promise<Blob | null> {
 	const res = await authFetch("/api/ats/avatars");
-	if (res.status === 404) return null;
+	if (res.status === 204 || res.status === 404) return null;
 	if (!res.ok) throw await responseError(res, "Could not load avatar");
 	return res.blob();
 }
