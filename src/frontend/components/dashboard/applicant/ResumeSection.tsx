@@ -28,11 +28,23 @@ export default function ResumeSection({
 	const [error, setError] = useState(initialError);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [deleteBusy, setDeleteBusy] = useState(false);
+	const [deleteError, setDeleteError] = useState("");
+	const [downloading, setDownloading] = useState(false);
 	const [previewOpen, setPreviewOpen] = useState(false);
 	const [previewLoading, setPreviewLoading] = useState(false);
 	const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 	const [previewError, setPreviewError] = useState("");
 	const previewRequestId = useRef(0);
+
+	const openDeleteModal = useCallback(() => {
+		setDeleteError("");
+		setDeleteOpen(true);
+	}, []);
+
+	const closeDeleteModal = useCallback(() => {
+		setDeleteOpen(false);
+		setDeleteError("");
+	}, []);
 
 	const closePreview = useCallback(() => {
 		previewRequestId.current += 1;
@@ -64,11 +76,11 @@ export default function ResumeSection({
 	useEffect(() => {
 		if (!deleteOpen) return;
 		function handleKeyDown(event: KeyboardEvent) {
-			if (event.key === "Escape" && !deleteBusy) setDeleteOpen(false);
+			if (event.key === "Escape" && !deleteBusy) closeDeleteModal();
 		}
 		document.addEventListener("keydown", handleKeyDown);
 		return () => document.removeEventListener("keydown", handleKeyDown);
-	}, [deleteBusy, deleteOpen]);
+	}, [closeDeleteModal, deleteBusy, deleteOpen]);
 
 	useEffect(() => {
 		if (!previewOpen) return;
@@ -106,12 +118,15 @@ export default function ResumeSection({
 	}
 
 	async function onDownload() {
-		if (!resume) return;
+		if (!resume || downloading) return;
+		setDownloading(true);
 		setError("");
 		try {
 			await downloadResume(resume);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Download failed.");
+		} finally {
+			setDownloading(false);
 		}
 	}
 
@@ -139,15 +154,15 @@ export default function ResumeSection({
 	async function onDelete() {
 		if (!resume) return;
 		setDeleteBusy(true);
-		setError("");
+		setDeleteError("");
 		try {
 			await deleteResume(resume.id);
-			setDeleteOpen(false);
+			closeDeleteModal();
 			setResume(null);
 			await load();
 			router.refresh();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not delete resume.");
+			setDeleteError(err instanceof Error ? err.message : "Could not delete resume.");
 		} finally {
 			setDeleteBusy(false);
 		}
@@ -169,12 +184,12 @@ export default function ResumeSection({
 				<button
 					type="button"
 					onClick={() => inputRef.current?.click()}
-					disabled={busy}
+					disabled={busy || deleteBusy}
 					className="h-6 px-4 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
 				>
 					{busy ? "Uploading..." : resume ? "Replace" : "Upload"}
 				</button>
-				<input ref={inputRef} type="file" accept="application/pdf" onChange={onFile} className="hidden" />
+				<input ref={inputRef} type="file" accept="application/pdf" onChange={onFile} disabled={busy || deleteBusy} className="hidden" />
 			</div>
 
 			{resume ? (
@@ -197,17 +212,17 @@ export default function ResumeSection({
 						<button
 							type="button"
 							onClick={onDownload}
-							disabled={busy || deleteBusy}
+							disabled={busy || deleteBusy || downloading}
 							className="h-9 cursor-pointer rounded-[10px] bg-[#1A1A1A] px-4 text-sm font-medium text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
 						>
-							Download
+							{downloading ? "Downloading..." : "Download"}
 						</button>
 					</div>
 					<button
 						type="button"
-						onClick={() => setDeleteOpen(true)}
+						onClick={openDeleteModal}
 						disabled={busy || deleteBusy}
-						className="text-sm text-red-600 disabled:opacity-40 disabled:cursor-not-allowed"
+						className="text-sm text-red-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
 					>
 						Delete
 					</button>
@@ -231,13 +246,13 @@ export default function ResumeSection({
 				</div>
 			)}
 
-			{error && !deleteOpen && <p className="mt-3 text-sm text-red-600">{error}</p>}
+			{error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
 			{deleteOpen && (
 				<div
 					role="presentation"
 					onMouseDown={(event) => {
-						if (event.target === event.currentTarget && !deleteBusy) setDeleteOpen(false);
+						if (event.target === event.currentTarget && !deleteBusy) closeDeleteModal();
 					}}
 					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
 				>
@@ -255,11 +270,11 @@ export default function ResumeSection({
 								This permanently removes the PDF and removes it from any active applications. This action cannot be undone.
 							</p>
 						</div>
-						{error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+						{deleteError && <p role="alert" className="text-sm text-red-600">{deleteError}</p>}
 						<div className="flex justify-end gap-3">
 							<button
 								type="button"
-								onClick={() => setDeleteOpen(false)}
+								onClick={closeDeleteModal}
 								disabled={deleteBusy}
 								className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] px-4 text-sm font-medium hover:bg-[#DEDEDE] disabled:opacity-50"
 							>
@@ -296,14 +311,35 @@ export default function ResumeSection({
 							<h2 id="resume-preview-title" className="truncate text-lg font-bold text-[#1A1A1A]">
 								{resume?.originalFilename ?? "Resume preview"}
 							</h2>
-							<button
-								type="button"
-								onClick={closePreview}
-								aria-label="Close PDF preview"
-								className="shrink-0 rounded-[10px] bg-[#EDEDED] px-3 py-2 text-sm font-medium hover:bg-[#DEDEDE]"
-							>
-								Close
-							</button>
+							<div className="flex shrink-0 items-center gap-2">
+								{previewUrl && (
+									<>
+										<a
+											href={previewUrl}
+											target="_blank"
+											rel="noopener noreferrer"
+											className="rounded-[10px] bg-[#EDEDED] px-3 py-2 text-sm font-medium text-[#1A1A1A] hover:bg-[#DEDEDE]"
+										>
+											Open in new tab
+										</a>
+										<a
+											href={previewUrl}
+											download={resume?.originalFilename ?? "resume.pdf"}
+											className="rounded-[10px] bg-[#1A1A1A] px-3 py-2 text-sm font-medium text-white hover:bg-black"
+										>
+											Download
+										</a>
+									</>
+								)}
+								<button
+									type="button"
+									onClick={closePreview}
+									aria-label="Close PDF preview"
+									className="cursor-pointer rounded-[10px] bg-[#EDEDED] px-3 py-2 text-sm font-medium hover:bg-[#DEDEDE]"
+								>
+									Close
+								</button>
+							</div>
 						</div>
 						{previewLoading ? (
 							<p role="status" className="py-12 text-center text-sm text-[#1A1A1A]/60">

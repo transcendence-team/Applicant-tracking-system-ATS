@@ -12,7 +12,7 @@ export default function PhotoPic() {
 	const [progress, setProgress] = useState(0);
 	const [error, setError] = useState("");
 	const busy = operation !== null;
-	const { avatarUrl, hasAvatar, refresh } = useAvatar(Boolean(user));
+	const { avatarUrl, hasAvatar, refresh } = useAvatar(user?.id);
 
 	async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
 		const file = event.target.files?.[0];
@@ -67,7 +67,7 @@ export default function PhotoPic() {
 						type="button"
 						onClick={() => inputRef.current?.click()}
 						disabled={busy}
-						className="h-6 px-4 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+						className="h-6 px-4 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
 					>
 						{operation === "upload" ? "Uploading..." : "Upload"}
 					</button>
@@ -75,7 +75,7 @@ export default function PhotoPic() {
 						type="button"
 						onClick={handleDelete}
 						disabled={busy || !hasAvatar}
-						className="text-sm text-red-600 disabled:opacity-40 disabled:cursor-not-allowed"
+						className="text-sm text-red-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
 					>
 						{operation === "delete" ? "Deleting..." : "Delete"}
 					</button>
