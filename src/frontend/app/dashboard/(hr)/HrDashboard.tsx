@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
-import { ApiError, apiFetch, formatRoleLabel, type UserProfile, type UserRole } from "@/utils/api";
+import { ApiError, apiFetch, formatRoleLabel, type UserRole } from "@/utils/api";
 import { getJobs, type Job } from "@/utils/jobs";
 
 type Analytics = {
@@ -25,39 +25,35 @@ type Activity = {
 	createdAt: string;
 };
 
-type PlatformSummary = {
+type RoleCount = {
 	total: number;
 	active: number;
 	disabled: number;
-	roles: Record<UserRole, { total: number; active: number; disabled: number }>;
+};
+
+type UserStatsResponse = {
+	total: number;
+	active: number;
+	disabled: number;
+	emailVerified: number;
+	emailUnverified: number;
+	activeLast7d: number;
+	activeLast30d: number;
+	neverLoggedIn: number;
+	newLast7d: number;
+	newLast30d: number;
+	byRole: Partial<Record<UserRole, RoleCount>>;
 };
 
 type DateRange = "7d" | "30d" | "all";
 const PAGE_LIMIT = 20;
+const EMPTY_ROLE_COUNT: RoleCount = { total: 0, active: 0, disabled: 0 };
 
 const DATE_RANGE_LABELS: Record<DateRange, string> = {
 	"7d": "Last 7 days",
 	"30d": "Last 30 days",
 	all: "All time",
 };
-
-function platformSummary(users: UserProfile[]): PlatformSummary {
-	const roles: Record<UserRole, { total: number; active: number; disabled: number }> = {
-		ROLE_APPLICANT: { total: 0, active: 0, disabled: 0 },
-		ROLE_HR: { total: 0, active: 0, disabled: 0 },
-		ROLE_ADMIN: { total: 0, active: 0, disabled: 0 },
-	};
-	let active = 0;
-	for (const user of users) {
-		const isActive = Boolean(user.active);
-		if (isActive) active++;
-		const bucket = roles[user.role];
-		if (!bucket) continue;
-		bucket.total++;
-		bucket[isActive ? "active" : "disabled"]++;
-	}
-	return { total: users.length, active, disabled: users.length - active, roles };
-}
 
 function getRangeDates(range: DateRange): { dateFrom?: string; dateTo?: string } {
 	if (range === "all") return {};
@@ -84,7 +80,7 @@ export default function HrDashboard({ isAdmin = false }: { isAdmin?: boolean }) 
 	const [dateRange, setDateRange] = useState<DateRange>("30d");
 	const [analytics, setAnalytics] = useState<Analytics | null>(null);
 	const [activity, setActivity] = useState<Activity[]>([]);
-	const [platform, setPlatform] = useState<PlatformSummary | null>(null);
+	const [platform, setPlatform] = useState<UserStatsResponse | null>(null);
 	const [loadedAnalyticsKey, setLoadedAnalyticsKey] = useState<string | null>(null);
 	const [loadedActivityKey, setLoadedActivityKey] = useState<string | null>(null);
 	const [jobsError, setJobsError] = useState("");
@@ -106,24 +102,22 @@ export default function HrDashboard({ isAdmin = false }: { isAdmin?: boolean }) 
 				}
 			});
 
-		if (isAdmin) {
-			apiFetch<UserProfile[]>("/api/auth/users")
-				.then((users) => {
-					if (cancelled) return;
-					setPlatform(platformSummary(users));
-					setPlatformError("");
-				})
-				.catch((err: unknown) => {
-					if (!cancelled) {
-						setPlatformError(err instanceof ApiError ? err.message : "Could not load platform account summary.");
-					}
-				});
-		}
+		apiFetch<UserStatsResponse>("/api/auth/stats")
+			.then((stats) => {
+				if (cancelled) return;
+				setPlatform(stats);
+				setPlatformError("");
+			})
+			.catch((err: unknown) => {
+				if (!cancelled) {
+					setPlatformError(err instanceof ApiError ? err.message : "Could not load platform account summary.");
+				}
+			});
 
 		return () => {
 			cancelled = true;
 		};
-	}, [isAdmin]);
+	}, []);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -380,53 +374,60 @@ export default function HrDashboard({ isAdmin = false }: { isAdmin?: boolean }) 
 				</div>
 			</section>
 
-			{isAdmin && (
-				<section aria-label="Platform account summary" className="rounded-[20px] border border-[#E5E5E5] bg-white p-6">
-					<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-						<div>
-							<h2 className="text-base font-bold text-[#1A1A1A]">Platform accounts</h2>
-							<p className="text-xs text-[#1A1A1A]/55">Account totals by role and active status</p>
-						</div>
-						<Link href="/dashboard/users" className="text-sm font-semibold underline">Manage users →</Link>
+			<section aria-label="Platform account summary" className="rounded-[20px] border border-[#E5E5E5] bg-white p-6">
+				<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+					<div>
+						<h2 className="text-base font-bold text-[#1A1A1A]">Platform accounts</h2>
+						<p className="text-xs text-[#1A1A1A]/55">Account totals, verification, signups, and recent login activity</p>
 					</div>
-					{platform ? (
-						<>
-							<div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-								{[
-									{ label: "Total accounts", value: platform.total },
-									{ label: "Active", value: platform.active },
-									{ label: "Disabled", value: platform.disabled },
-								].map((item) => (
-									<div key={item.label} className="rounded-[14px] bg-[#F7F7F7] p-4">
-										<p className="text-xs text-[#1A1A1A]/55">{item.label}</p>
-										<p className="mt-1 text-2xl font-bold text-[#1A1A1A]">{item.value}</p>
-									</div>
-								))}
-							</div>
-							<div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
-								{(["ROLE_APPLICANT", "ROLE_HR", "ROLE_ADMIN"] as const).map((role) => (
+					{isAdmin && <Link href="/dashboard/users" className="text-sm font-semibold underline">Manage users →</Link>}
+				</div>
+				{platform ? (
+					<>
+						<div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+							{[
+								{ label: "Total accounts", value: platform.total, detail: `${platform.disabled} disabled` },
+								{ label: "Active accounts", value: platform.active, detail: `${platform.total ? Math.round((platform.active / platform.total) * 100) : 0}% active` },
+								{ label: "Email verified", value: platform.emailVerified, detail: `${platform.emailUnverified} unverified` },
+								{ label: "Active (7d)", value: platform.activeLast7d, detail: `${platform.activeLast30d} in 30d` },
+								{ label: "New signups (30d)", value: platform.newLast30d, detail: `${platform.newLast7d} in 7d` },
+								{ label: "Never logged in", value: platform.neverLoggedIn, detail: "Awaiting first login" },
+							].map((item) => (
+								<div key={item.label} className="rounded-[14px] bg-[#F7F7F7] p-4">
+									<p className="text-xs text-[#1A1A1A]/55">{item.label}</p>
+									<p className="mt-1 text-2xl font-bold text-[#1A1A1A]">{item.value.toLocaleString()}</p>
+									<p className="mt-1 text-[11px] text-[#1A1A1A]/55">{item.detail}</p>
+								</div>
+							))}
+						</div>
+						<div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+							{(["ROLE_APPLICANT", "ROLE_HR", "ROLE_ADMIN"] as const).map((role) => {
+								const counts = platform.byRole?.[role] ?? EMPTY_ROLE_COUNT;
+								return (
 									<div key={role} className="rounded-[14px] border border-[#E5E5E5] p-4">
 										<div className="mb-2 flex items-center justify-between gap-2">
 											<p className="text-sm font-semibold text-[#1A1A1A]">{formatRoleLabel(role)}</p>
-											<span className="text-xs text-[#1A1A1A]/55">{platform.roles[role].total} total</span>
+											<span className="text-xs text-[#1A1A1A]/55">{counts.total} total</span>
 										</div>
 										<p className="text-xs text-[#1A1A1A]/65">
-											{platform.roles[role].active} active · {platform.roles[role].disabled} disabled
+											{counts.active} active · {counts.disabled} disabled
 										</p>
 									</div>
-								))}
-							</div>
-						</>
-					) : platformError ? (
-						<p role="alert" className="text-sm text-red-600">{platformError}</p>
-					) : (
-						<p className="text-sm text-[#1A1A1A]/55">Loading account summary…</p>
-					)}
+								);
+							})}
+						</div>
+					</>
+				) : platformError ? (
+					<p role="alert" className="text-sm text-red-600">{platformError}</p>
+				) : (
+					<p className="text-sm text-[#1A1A1A]/55">Loading account summary…</p>
+				)}
+				{isAdmin && (
 					<div className="mt-4">
 						<Link href="/dashboard/audit" className="text-sm font-semibold underline">Review audit logs →</Link>
 					</div>
-				</section>
-			)}
+				)}
+			</section>
 		</div>
 	);
 }
