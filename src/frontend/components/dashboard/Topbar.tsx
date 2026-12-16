@@ -1,12 +1,15 @@
 "use client"
 import { useState } from "react";
+import Image from "next/image";
 import { authFetch } from "@/utils/auth";
 import { useCurrentUser, getInitials } from "@/utils/UserContext";
+import { useAvatar } from "@/hooks/useAvatar";
 
 export default function TopBar() {
 	const { user, setUser } = useCurrentUser();
 	const [verifyStatus, setVerifyStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
 	const initials = getInitials(user);
+	const { avatarUrl } = useAvatar(Boolean(user));
 
 	async function handleSendVerification() {
 		if (!user || verifyStatus === "sending") return;
@@ -53,8 +56,10 @@ export default function TopBar() {
 						</button>
 					)
 				)}
-				<div className="w-10 h-10 rounded-full bg-[#1A1A1A] text-white text-sm flex items-center justify-center font-semibold">
-					{initials}
+				<div className="w-10 h-10 rounded-full bg-[#1A1A1A] text-white text-sm flex items-center justify-center font-semibold overflow-hidden">
+					{avatarUrl
+						? <Image src={avatarUrl} alt="" width={40} height={40} unoptimized className="w-full h-full object-cover" />
+						: initials}
 				</div>
 			</div>
 		</header>
