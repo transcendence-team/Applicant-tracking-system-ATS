@@ -14,7 +14,7 @@ export const ROUTE_ROLES: ReadonlyArray<{
 	{ prefix: "/dashboard/myapplications", roles: ["ROLE_APPLICANT"] },
 
 	// HR + Admin (Admin inherits all HR pages)
-	{ prefix: "/dashboard/jobs", roles: ["ROLE_HR", "ROLE_ADMIN"] },
+	{ prefix: "/dashboard/jobs", roles: ["ROLE_ADMIN"] },
 	{ prefix: "/dashboard/applications", roles: ["ROLE_HR", "ROLE_ADMIN"] },
 	{ prefix: "/dashboard/candidates", roles: ["ROLE_HR", "ROLE_ADMIN"] },
 
