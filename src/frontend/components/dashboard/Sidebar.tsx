@@ -16,8 +16,8 @@ type MenuItem = {
 const applicantMenu: MenuItem[] = [
 	{ label: "Browse jobs", href: "/dashboard" },
 	{ label: "My applications", href: "/dashboard/myapplications" },
-	{ label: "Profile", href: "/dashboard/profile" },
 	{ label: "Notifications", href: "/dashboard/notifications" },
+	{ label: "Profile", href: "/dashboard/profile" },
 ];
 
 const hrViewMenu: MenuItem[] = [
@@ -28,17 +28,18 @@ const hrViewMenu: MenuItem[] = [
 
 const hrMenu: MenuItem[] = [
 	{ label: "Dashboard", href: "/dashboard" },
-	...hrViewMenu,
-	{ label: "Profile", href: "/dashboard/profile" },
+	{ label: "Applications", href: "/dashboard/applications" },
+	{ label: "Candidates", href: "/dashboard/candidates" },
 	{ label: "Notifications", href: "/dashboard/notifications" },
+	{ label: "Profile", href: "/dashboard/profile" },
 ];
 
 const adminMenu: MenuItem[] = [
 	{ label: "Dashboard", href: "/dashboard" },
 	{ label: "Users", href: "/dashboard/users" },
 	{ label: "Audit logs", href: "/dashboard/audit" },
-	{ label: "Profile", href: "/dashboard/profile" },
 	{ label: "Notifications", href: "/dashboard/notifications" },
+	{ label: "Profile", href: "/dashboard/profile" },
 ];
 
 export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
