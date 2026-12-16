@@ -28,7 +28,6 @@ RUN addgroup -S nodejs \
 # Copy traced standalone server, static chunks, and public assets with non-root ownership
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 
 USER nextjs
 
