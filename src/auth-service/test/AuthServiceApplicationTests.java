@@ -1052,4 +1052,83 @@ class AuthServiceApplicationTests {
             authTokenRepository.deleteAll();
         }
     }
+
+    @Test
+    @Order(35)
+    void updateProfileValidatesExternalUrls() throws Exception {
+        // Valid LinkedIn (including subdomain), GitHub (www), and Portfolio URLs succeed
+        mockMvc.perform(patch("/api/auth/me")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "linkedinUrl": "  https://fr.linkedin.com/in/admin-user  ",
+                                  "githubUrl": "https://www.github.com/admin-user",
+                                  "portfolioUrl": "https://admin.example.dev/work"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkedinUrl").value("https://fr.linkedin.com/in/admin-user"))
+                .andExpect(jsonPath("$.githubUrl").value("https://www.github.com/admin-user"))
+                .andExpect(jsonPath("$.portfolioUrl").value("https://admin.example.dev/work"));
+
+        // Blank strings clear existing URLs
+        mockMvc.perform(patch("/api/auth/me")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "linkedinUrl": "",
+                                  "githubUrl": "   ",
+                                  "portfolioUrl": ""
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkedinUrl").value(""))
+                .andExpect(jsonPath("$.githubUrl").value(""))
+                .andExpect(jsonPath("$.portfolioUrl").value(""));
+
+        // Malicious schemes, malformed URLs, and wrong/lookalike domains return 400 VALIDATION_FAILED
+        String[] invalidPayloads = {
+                """
+                {"portfolioUrl": "javascript:alert(1)"}
+                """,
+                """
+                {"portfolioUrl": "data:text/html,<script>alert(1)</script>"}
+                """,
+                """
+                {"portfolioUrl": "file:///etc/passwd"}
+                """,
+                """
+                {"portfolioUrl": "not a valid url"}
+                """,
+                """
+                {"portfolioUrl": "https:///missing-host"}
+                """,
+                """
+                {"linkedinUrl": "https://notlinkedin.com/in/alice"}
+                """,
+                """
+                {"linkedinUrl": "https://linkedin.com.evil.com/in/alice"}
+                """,
+                """
+                {"githubUrl": "https://example.com/alice"}
+                """,
+                """
+                {"githubUrl": "https://sub.github.com/alice"}
+                """,
+                """
+                {"githubUrl": "https://github.com.evil.com/alice"}
+                """
+        };
+
+        for (String payload : invalidPayloads) {
+            mockMvc.perform(patch("/api/auth/me")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
+        }
+    }
 }
