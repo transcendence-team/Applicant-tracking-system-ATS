@@ -8,10 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type JobStatus } from "@/hooks/useSocket";
 import { ApiError } from "@/utils/api";
 import Pagination from "@/components/ui/Pagination";
-import AiJobAssistant, {
-	type JobDraftFieldsPayload,
-	type JobDraftSuggestedSkill,
-} from "@/components/dashboard/hr/AiJobAssistant";
+import AiJobAssistant, { type JobDraftFieldsPayload } from "@/components/dashboard/hr/AiJobAssistant";
 import { buildCleanSearchParams, sanitizeSalaryInput } from "@/utils/pagination";
 import {
 	addJobSkill,
@@ -306,173 +303,77 @@ export default function ManageJobsPage() {
 			.finally(() => setSkillsLoading(false));
 	}
 
-	async function applyAiSuggestedSkills(suggested: JobDraftSuggestedSkill[]): Promise<number> {
+	async function applyAiSuggestedSkills(suggested: NonNullable<JobDraftFieldsPayload["skills"]>): Promise<number> {
 		let catalog = skillCatalog;
 		if (catalog.length === 0) {
-			try {
-				catalog = await getSkills();
-				setSkillCatalog(catalog);
-			} catch {
-				return 0;
-			}
+			catalog = await getSkills().catch(() => []);
+			if (catalog.length > 0) setSkillCatalog(catalog);
 		}
+		const byName = new Map(catalog.map((s) => [s.name.toLowerCase(), s]));
+		const attached = new Set(jobSkills.map((item) => item.skill.name.toLowerCase()));
+		let added = 0;
 
-		const catalogMap = new Map<string, Skill>();
-		for (const item of catalog) {
-			catalogMap.set(item.name.trim().toLowerCase(), item);
-		}
+		for (const { name, isRequired } of suggested) {
+			const key = name.trim().toLowerCase();
+			if (!key || attached.has(key)) continue;
 
-		const attachedIds = new Set<number>(jobSkills.map((item) => item.skillId));
-		const attachedNames = new Set<string>(
-			jobSkills.map((item) => item.skill.name.trim().toLowerCase()),
-		);
-		let addedCount = 0;
-		let refreshedCatalog = false;
-
-		for (const entry of suggested) {
-			const cleanName = entry.name.trim().slice(0, 100);
-			if (!cleanName) continue;
-			const key = cleanName.toLowerCase();
-			if (attachedNames.has(key)) continue;
-
-			let skill = catalogMap.get(key);
+			let skill = byName.get(key);
 			if (!skill) {
 				try {
-					const created = await createSkill(cleanName);
+					const created = await createSkill(name.trim().slice(0, 100));
 					skill = created;
-					catalogMap.set(created.name.trim().toLowerCase(), created);
+					byName.set(created.name.toLowerCase(), created);
 					setSkillCatalog((prev) =>
-						prev.some((s) => s.id === created.id)
-							? prev
-							: [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+						prev.some((s) => s.id === created.id) ? prev : [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
 					);
 				} catch (err) {
-					if (err instanceof ApiError && err.code === "SKILL_EXISTS" && !refreshedCatalog) {
-						refreshedCatalog = true;
-						try {
-							const latest = await getSkills();
-							setSkillCatalog(latest);
-							for (const s of latest) catalogMap.set(s.name.trim().toLowerCase(), s);
-							skill = catalogMap.get(key);
-						} catch {
-							skill = undefined;
-						}
+					if (err instanceof ApiError && err.code === "SKILL_EXISTS") {
+						const latest = await getSkills().catch(() => []);
+						setSkillCatalog(latest);
+						latest.forEach((s) => byName.set(s.name.toLowerCase(), s));
+						skill = byName.get(key);
 					}
 				}
 			}
+			if (!skill) continue;
 
-			if (!skill || attachedIds.has(skill.id)) continue;
-
-			if (editingJob) {
-				try {
-					const added = await addJobSkill(editingJob.id, {
-						skillId: skill.id,
-						isRequired: Boolean(entry.isRequired),
-					});
-					attachedIds.add(skill.id);
-					attachedNames.add(key);
-					setJobSkills((prev) =>
-						prev.some((item) => item.skillId === added.skillId) ? prev : [...prev, added],
-					);
-					addedCount += 1;
-				} catch {
-					// Best-effort: skip skill if attachment fails
-				}
-			} else {
-				const resolvedSkill = skill;
-				attachedIds.add(resolvedSkill.id);
-				attachedNames.add(key);
-				setJobSkills((prev) =>
-					prev.some((item) => item.skillId === resolvedSkill.id)
-						? prev
-						: [
-								...prev,
-								{
-									jobId: 0,
-									skillId: resolvedSkill.id,
-									isRequired: Boolean(entry.isRequired),
-									importance: null,
-									skill: resolvedSkill,
-								},
-							],
-				);
-				addedCount += 1;
+			try {
+				const entry: JobSkill = editingJob
+					? await addJobSkill(editingJob.id, { skillId: skill.id, isRequired })
+					: { jobId: 0, skillId: skill.id, isRequired, importance: null, skill };
+				attached.add(key);
+				setJobSkills((prev) => (prev.some((item) => item.skillId === entry.skillId) ? prev : [...prev, entry]));
+				added += 1;
+			} catch {
+				// Best-effort skill attach
 			}
 		}
-
-		return addedCount;
+		return added;
 	}
 
 	async function handleApplyAiFields(fields: JobDraftFieldsPayload): Promise<string[]> {
 		const applied: string[] = [];
 		const patch: Partial<JobFormState> = {};
 
-		if (typeof fields.title === "string" && fields.title.trim()) {
-			patch.title = fields.title.trim().slice(0, 250);
-			applied.push("Title");
+		if (fields.title) { patch.title = fields.title; applied.push("Title"); }
+		if (fields.location) { patch.location = fields.location; applied.push("Location"); }
+		if (fields.employmentType) { patch.employmentType = fields.employmentType; applied.push("Employment type"); }
+		if (fields.workArrangement) { patch.workArrangement = fields.workArrangement; applied.push("Work arrangement"); }
+		if (fields.salaryMin !== null || fields.salaryMax !== null) {
+			if (fields.salaryMin !== null) patch.salaryMin = String(fields.salaryMin);
+			if (fields.salaryMax !== null) patch.salaryMax = String(fields.salaryMax);
+			applied.push("Salary");
 		}
-		if (typeof fields.location === "string" && fields.location.trim()) {
-			patch.location = fields.location.trim().slice(0, 250);
-			applied.push("Location");
+		if (fields.deadline) {
+			patch.deadline = fields.deadline;
+			applied.push("Deadline");
 		}
-		if (fields.employmentType && EMPLOYMENT_TYPES.includes(fields.employmentType)) {
-			patch.employmentType = fields.employmentType;
-			applied.push("Employment type");
-		}
-		if (
-			fields.workArrangement === "ON_SITE" ||
-			fields.workArrangement === "HYBRID" ||
-			fields.workArrangement === "REMOTE"
-		) {
-			patch.workArrangement = fields.workArrangement;
-			applied.push("Work arrangement");
-		}
+		if (Object.keys(patch).length > 0) setForm((prev) => ({ ...prev, ...patch }));
 
-		const validSalaryMin =
-			typeof fields.salaryMin === "number" &&
-			Number.isInteger(fields.salaryMin) &&
-			fields.salaryMin >= 0 &&
-			fields.salaryMin <= MAX_SALARY_INT
-				? fields.salaryMin
-				: null;
-		const validSalaryMax =
-			typeof fields.salaryMax === "number" &&
-			Number.isInteger(fields.salaryMax) &&
-			fields.salaryMax >= 0 &&
-			fields.salaryMax <= MAX_SALARY_INT
-				? fields.salaryMax
-				: null;
-
-		if (validSalaryMin !== null || validSalaryMax !== null) {
-			if (validSalaryMin === null || validSalaryMax === null || validSalaryMin <= validSalaryMax) {
-				if (validSalaryMin !== null) patch.salaryMin = String(validSalaryMin);
-				if (validSalaryMax !== null) patch.salaryMax = String(validSalaryMax);
-				applied.push("Salary");
-			}
+		if (fields.skills?.length) {
+			const count = await applyAiSuggestedSkills(fields.skills);
+			if (count > 0) applied.push(`${count} skill${count === 1 ? "" : "s"}`);
 		}
-
-		if (typeof fields.deadline === "string" && fields.deadline.trim()) {
-			const rawDeadline = fields.deadline.trim();
-			const formatted = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(rawDeadline)
-				? rawDeadline
-				: isoToDatetimeLocal(rawDeadline);
-			if (formatted) {
-				patch.deadline = formatted;
-				applied.push("Deadline");
-			}
-		}
-
-		if (Object.keys(patch).length > 0) {
-			setForm((prev) => ({ ...prev, ...patch }));
-		}
-
-		if (Array.isArray(fields.skills) && fields.skills.length > 0) {
-			const addedSkills = await applyAiSuggestedSkills(fields.skills);
-			if (addedSkills > 0) {
-				applied.push(`${addedSkills} skill${addedSkills === 1 ? "" : "s"}`);
-			}
-		}
-
 		return applied;
 	}
 

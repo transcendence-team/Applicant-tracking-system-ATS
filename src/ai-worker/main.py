@@ -75,16 +75,24 @@ class GenerationRequest(BaseModel):
     prompt: str
 
 
+def error_response(status_code: int, error: str, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"error": error, "message": message})
+
+
+def validate_prompt(prompt: str) -> JSONResponse | None:
+    if not prompt.strip() or len(prompt) > 4000 or "\x00" in prompt:
+        return error_response(
+            400,
+            "INVALID_PROMPT",
+            "Prompt must contain between 1 and 4000 characters without null bytes.",
+        )
+    return None
+
+
 @app.post("/generate/stream")
 async def generate_stream(data: GenerationRequest):
-    if not data.prompt.strip() or len(data.prompt) > 4000 or "\x00" in data.prompt:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": "INVALID_PROMPT",
-                "message": "Prompt must contain between 1 and 4000 characters without null bytes.",
-            },
-        )
+    if invalid := validate_prompt(data.prompt):
+        return invalid
     try:
         await asyncio.wait_for(stream_semaphore.acquire(), QUEUE_TIMEOUT_SECONDS)
     except asyncio.TimeoutError:
@@ -101,22 +109,10 @@ async def generate_stream(data: GenerationRequest):
         )
     except RateLimitError:
         stream_semaphore.release()
-        return JSONResponse(
-            status_code=429,
-            content={
-                "error": "RATE_LIMIT_EXCEEDED",
-                "message": "AI provider rate limit exceeded. Try again later.",
-            },
-        )
+        return error_response(429, "RATE_LIMIT_EXCEEDED", "AI provider rate limit exceeded. Try again later.")
     except Exception:
         stream_semaphore.release()
-        return JSONResponse(
-            status_code=502,
-            content={
-                "error": "AI_UNAVAILABLE",
-                "message": "AI generation is currently unavailable.",
-            },
-        )
+        return error_response(502, "AI_UNAVAILABLE", "AI generation is currently unavailable.")
 
     async def events():
         try:
@@ -142,60 +138,33 @@ class JobDraftRequest(BaseModel):
 
 @app.post("/generate/job-draft/stream")
 async def generate_job_draft_stream(data: JobDraftRequest):
-    if not data.prompt.strip() or len(data.prompt) > 4000 or "\x00" in data.prompt:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": "INVALID_PROMPT",
-                "message": "Prompt must contain between 1 and 4000 characters without null bytes.",
-            },
-        )
+    if invalid := validate_prompt(data.prompt):
+        return invalid
     try:
         await asyncio.wait_for(stream_semaphore.acquire(), QUEUE_TIMEOUT_SECONDS)
     except asyncio.TimeoutError:
         return busy_response()
     try:
-        extracted = await extract_job_draft_fields(
-            prompt=data.prompt,
-            current_job=data.current_job,
-            available_skills=data.available_skills,
-        )
+        extracted = await extract_job_draft_fields(data.prompt, data.current_job, data.available_skills)
     except RateLimitError:
         stream_semaphore.release()
-        return JSONResponse(
-            status_code=429,
-            content={
-                "error": "RATE_LIMIT_EXCEEDED",
-                "message": "AI provider rate limit exceeded. Try again later.",
-            },
-        )
+        return error_response(429, "RATE_LIMIT_EXCEEDED", "AI provider rate limit exceeded. Try again later.")
     except Exception:
         stream_semaphore.release()
         traceback.print_exc()
-        return JSONResponse(
-            status_code=502,
-            content={
-                "error": "AI_UNAVAILABLE",
-                "message": "AI generation is currently unavailable.",
-            },
-        )
+        return error_response(502, "AI_UNAVAILABLE", "AI generation is currently unavailable.")
 
     async def events():
         try:
-            fields_event = {
+            yield "data: " + json.dumps({
                 "type": "fields",
                 "fields": extracted.to_frontend_fields(),
                 "shouldGenerateDescription": extracted.should_generate_description,
                 "note": extracted.note,
-            }
-            yield "data: " + json.dumps(fields_event) + "\n\n"
+            }) + "\n\n"
 
             if extracted.should_generate_description:
-                stream = await open_job_description_stream(
-                    prompt=data.prompt,
-                    current_job=data.current_job,
-                    extracted=extracted,
-                )
+                stream = await open_job_description_stream(data.prompt, data.current_job, extracted)
                 async with stream:
                     async for chunk in stream:
                         token = chunk.choices[0].delta.content if chunk.choices else None
