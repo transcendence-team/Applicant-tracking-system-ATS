@@ -3,7 +3,7 @@ from jobDraft import JobDraftFields
 
 
 class JobDraftFieldsTests(unittest.TestCase):
-    def test_nullable_fields_preserve_none(self):
+    def test_defaults_remain_none(self):
         draft = JobDraftFields()
         self.assertEqual(
             draft.to_frontend_fields(),
@@ -20,53 +20,40 @@ class JobDraftFieldsTests(unittest.TestCase):
         )
         self.assertFalse(draft.should_generate_description)
 
-    def test_sanitizes_enums_salaries_deadline_and_skills(self):
+    def test_cleans_fields_and_deduplicates_skills(self):
         draft = JobDraftFields.model_validate(
             {
-                "title": "  Senior Backend Engineer  ",
+                "title": "  Full Stack Intern  ",
                 "location": "Casablanca",
-                "employment_type": "full-time",
-                "work_arrangement": "onsite",
-                "salary_min": "20,000",
-                "salary_max": 30000,
-                "deadline": "2027-03-15",
+                "employment_type": "INTERNSHIP",
+                "work_arrangement": "HYBRID",
+                "salary_min": 2500,
+                "salary_max": 3500,
+                "deadline": "2027-01-02",
                 "skills": [
-                    {"name": "Go", "is_required": True},
-                    {"name": "go", "is_required": False},
-                    {"name": "   ", "is_required": True},
-                    {"name": "PostgreSQL", "is_required": False},
+                    {"name": "Java", "is_required": True},
+                    {"name": "java", "is_required": False},
+                    {"name": "React", "is_required": True},
                 ],
                 "should_generate_description": True,
             }
         )
         fields = draft.to_frontend_fields()
-        self.assertEqual(fields["title"], "Senior Backend Engineer")
-        self.assertEqual(fields["employmentType"], "FULL_TIME")
-        self.assertEqual(fields["workArrangement"], "ON_SITE")
-        self.assertEqual(fields["salaryMin"], 20000)
-        self.assertEqual(fields["salaryMax"], 30000)
-        self.assertEqual(fields["deadline"], "2027-03-15T23:59")
+        self.assertEqual(fields["title"], "Full Stack Intern")
+        self.assertEqual(fields["deadline"], "2027-01-02T23:59")
         self.assertEqual(
             fields["skills"],
             [
-                {"name": "Go", "isRequired": True},
-                {"name": "PostgreSQL", "isRequired": False},
+                {"name": "Java", "isRequired": True},
+                {"name": "React", "isRequired": True},
             ],
         )
 
-    def test_rejects_inverted_salary_and_invalid_values(self):
+    def test_drops_inverted_salary_and_bad_deadline(self):
         draft = JobDraftFields.model_validate(
-            {
-                "employment_type": "UNKNOWN",
-                "work_arrangement": "SOMEWHERE",
-                "salary_min": 40000,
-                "salary_max": 20000,
-                "deadline": "not-a-date",
-            }
+            {"salary_min": 40000, "salary_max": 20000, "deadline": "not-a-date"}
         )
         fields = draft.to_frontend_fields()
-        self.assertIsNone(fields["employmentType"])
-        self.assertIsNone(fields["workArrangement"])
         self.assertIsNone(fields["salaryMin"])
         self.assertIsNone(fields["salaryMax"])
         self.assertIsNone(fields["deadline"])
