@@ -1,4 +1,5 @@
 "use client"
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSocket } from "@/hooks/useSocket";
@@ -47,6 +48,19 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	const { user } = useCurrentUser();
 	const { unreadCount } = useSocket();
 	const role = user?.role ?? initialRole ?? "ROLE_APPLICANT";
+	const drawer = useRef<HTMLDialogElement>(null);
+
+	function closeDrawer() {
+		drawer.current?.close();
+	}
+
+	useEffect(() => {
+		const desktop = window.matchMedia("(min-width: 64rem)");
+		desktop.addEventListener("change", closeDrawer);
+		return () => desktop.removeEventListener("change", closeDrawer);
+	}, []);
+
+	useEffect(closeDrawer, [path]);
 
 	async function HandleLogout() {
 		await logout();
@@ -61,7 +75,6 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 				? hrMenu
 				: applicantMenu;
 	const showHrViewSection = role === "ROLE_ADMIN";
-	const isSettings = path.startsWith("/dashboard/settings");
 
 	function renderMenuItem(item: MenuItem) {
 		const isActive =
@@ -71,9 +84,11 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 
 		return (
 			<Link
-				className={`flex items-center gap-2 ${isActive ? "text-white" : "text-white/30"}`}
+				className={`flex min-h-11 items-center gap-2 hover:text-white lg:min-h-0 ${isActive ? "text-white font-medium" : "text-white/65"}`}
 				key={item.href}
 				href={item.href}
+				aria-current={isActive ? "page" : undefined}
+				onNavigate={closeDrawer}
 			>
 				{item.label}
 				{(item.count ?? 0) > 0 && (
@@ -85,9 +100,9 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 		);
 	}
 
-	return (
-		<aside className="w-48 text-white p-6 flex flex-col">
-			<nav className="flex flex-col gap-4 w-fit mt-30">
+	const menu = (
+		<>
+			<nav aria-label="Dashboard" className="flex flex-col lg:gap-4">
 				{primaryMenu.map((item) =>
 					item.href === "/dashboard/notifications"
 						? renderMenuItem({ ...item, count: unreadCount })
@@ -97,7 +112,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 				{showHrViewSection && (
 					<>
 						<div className="pt-3 mt-1 border-t border-white/15">
-							<span className="text-[11px] uppercase tracking-wider text-white/40">
+							<span className="text-[11px] uppercase tracking-wider text-white/65">
 								HR View
 							</span>
 						</div>
@@ -105,18 +120,64 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 					</>
 				)}
 			</nav>
-			<div className="mt-auto flex flex-col gap-4 pt-4">
-				<Link
-					className={`${isSettings ? "text-white" : "text-white/30"}`}
-					href="/dashboard/settings"
-				>
-					Settings
-				</Link>
-				<button className="text-white text-left cursor-pointer" onClick={HandleLogout}>
+			<div className="mt-auto flex flex-col pt-4 lg:gap-4">
+				{renderMenuItem({ label: "Settings", href: "/dashboard/settings" })}
+				<button className="min-h-11 text-white text-left cursor-pointer lg:min-h-0" onClick={HandleLogout}>
 					Logout
 				</button>
-				<LegalLinks/>
+				<LegalLinks className="text-white/65 max-lg:[&_a]:py-3" />
 			</div>
-		</aside>
+		</>
+	);
+
+	return (
+		<>
+			<aside className="hidden w-48 shrink-0 flex-col text-white lg:flex">
+				<p className="mt-12 mb-9 flex h-[60px] shrink-0 items-center pl-6 text-2xl">LOGO</p>
+				<div className="flex flex-1 flex-col overflow-y-auto px-6 pb-6">
+					{menu}
+				</div>
+			</aside>
+			<div className="flex items-center gap-1 px-2 text-white sm:gap-3 sm:px-4 lg:hidden">
+				<button
+					type="button"
+					aria-label="Open navigation"
+					aria-haspopup="dialog"
+					className="relative grid size-11 place-items-center rounded-lg hover:bg-white/10"
+					onClick={() => drawer.current?.showModal()}
+				>
+					<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+						<path d="M3 5h18M3 12h18M3 19h18" />
+					</svg>
+					{unreadCount > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-white" />}
+				</button>
+				<span className="text-lg sm:text-2xl">LOGO</span>
+			</div>
+			<dialog
+				ref={drawer}
+				aria-label="Dashboard navigation"
+				className="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-[#1A1A1A] text-white backdrop:bg-black/50"
+				onClick={(event) => {
+					if (event.target === event.currentTarget) closeDrawer();
+				}}
+			>
+				<div className="flex min-h-full flex-col px-6 py-4">
+					<div className="mb-4 flex items-center justify-between">
+						<span className="text-xl">Menu</span>
+						<button
+							type="button"
+							aria-label="Close navigation"
+							className="grid size-11 place-items-center rounded-lg hover:bg-white/10"
+							onClick={closeDrawer}
+						>
+							<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+								<path d="m6 6 12 12M18 6 6 18" />
+							</svg>
+						</button>
+					</div>
+					{menu}
+				</div>
+			</dialog>
+		</>
 	);
 }
