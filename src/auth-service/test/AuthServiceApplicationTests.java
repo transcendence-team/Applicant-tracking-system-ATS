@@ -1,9 +1,11 @@
 package com.ats.auth;
 
+import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.AuthToken;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.AuthTokenRepository;
 import com.ats.auth.repository.UserRepository;
+import com.ats.auth.service.AtsCleanupService;
 import com.ats.auth.service.TokenService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,18 +17,25 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.time.Duration;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -46,6 +55,9 @@ class AuthServiceApplicationTests {
     @Autowired
     private TokenService tokenService;
 
+    @MockitoBean
+    private AtsCleanupService atsCleanupService;
+
     @Value("${admin.email}")
     private String adminEmail;
 
@@ -62,6 +74,7 @@ class AuthServiceApplicationTests {
     @BeforeEach
     void setUp() {
         this.mockMvc = MockMvcBuilders.webAppContextSetup(this.context).build();
+        reset(atsCleanupService);
     }
 
     private static String extractJsonField(String json, String field) {
@@ -674,6 +687,8 @@ class AuthServiceApplicationTests {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(content().string("User deleted successfully"));
+
+        verify(atsCleanupService).purgeUserData(UUID.fromString(hrUserId));
     }
 
     @Test
@@ -690,6 +705,7 @@ class AuthServiceApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(content().string("User deleted successfully"));
 
+        verify(atsCleanupService).purgeUserData(UUID.fromString(candidateId));
         authTokenRepository.deleteAll();
     }
 
@@ -1129,6 +1145,73 @@ class AuthServiceApplicationTests {
                             .content(payload))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
+        }
+    }
+
+    @Test
+    @Order(36)
+    void deleteAbortsWhenAtsCleanupFails() throws Exception {
+        User existing = userRepository.findByEmail("cleanup-fail@example.com");
+        if (existing != null) {
+            userRepository.delete(existing);
+        }
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "firstName": "Fail",
+                                  "lastName": "Safe",
+                                  "email": "cleanup-fail@example.com",
+                                  "password": "failSafePassword123"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        User tempUser = userRepository.findByEmail("cleanup-fail@example.com");
+        assertNotNull(tempUser);
+
+        try {
+            MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "email": "cleanup-fail@example.com",
+                                      "password": "failSafePassword123"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            String tempToken = extractJsonField(loginResult.getResponse().getContentAsString(), "accessToken");
+
+            doThrow(new ApiException(
+                    HttpStatus.BAD_GATEWAY,
+                    "ATS_CLEANUP_FAILED",
+                    "Failed to clean up user data in ATS service; account was not deleted"
+            )).when(atsCleanupService).purgeUserData(tempUser.getId());
+
+            // Self-delete fails closed and leaves user intact
+            mockMvc.perform(delete("/api/auth/me")
+                            .header("Authorization", "Bearer " + tempToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "password": "failSafePassword123"
+                                    }
+                                    """))
+                    .andExpect(status().isBadGateway())
+                    .andExpect(jsonPath("$.error").value("ATS_CLEANUP_FAILED"));
+            assertTrue(userRepository.findById(tempUser.getId()).isPresent());
+
+            // Admin-delete also fails closed and leaves user intact
+            mockMvc.perform(delete("/api/auth/users/" + tempUser.getId())
+                            .header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isBadGateway())
+                    .andExpect(jsonPath("$.error").value("ATS_CLEANUP_FAILED"));
+            assertTrue(userRepository.findById(tempUser.getId()).isPresent());
+        } finally {
+            userRepository.deleteById(tempUser.getId());
+            authTokenRepository.deleteByUserId(tempUser.getId());
         }
     }
 }
