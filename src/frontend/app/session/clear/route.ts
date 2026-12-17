@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { buildRedirectUrl } from "@/utils/redirect";
 
 const AUTH_API_URL = process.env.AUTH_API_URL ?? "http://auth-api:8080";
 
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
 		}).catch(() => {});
 	}
 
-	const response = NextResponse.redirect(new URL("/login", request.url));
+	const response = NextResponse.redirect(buildRedirectUrl("/login", request));
 	response.cookies.delete("token");
 	response.cookies.delete("refreshToken");
 	return response;
