@@ -17,6 +17,8 @@ export type JobDraftFieldsPayload = {
 };
 
 type Props = {
+	heading: string;
+	onCloseModal: () => void;
 	currentJob: Record<string, string | string[]>;
 	availableSkills: string[];
 	disabled?: boolean;
@@ -52,6 +54,8 @@ function parseFrame(frame: string): Record<string, unknown> | null {
 }
 
 export default function AiJobAssistant({
+	heading,
+	onCloseModal,
 	currentJob,
 	availableSkills,
 	disabled = false,
@@ -187,40 +191,45 @@ export default function AiJobAssistant({
 	}
 
 	return (
-		<div className="mt-2.5 space-y-2">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<div className="flex flex-wrap items-center gap-2">
-					<button
-						type="button"
-						disabled={disabled || busy}
-						onClick={() => { setError(null); setPromptOpen(true); }}
-						className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#DEDEDE] bg-[#FAFAFA] px-3.5 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F0F0F0] disabled:cursor-not-allowed disabled:opacity-50"
-					>
-						<span>✦</span>
-						<span>AI Assistant</span>
-					</button>
-
-					{busy && (
-						<>
-							<span role="status" className="text-xs font-medium text-[#1A1A1A]/70">
-								{phase === "extracting" ? "Extracting job fields…" : "Streaming description…"}
+		<div className="space-y-2.5">
+			<div className="flex items-center justify-between gap-3">
+				<h2 className="text-2xl font-bold text-[#1A1A1A]">{heading}</h2>
+				<div className="flex shrink-0 items-center gap-2">
+					{busy ? (
+						<div className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#DEDEDE] bg-[#FAFAFA] px-3 shadow-sm">
+							<span role="status" className="text-xs font-medium text-[#1A1A1A]/75">
+								{phase === "extracting" ? "Extracting…" : "Streaming…"}
 							</span>
 							<button
 								type="button"
 								onClick={() => controllerRef.current?.abort()}
-								className="h-8 cursor-pointer rounded-[10px] border border-[#DEDEDE] bg-white px-3 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F0F0F0]"
+								className="cursor-pointer rounded-[8px] bg-[#1A1A1A] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-black"
 							>
 								Stop
 							</button>
-						</>
+						</div>
+					) : (
+						<button
+							type="button"
+							disabled={disabled}
+							onClick={() => { setError(null); setPromptOpen(true); }}
+							className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#DEDEDE] bg-white px-3.5 text-xs font-semibold text-[#1A1A1A] shadow-sm transition hover:bg-[#F5F5F5] hover:shadow disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							<span>✦</span>
+							<span>AI Assistant</span>
+						</button>
 					)}
-				</div>
 
-				{!busy && (
-					<span className="text-[11px] text-[#1A1A1A]/50">
-						Auto-fills job fields &amp; description from a prompt
-					</span>
-				)}
+					<button
+						type="button"
+						disabled={disabled}
+						onClick={onCloseModal}
+						aria-label="Close"
+						className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] disabled:opacity-50"
+					>
+						✕
+					</button>
+				</div>
 			</div>
 
 			{stopped && (
