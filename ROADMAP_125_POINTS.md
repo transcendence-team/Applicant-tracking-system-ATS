@@ -1,13 +1,13 @@
 # `ft_transcendence` (v21.2) — Remaining Frontend & Backend Completion Checklist (125 / 100 Target)
 
-This document maps **every remaining Frontend, Backend, AI, and DevOps task** required to pass all mandatory baselines (avoiding automatic rejection) and validate **20 module points** (`14 mandatory + 5 max bonus = 19 points` for **125/100**, plus **+1 buffer point**) based on the real `dev` branch implementation.
+This document maps **every remaining Frontend, Backend, AI, and DevOps task** required to pass all mandatory baselines (avoiding automatic rejection) and validate **21 module points** (`14 mandatory + 5 max bonus = 19 points` for **125/100**, plus **+2 buffer points**) based on the real `dev` branch implementation.
 
 > **Evaluation Rule (`ft_transcendence` v21.2, Chapter IV p. 11):**
 > *"During evaluation: You will be asked to demonstrate each claimed module. Only fully functional and properly implemented modules will be counted toward your final score. Non-functional or incomplete modules = 0 points."*
 
 ---
 
-## 0. Current Scoreboard Snapshot (`feature/analytics-audit` — post PR #108, PR #110 + Analytics & Audit)
+## 0. Current Scoreboard Snapshot (`dev` — post PR #109–#122)
 
 | Category | Module | Points | Backend Status | Frontend Status | Overall |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -17,15 +17,16 @@ This document maps **every remaining Frontend, Backend, AI, and DevOps task** re
 | **IV.3 User Mgmt** | Remote Authentication with OAuth 2.0 (42 Intra) | **1** (Minor) | Done | Done | **READY (1/1)** |
 | **IV.7 DevOps** | Monitoring System (Prometheus + Grafana + Alerts) | **2** (Major) | Done | N/A | **READY (2/2)** |
 | **IV.1 Web** | Server-Side Rendering (SSR) | **1** (Minor) | Done (`ATS_API_URL` + `JWT_PUBLIC_KEY`) | Done (PR #80 + PR #81) | **READY (1/1)** |
-| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done | Done (Admin Users CRUD, HR Jobs/Skills, Kanban Pipeline, Settings, RBAC & role views) | **READY (2/2)** |
+| **IV.3 User Mgmt** | Advanced Permissions System (RBAC + User CRUD) | **2** (Major) | Done (incl. PR #114 URL validation, PR #118/#120/#121 deletion cleanup) | Done (Admin Users CRUD, HR Jobs/Skills, Kanban Pipeline, Settings, RBAC & role views) | **READY (2/2)** |
 | **IV.1 Web** | Complete Notification System | **1** (Minor) | Done (PR #90 + PR #104: CRUD notifications, `isRead` filter, `readCount`, single & bulk read delete) | Done (`NotificationsCenter` with All/Unread tabs, read/delete/clear-read, pagination, deep-links, live WS sync, Sidebar badge & toasts) | **READY (1/1)** |
-| **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done (PR #105: `wasOpen` job visibility transitions + tests) | Done (`useSocket`, HR Jobs/Kanban/AI, Notifications Center, Applicant `BrowseJobs`/`JobGrid`/`MyApplications`, Sidebar badge & toasts) | **READY (2/2)** |
-| **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90: manual HR `/analyze`, HR SSE `/ai/stream`, rate limits) | Done (manual HR AI review, job skills & streaming `AiDescriptionAssistant` with stop & `429` handling) | **READY (2/2)** |
+| **IV.1 Web** | Real-Time Features (WebSockets / Socket.io) | **2** (Major) | Done (PR #105 `wasOpen` + PR #117 deleted-user socket cleanup & `application:deleted`) | Done (`useSocket`, HR Jobs/Kanban/AI, Notifications Center, Applicant `BrowseJobs`/`JobGrid`/`MyApplications`, Sidebar badge & toasts) | **READY (2/2)** |
+| **IV.4 AI** | LLM System Interface | **2** (Major) | Done (PR #90 + PR #115 backpressure + PR #119 `/job-draft/stream` constrained decoding + PR #122 UID fix) | Done (manual HR AI review, job skills & hovering header `AiJobAssistant` with auto-fill + live plain-text description streaming, stop & `429` handling) | **READY (2/2)** |
 | **IV.1 Web** | Advanced Search (Filters, Sorting, Pagination) | **1** (Minor) | Done (PR #90 + PR #106: `q`, salary overlap, `recommendation`/`NOT_ANALYZED`, `excludeStatus`, sorting, `totalPages`) | Done (`BrowseJobs`/`Filterbar`, HR `JobPostingsManager` & `KanbanPipeline` URL-synced search/filters/sort + shared `Pagination`) | **READY (1/1)** |
-| **IV.1 Web** | File Upload & Management System | **1** (Minor) | Done (PR #90 + PR #110: resume delete, `/avatars` CRUD & `204` when empty, staff view) | Done (PR #79 + PR #110: PDF upload/progress/validation/preview/download/delete, avatar upload/progress/preview/delete via `authUploadFile`) | **READY (1/1)** |
+| **IV.1 Web** | File Upload & Management System | **1** (Minor) | Done (PR #90 + PR #110 + PR #120 disk purge on deletion + PR #122 `ai-worker` UID 1000) | Done (PR #79 + PR #110: PDF upload/progress/validation/preview/download/delete, avatar upload/progress/preview/delete via `authUploadFile`) | **READY (1/1)** |
 | **IV.1 Web** | Custom-Made Design System (≥10 Components) | **1** (Minor) | N/A | Partial (4/10 UI components) | **NEEDS WORK (0/1)** |
-| **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Done (PR #90 + `feature/analytics-audit`: `/audit-logs`, `/recent-activity`, daily & AI trends, `GET /api/auth/stats`) | Done (`feature/analytics-audit`: HR & Admin `HrDashboard` analytics/charts/activity + `/api/auth/stats` platform insights & `/dashboard/audit` `AuditLogsView`) | **READY (1/1)** |
-| **TOTAL** | **6 Majors (12 pts) + 8 Minors (8 pts)** | **20 pts** | **19 / 19 Backend pts Done** | **14 / 15 Frontend pts Done** | **19 / 20 Ready** |
+| **IV.3 User Mgmt** | User Activity Analytics & Insights Dashboard | **1** (Minor) | Done (PR #90 + PR #109: `/audit-logs`, `/recent-activity`, daily & AI trends, `GET /api/auth/stats`) | Done (PR #109: HR & Admin `HrDashboard` analytics/charts/activity + `/api/auth/stats` platform insights & `/dashboard/audit` `AuditLogsView`) | **READY (1/1)** |
+| **IV.8 GDPR** | GDPR Compliance Features | **1** (Minor) | In Progress (`GdprRequest` schema + PR #117/#118/#120/#121 cascade account deletion/anonymization done; data export, request logging & emails remaining) | In Progress (Privacy Policy & password-confirmed account delete done; `"Download My Data"` & GDPR request UI remaining) | **IN PROGRESS (0/1)** |
+| **TOTAL** | **6 Majors (12 pts) + 9 Minors (9 pts)** | **21 pts** | **19 / 20 Backend pts Done** | **14 / 16 Frontend pts Done** | **19 / 21 Ready** |
 
 ---
 
@@ -45,7 +46,7 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
   * [x] Added visible `LegalLinks` (`/terms` and `/privacy`) on `/login`, `/register` (agreement notice), and the authenticated dashboard `Sidebar.tsx`. *(Optional polish: add `LegalLinks` on `/forgot-password` and `/reset-password` if desired.)*
 
 ### 1.2 Complete Root `README.md` (`II.1.1` & `VI`, pp. 4–6, 27–29)
-`README.md` is currently `# ft_transcendence` (1 line). It must be written in **English** and satisfy every required section:
+`README.md` is currently empty. It must be written in **English** and satisfy every required section:
 
 * **Documentation Tasks (`README.md`):**
   * [ ] **Line 1 (exact required italicized format):**
@@ -56,7 +57,7 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
   * [ ] **Team Information:** Every team member listed on Line 1 with their assigned role(s) (**Product Owner [PO]**, **Project Manager [PM] / Scrum Master**, **Technical Lead / Architect**, **Developers**) and responsibilities.
   * [ ] **Project Management:** How tasks were broken down, meeting cadence, PM tools used (GitHub Issues/PRs, etc.), and communication channels (Discord/Slack).
   * [ ] **Technical Stack:** Frontend, Backend microservices, Databases (PostgreSQL 18 + MongoDB 8), NGINX, Socket.io, Prometheus/Grafana, and **justifications** for major technical choices.
-  * [ ] **Database Schema:** Visual diagram (Mermaid ER diagram) + description of MongoDB `users`/`auth_tokens` collections and all 12 PostgreSQL Prisma tables, key fields, data types, relationships, and the cross-DB UUID boundary.
+  * [ ] **Database Schema:** Visual diagram (Mermaid ER diagram) + description of MongoDB `users`/`auth_tokens` collections and all 15 PostgreSQL Prisma models, key fields, data types, relationships, and the cross-DB UUID boundary.
   * [ ] **Features List:** Complete list of implemented features, brief functionality description, and **which team member(s) built each feature**.
   * [ ] **Modules:** List of all claimed Major (2 pts) and Minor (1 pt) modules, total point calculation, justification for each choice, implementation summary, and **which team member(s) worked on each module**.
   * [ ] **Individual Contributions:** Detailed breakdown per member, specific components/modules owned, and technical challenges faced + how they were overcome.
@@ -65,8 +66,9 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 * **Backend / DevOps Tasks:**
   * [x] Aligned `Makefile` with `ats_db`, `auth_db`, and `src/ats-service` (PR #75) and hardened `auth-ci.yml` + `frontend-ci.yml` with Docker Buildx & Next.js typecheck (PR #76). *(Note: host-executed Prisma targets in `Makefile` still require `ats_db` to be reachable from the host or run inside Docker.)*
   * [x] **ATS Backend Cleanup & Hardening (`refactor/ats-cleanup-and-hardening`):** Removed 10 outdated root `.md` docs, split monolithic route files into `src/ats-service/src/routes/` (`jobs.ts`, `skills.ts`, `resumes.ts`, `applications.ts`, `notifications.ts`, `analytics.ts`), centralized error handling (`src/ats-service/src/middleware/errorHandler.ts`) and shared validation helpers (`src/ats-service/src/utils/validation.ts`), streamed resume uploads to disk, and indexed `ActivityEvent.jobId` with an overflow-safe backfill migration.
-  * [x] **Multi-Stage Dockerfile Cleanup & Hardening (PR #108 — `refactor/dockerfiles-cleanup`):** Standardized non-root container ownership, BuildKit dependency caches, and TLS key permissions across `nginx`, `frontend`, `auth-api`, `ats-api`, and `ai-worker`.
-  * [ ] Verify `.env` on evaluation machine contains valid `LLM_API_KEY` and `FT_CLIENT_ID` / `FT_CLIENT_SECRET` (and optional `MAIL_USERNAME` / `MAIL_PASSWORD` if demonstrating live verification/reset emails).
+  * [x] **Multi-Stage Dockerfile Cleanup & Hardening (PR #108 + PR #122):** Standardized non-root container ownership, BuildKit dependency caches, and TLS key permissions across `nginx`, `frontend`, `auth-api`, `ats-api`, and `ai-worker`, and pinned `ai-worker` `appuser` UID/GID to `1000` (PR #122) so it can read `0o600` resume PDFs written by `ats-api` on `resume_uploads`.
+  * [x] **Cross-Service Security & Resilience Hardening (PR #114, #115, #117, #118, #120, #121):** Validated external profile URLs (`linkedinUrl`, `githubUrl`, `portfolioUrl`) on `PATCH /api/auth/me` (PR #114); added `ai-worker` queue timeout backpressure (`QUEUE_TIMEOUT_SECONDS` → `429 AI_WORKER_BUSY` with `Retry-After ≥ 1s`, PR #115); blocked `/internal/` routes from external NGINX ingress (PR #117); wired timing-safe `X-Internal-Secret` (`INTERNAL_API_SECRET`) service-to-service user cleanup over HTTP/1.1 (`AtsCleanupService.java` → `DELETE /internal/users/:userId`, PR #118/#120/#121).
+  * [ ] Verify `.env` on evaluation machine contains valid `INTERNAL_API_SECRET`, `LLM_API_KEY`, and `FT_CLIENT_ID` / `FT_CLIENT_SECRET` (and optional `MAIL_USERNAME` / `MAIL_PASSWORD` if demonstrating live verification/reset/GDPR emails).
 * **Frontend Tasks:**
   * [ ] Audit every route in **latest stable Google Chrome** with DevTools open: **zero** JavaScript/React hydration errors, **zero** console warnings, and **zero** `console.log` statements (`RULES.md`).
   * [ ] Ensure responsive layout across mobile (`375px`), tablet (`768px`), and desktop (`1280px+`) — add mobile drawer/menu toggle for `Sidebar.tsx` (currently fixed width on mobile).
@@ -88,10 +90,10 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 ---
 
 ### Module 2: Real-Time Features Using WebSockets (`IV.1 Web` — Major: 2 pts) — **READY (2/2)**
-*Already done on `dev` + PR #105:* Full backend Socket.io server (`/api/ats/ws`), RS256 handshake auth, room isolation (`user:<uuid>`, `role:hr`, `job:<id>`), graceful shutdown, NGINX WSS upgrade, `notification:deleted` typed event/emitter/tests (PR #77), and `wasOpen` job visibility transition broadcasts with tests (PR #105).
+*Already done on `dev` (PR #77, #105, #117, #120):* Full backend Socket.io server (`/api/ats/ws`), RS256 handshake auth, room isolation (`user:<uuid>`, `role:hr`, `job:<id>`), graceful shutdown, NGINX WSS upgrade, `notification:deleted` typed event/emitter/tests (PR #77), `wasOpen` job visibility transition broadcasts (PR #105), and deleted-user socket disconnect + `application:deleted` broadcasts wired into account deletion cleanup (PR #117 + PR #120).
 
 * **Backend Tasks:**
-  * [x] Backend WebSocket infrastructure is complete, including `wasOpen` handling in `src/ats-service/src/routes/jobs.ts` and `src/ats-service/src/websocket/events.ts` (with tests in `test/websocket.test.ts`) so applicants receive `job:updated` when an `OPEN` job closes/archives while non-public drafts stay staff-only.
+  * [x] Backend WebSocket infrastructure is complete, including `wasOpen` handling in `src/ats-service/src/routes/jobs.ts` and `src/ats-service/src/websocket/events.ts` (PR #105), plus `cleanupDeletedUserSockets()` and `application:deleted` events with tests in `test/websocket.test.ts` and `test/internalUsers.test.ts` (PR #117 + PR #120).
 * **Frontend Tasks (`Real-time updates across clients`):**
   * [x] Installed `socket.io-client` in `src/frontend/package.json`.
   * [x] Created shared `SocketProvider` / `useSocket` (`src/frontend/hooks/useSocket.tsx`) connecting to `/api/ats/ws` with dynamic JWT handshake auth, automatic `refreshAccessToken()` recovery on `UNAUTHORIZED`, reconnect unread sync, and cleaned toast timers.
@@ -105,14 +107,14 @@ Subject requirement: *"Must be easily accessible from the application (e.g., foo
 *Already done on `dev`:* Backend Admin User CRUD (`GET /api/auth/users`, `GET/PATCH/DELETE /api/auth/users/{id}`, `POST /api/auth/create-user`), self-service `/api/auth/me`, and strict RBAC enforcement across `auth-api` and `ats-api`.
 
 * **Backend Tasks:**
-  * Backend RBAC & User CRUD endpoints are complete.
+  * [x] Backend RBAC & User CRUD endpoints are complete, including external profile URL validation on `PATCH /api/auth/me` (PR #114) and atomic cross-service ATS cleanup + refresh/verification token revocation on `DELETE /api/auth/me` and `DELETE /api/auth/users/{id}` (PR #118, #120, #121).
 * **Frontend Tasks (Rubric Sub-Bullets: `View, edit, delete users (CRUD)`, `Roles management`, `Different views and actions based on user role`):**
   * [x] **Role Context & RBAC Route Guards (PR #80, PR #81 & `feature/front-admin`):** Extended `UserContext` (`src/frontend/utils/UserContext.tsx`) with `id`, `role`, `active`, and `department`, unified `useAuth`/`apiFetch` over `UserContext`/`authFetch` (with refresh-token rotation), and enforced RS256 role-based route guards in `src/frontend/proxy.ts` (`src/frontend/utils/roles.ts`, `src/frontend/utils/jwt.ts`) and Server Components (`getServerSession`, `requireServerRole`).
   * [x] **Role-Aware Navigation & Dashboard Dispatch (PR #81 & `feature/front-admin`):** `Sidebar.tsx` renders distinct menus for `ROLE_APPLICANT`, `ROLE_HR`, and `ROLE_ADMIN` (with `HR View` section for Admin including `Job postings`, `Applications`, `Candidates`), dispatches `/dashboard` to `ApplicantDashboard` vs `HrDashboard` (`isAdmin`), and adapts `/dashboard/profile` (`ProfileForm.tsx`) for applicants vs staff.
   * [x] **Admin User & Role Management Page (`/dashboard/users` — `ROLE_ADMIN` only):** Implemented in `UserManagement.tsx` — lists users (`GET /api/auth/users`) with search/role/active filters, Create modal (`POST /api/auth/create-user`), Edit modal (`PATCH /api/auth/users/{id}` with self-lockout guard on role/active), and Delete confirmation (`DELETE /api/auth/users/{id}`).
   * [x] **HR & Admin Job Management Page (`/dashboard/jobs` — `ROLE_HR` & `ROLE_ADMIN`):** Implemented in `JobPostingsManager.tsx` — lists `DRAFT`/`OPEN`/`CLOSED`/`ARCHIVED` jobs with `workArrangement` and all 5 `EmploymentType`s, Create/Edit/Publish/Close/Archive/Delete (with archive fallback on `409 JOB_HAS_APPLICATIONS`), and Job Skills catalog/create/attach/remove (`GET/POST /api/ats/skills`, `GET/POST/DELETE /api/ats/jobs/:id/skills`).
   * [x] **HR & Admin Kanban Pipeline Page (`/dashboard/applications` — `ROLE_HR` & `ROLE_ADMIN`):** Implemented in `KanbanPipeline.tsx` — 6-column drag-and-drop + dropdown Kanban board (`Applied → Screening → Interview → Offer → Hired → Rejected`) with optimistic locking (`version` + `409 VERSION_CONFLICT` recovery), job/AI/search filters, and application detail drawer (candidate profile, cover letter, resume PDF view/download, status history with HR notes, and manual AI review).
-  * [x] **Admin Audit Logs Page (`/dashboard/audit` — `ROLE_ADMIN` only, `feature/analytics-audit`):** Implemented in `AuditLogsView.tsx` — paginated/filterable audit trail from `GET /api/ats/audit-logs` with debounced & client-validated filters (`entityType` select, `action`, `userId` UUID check, `dateFrom`/`dateTo` range check), expandable Before/After JSON diffs, Clear filters, and URL-synced pagination.
+  * [x] **Admin Audit Logs Page (`/dashboard/audit` — `ROLE_ADMIN` only, PR #109):** Implemented in `AuditLogsView.tsx` — paginated/filterable audit trail from `GET /api/ats/audit-logs` with debounced & client-validated filters (`entityType` select, `action`, `userId` UUID check, `dateFrom`/`dateTo` range check), expandable Before/After JSON diffs, Clear filters, and URL-synced pagination.
   * **Applicant Views (`ROLE_APPLICANT`) & Shared Account Pages:**
     * [x] `/dashboard/myapplications`: Lists applicant's submitted applications (`GET /api/ats/applications`), status progress (`AppProgress`), `All`/`In progress`/`Approved`/`Rejected`/`Withdrawn` tabs, and `"Withdraw"` action (`POST /api/ats/applications/:id/withdraw`), guarded by `requireServerRole(["ROLE_APPLICANT"])`.
     * [x] `/dashboard/profile`: Shared across all roles (`app/dashboard/profile/page.tsx`) — view & edit role-appropriate profile fields (`PATCH /api/auth/me` via `ProfileForm.tsx`), profile photo upload/delete (`ProfilePic.tsx`), applicant-only resume upload/inline PDF preview/download/delete (`ResumeSection.tsx`), and `"Verify email"` trigger in `Topbar.tsx` (`POST /api/auth/send-verification`).
@@ -128,14 +130,14 @@ Subject p. 15 requires **all three** sub-bullets:
 
 * **Backend Tasks:**
   * [x] **Skills Catalog & Manual HR AI Application Review (PR #82 + PR #90):** Added `GET/POST /api/ats/skills` (with case-insensitive duplicate protection) and `GET/POST/PATCH/DELETE /api/ats/jobs/:id/skills` in `src/ats-service/src/routes/skills.ts`; switched AI application evaluation to manual staff-only `POST /api/ats/applications/:id/analyze` and `POST /api/ats/applications/:id/reanalyze` (with `FOR UPDATE` concurrency guards returning `409 ANALYSIS_IN_PROGRESS` / `409 ALREADY_ANALYZED`, no auto-AI spam on applicant apply, and requesting-HR activity/notification tracking).
-  * [x] **Streaming User-Input LLM Endpoint (PR #90 — `ai-worker` + `ats-api` + `nginx`):**
-    * In `src/ai-worker/main.py` & `prompts.py`: added `POST /generate/stream` using `AsyncOpenAI(..., stream=True)` (`StreamingResponse`, `text/event-stream`), `HR_ASSISTANT_SYSTEM_PROMPT`, `stream_semaphore` concurrency cap, and standard `{ error, message }` payloads.
-    * In `src/ats-service/src/routes/ai.ts` & `src/nginx/nginx.conf`: exposed staff-only (`ROLE_HR` / `ROLE_ADMIN`) `POST /api/ats/ai/stream` with prompt validation, client-disconnect abort handling, mid-stream SSE error fallback, `X-Accel-Buffering: no`, and `location = /api/ats/ai/stream` (`proxy_buffering off;`).
-  * [x] **Rate Limiting (PR #90 — `ats-api`):** Added per-user (JWT `sub`) `aiRateLimit()` on `POST /api/ats/ai/stream`, `POST /api/ats/applications/:id/analyze`, and `POST /api/ats/applications/:id/reanalyze` returning `429 RATE_LIMIT_EXCEEDED` with `Retry-After`.
+  * [x] **Streaming & Constrained-Decoding User-Input LLM Endpoints (PR #90, PR #115, PR #119 — `ai-worker` + `ats-api` + `nginx`):**
+    * In `src/ai-worker/main.py`, `jobDraft.py`, `aiEvaluation.py` & `prompts.py`: added `POST /generate/stream` (`AsyncOpenAI(..., stream=True)`, `HR_ASSISTANT_SYSTEM_PROMPT`), two-phase `POST /generate/job-draft/stream` (Phase 1 Pydantic constrained decoding `JobDraftFields` with JSON-mode fallback for nullable form fields & skills; Phase 2 plain-text SSE description streaming omitting duplicate header metadata & Markdown), `stream_semaphore` + `QUEUE_TIMEOUT_SECONDS` backpressure (`429 AI_WORKER_BUSY` with `Retry-After ≥ 1s`, PR #115), fallback logging, and unit tests (`test_stream.py`, `test_job_draft.py`).
+    * In `src/ats-service/src/routes/ai.ts` & `src/nginx/nginx.conf`: exposed staff-only (`ROLE_HR` / `ROLE_ADMIN`) `POST /api/ats/ai/stream` and `POST /api/ats/ai/job-draft/stream` (with input sanitization, client-disconnect abort handling, mid-stream SSE error fallback, `X-Accel-Buffering: no`, NGINX `location ~ ^/api/ats/ai/(stream|job-draft/stream)$` with `proxy_buffering off;`, and integration tests in `ats-workflows.test.ts`).
+  * [x] **Rate Limiting (PR #90 + PR #119 — `ats-api`):** Added per-user (JWT `sub`) `aiRateLimit()` shared across `POST /api/ats/ai/stream` & `POST /api/ats/ai/job-draft/stream`, plus `POST /api/ats/applications/:id/analyze` and `POST /api/ats/applications/:id/reanalyze` returning `429 RATE_LIMIT_EXCEEDED` with `Retry-After`.
 * **Frontend Tasks:**
   * [x] Displayed structured AI Resume Evaluation (`matchScore`, `recommendation`, `summary`, `skillMatches` badges, `"Run AI analysis"` calling `POST /api/ats/applications/:id/analyze`, `"Retry AI analysis"` / `"Re-analyze"` calling `POST /api/ats/applications/:id/reanalyze`, and deleted-resume guard) on HR Kanban cards and detail drawer (`KanbanPipeline.tsx`).
   * [x] Added required/preferred skills selector + create-skill input to the HR Create/Edit Job modal (`JobPostingsManager.tsx`).
-  * [x] Built **Interactive AI Description Assistant (`AiDescriptionAssistant.tsx` in `JobPostingsManager.tsx`, PR #105)** calling `POST /api/ats/ai/stream` with job context + HR instructions, **live token-by-token SSE streaming**, stop/abort mid-stream (`AbortController` + reader cancel cleanup), reusable generated/partial output (`Use generated text`), and clear error / `429 RATE_LIMIT_EXCEEDED` (`Retry-After`) banners.
+  * [x] Built **Interactive AI Job Assistant (`AiJobAssistant.tsx` in `JobPostingsManager.tsx` header, PR #119, replacing `AiDescriptionAssistant.tsx` from PR #105)** calling `POST /api/ats/ai/job-draft/stream`: hovering header button opening a compact prompt window, constrained-decoding auto-fill/update of job fields & best-effort skills (preserving defaults/untouched fields on `null`), **live token-by-token plain-text SSE description streaming** directly into the Description textarea, stop/abort mid-stream (`AbortController` + reader cancel cleanup), and clear error / `429 RATE_LIMIT_EXCEEDED` (`Retry-After`) banners.
 
 ---
 
@@ -149,8 +151,8 @@ Subject p. 13 requires **all six** sub-bullets:
 6. *Ability to delete uploaded files.*
 
 * **Backend Tasks:**
-  * [x] **NGINX Upload Gateway, Volume Permissions & Disk-Streamed Uploads (`dev` + `refactor/ats-cleanup-and-hardening`):** Aligned `11m` `client_max_body_size` and proxy headers for `/api/ats/resumes` and `/api/ats/avatars` in `src/nginx/nginx.conf`, fixed `resume_uploads` volume `uid 1000` ownership in `docker-compose.yml` + `src/ai-worker/Dockerfile`, and switched `POST /api/ats/resumes` in `src/ats-service/src/routes/resumes.ts` to stream PDF uploads directly to disk with magic-byte (`%PDF-` / `%%EOF`) validation instead of buffering in memory.
-  * [x] **Delete Uploaded Files (PR #90):** Added `DELETE /api/ats/resumes/:id` in `src/ats-service/src/routes/resumes.ts` (owner or `ROLE_ADMIN`), unlinking the PDF from `/resume-uploads`, detaching `resumeId` from applications & analyses, removing `resume_extractions`, and filtering `deletedAt: null` across `GET /api/ats/resumes`, downloads, and applications.
+  * [x] **NGINX Upload Gateway, Volume Permissions & Disk-Streamed Uploads (`dev` + `refactor/ats-cleanup-and-hardening` + PR #122):** Aligned `11m` `client_max_body_size` and proxy headers for `/api/ats/resumes` and `/api/ats/avatars` in `src/nginx/nginx.conf`, pinned `ai-worker` `appuser` UID/GID to `1000` (PR #122) to match `ats-api`'s `node` user on `resume_uploads`, and switched `POST /api/ats/resumes` in `src/ats-service/src/routes/resumes.ts` to stream PDF uploads directly to disk with magic-byte (`%PDF-` / `%%EOF`) validation instead of buffering in memory.
+  * [x] **Delete Uploaded Files (PR #90 + PR #120):** Added `DELETE /api/ats/resumes/:id` in `src/ats-service/src/routes/resumes.ts` (owner or `ROLE_ADMIN`), unlinking the PDF from `/resume-uploads`, detaching `resumeId` from applications & analyses, removing `resume_extractions`, and filtering `deletedAt: null` across `GET /api/ats/resumes`, downloads, and applications; plus automatic disk purge of all user resume PDFs (including soft-deleted) and avatars on account deletion via `userCleanup.ts` (PR #120).
   * [x] **Multiple File Types Support — Images + Documents (PR #90 + PR #110):** Added `POST / GET / DELETE /api/ats/avatars` (plus staff/self `GET /api/ats/avatars/:userId`) in `src/ats-service/src/routes/avatars.ts` with PNG/JPEG/WebP magic-byte + streaming `sharp` validation (max 5 MiB, `private, no-store`, `nosniff`, atomic writes to `RESUME_UPLOAD_DIR/avatars`), returning `204 No Content` on missing `GET` avatars to avoid `404` browser console noise.
 * **Frontend Tasks:**
   * [x] **PDF Resume Upload & Apply Flow (`dev` — PR #79):** Wired `"Apply"` modal in `JobDetails.tsx` (attached skills, resume selector/uploader, cover letter, `POST /api/ats/applications`) and PDF upload/download in `ResumeSection.tsx` on `/dashboard/profile`.
@@ -188,7 +190,7 @@ Subject p. 13: *"Implement advanced search functionality with **filters, sorting
 
 ---
 
-## Part 3 — Additional Scoped Minor Modules (2 Ready, 1 Remaining)
+## Part 3 — Additional Scoped Minor Modules (2 Ready, 2 In Progress / Remaining)
 
 ### Module 8: Server-Side Rendering — SSR (`IV.1 Web` — Minor: 1 pt) — **READY (1/1)**
 Subject p. 12: *"Server-Side Rendering (SSR) for improved performance and SEO."*
@@ -232,16 +234,33 @@ Subject p. 14: *"User activity analytics and insights dashboard."*
   * [x] **Activity & Audit Logging (`dev` + PR #90):** `recordActivity()` in `src/ats-service/src/activity.ts` writes transactional `AuditLog` + `ActivityEvent` rows on job CRUD, job skill changes, skill creation, resume upload/delete, application create/move/withdraw, and `AI_ANALYSIS_COMPLETED`.
   * [x] **Core ATS Analytics & Job-Scoped Trends (`dev` + PR #82 + PR #90):** Exposed `GET /api/ats/analytics` (`ROLE_HR` / `ROLE_ADMIN`, optional `?jobId=`) in `src/ats-service/src/routes/analytics.ts` returning `totalJobs`, `totalApplications`, `activeApplications`, `terminalApplications`, Kanban `pipeline`, `applicationsByJob`, `activity` counts, `dailyApplications`, latest AI `recommendations` distribution, and top-20 `recentActivity`.
   * [x] **Audit Logs & Staff Recent Activity Endpoints (PR #90):** Exposed `GET /api/ats/audit-logs` (`ROLE_ADMIN`, paginated + filterable by `entityType`/`action`/`userId`/date range) in `src/ats-service/src/routes/auditLogs.ts` and `GET /api/ats/recent-activity` (`ROLE_HR`/`ROLE_ADMIN`, safe public fields) in `src/ats-service/src/routes/analytics.ts`.
-  * [x] **Staff User Analytics Endpoint (`GET /api/auth/stats` — `feature/analytics-audit`):** Exposed `GET /api/auth/stats` (`ROLE_HR` / `ROLE_ADMIN`) in `src/auth-service/src/api/UserStats.java` using direct MongoDB `countBy...` queries (zero PII) returning `total`, `active`, `disabled`, `emailVerified`, `emailUnverified`, `activeLast7d`, `activeLast30d`, `neverLoggedIn`, `newLast7d`, `newLast30d`, and `byRole` counts with integration tests in `AuthServiceApplicationTests.java`.
+  * [x] **Staff User Analytics Endpoint (`GET /api/auth/stats` — PR #109):** Exposed `GET /api/auth/stats` (`ROLE_HR` / `ROLE_ADMIN`) in `src/auth-service/src/api/UserStats.java` using direct MongoDB `countBy...` queries (zero PII) returning `total`, `active`, `disabled`, `emailVerified`, `emailUnverified`, `activeLast7d`, `activeLast30d`, `neverLoggedIn`, `newLast7d`, `newLast30d`, and `byRole` counts with integration tests in `AuthServiceApplicationTests.java`.
 * **Frontend Tasks:**
-  * [x] **HR & Admin Analytics Dashboard + Audit Logs (`feature/analytics-audit`):** Wired `HrDashboard.tsx` (`/dashboard` for both `ROLE_HR` and `ROLE_ADMIN`) to `GET /api/ats/analytics`, `GET /api/ats/recent-activity`, and `GET /api/auth/stats` (job filter, 4 KPI cards, `7d`/`30d`/`All` daily applications bar chart, AI recommendation breakdown, Kanban pipeline bars, recent recruiting activity feed, and PII-free platform account verification/signup/login insights with Admin-only `/dashboard/users` & `/dashboard/audit` links), and wired `/dashboard/audit` (`AuditLogsView.tsx`) to `GET /api/ats/audit-logs` with debounced & validated filters, expandable JSON diffs, and pagination.
+  * [x] **HR & Admin Analytics Dashboard + Audit Logs (PR #109):** Wired `HrDashboard.tsx` (`/dashboard` for both `ROLE_HR` and `ROLE_ADMIN`) to `GET /api/ats/analytics`, `GET /api/ats/recent-activity`, and `GET /api/auth/stats` (job filter, 4 KPI cards, `7d`/`30d`/`All` daily applications bar chart, AI recommendation breakdown, Kanban pipeline bars, recent recruiting activity feed, and PII-free platform account verification/signup/login insights with Admin-only `/dashboard/users` & `/dashboard/audit` links), and wired `/dashboard/audit` (`AuditLogsView.tsx`) to `GET /api/ats/audit-logs` with debounced & validated filters, expandable JSON diffs, and pagination.
+
+---
+
+### Module 11: GDPR Compliance Features (`IV.8` — Minor: 1 pt) — **IN PROGRESS (0/1)**
+Subject requirement: *"Allow users to request their personal data (downloadable in a readable format), support data deletion / right to be forgotten with cascade cleanup & anonymization, maintain GDPR request tracking, and send confirmation notifications/emails."*
+
+* **Backend Tasks:**
+  * [x] **GDPR Schema Foundation (`dev`):** Defined `GdprRequest` model (`EXPORT`, `DELETE` via `GdprRequestType`; `PENDING`, `PROCESSING`, `COMPLETED`, `REJECTED` via `GdprRequestStatus`) in `src/postgres/ats-db/prisma/schema.prisma`.
+  * [x] **Right to Erasure — Cross-Service Account Deletion, Anonymization & File Purge (PR #117, #118, #120, #121):**
+    * `auth-api`: `DELETE /api/auth/me` (password-verified) and `DELETE /api/auth/users/{id}` call `AtsCleanupService.purgeUserData()` (HTTP/1.1 `RestClient` with `X-Internal-Secret`) before deleting the `users` document and revoking all `auth_tokens`.
+    * `ats-api` & `nginx`: Blocked `/internal/` externally in `src/nginx/nginx.conf`; `DELETE /internal/users/:userId` (`internalUsers.ts` + `userCleanup.ts`) runs inside a `RepeatableRead` transaction to delete the user's `applications`, `resumes` (including soft-deleted), `notifications`, `jobRecruiters`, and `gdprRequests`, anonymize `assignedBy`, `changedBy`, `auditLog.userId`, and `activityEvent.userId` to `null` (preserving jobs & audit trail), disconnect active WebSockets + broadcast `application:deleted`, and unlink all resume PDFs & avatar files from `RESUME_UPLOAD_DIR` (covered by `internalUsers.test.ts` & `AuthServiceApplicationTests.java`).
+  * [ ] **Personal Data Export Endpoint (Issue #124 — `POST /api/ats/gdpr/export`):** Return the authenticated user's personal ATS data (applications, cover letters, resume metadata, notifications, and `GdprRequest` history — excluding private HR AI analyses and internal `storagePath`) in a clean downloadable JSON format, and record a `COMPLETED` `GdprRequest` (`requestType: EXPORT`) + `AuditLog` entry.
+  * [ ] **GDPR Request History Endpoint (Issue #124 — `GET /api/ats/gdpr/requests`):** Allow users to view their own GDPR export/deletion request history.
+  * [ ] **Confirmation Emails & Auth Account Export (Issue #125 — `EmailService.java` & `Me.java`):** Send confirmation emails via `EmailService.java` on account deletion and data export (gracefully skipped when SMTP is unconfigured), and expose `GET /api/auth/me/export` (excluding `passwordHash` / `auth_tokens`).
+  * [ ] **Automated Tests (Issues #124 & #125):** Add integration tests in `src/ats-service/test/` and `src/auth-service/test/` covering data export authorization (self-only), JSON payload completeness/privacy, `GdprRequest` persistence, and deletion confirmation email trigger.
+* **Frontend Tasks:**
+  * [x] **Accessible Privacy Policy & Self-Service Account Deletion (`dev`):** Published ATS-specific `/privacy` page and password-confirmed account deletion modal in `/dashboard/settings` (`SettingsPanel.tsx`).
+  * [ ] **Data Privacy & Export Section in `/dashboard/settings` (Issue #126 — `SettingsPanel.tsx`):** Add a `"Download My Data (JSON)"` button exporting combined profile + ATS records as a readable `.json` file, show recent GDPR request status/history, and clearly explain what account deletion erases vs. anonymizes.
 
 ---
 
 ## Part 4 — Optional Fast Extra Buffer Modules (+1 to +2 Extra Points Insurance)
 
-If the team wants **21–22 points** so even an unexpected Major module deduction during peer defense still lands **125 / 100**:
+If the team wants **22–23 points** so even an unexpected Major module deduction during peer defense still lands **125 / 100**:
 
 1. **Support for Additional Browsers (`IV.2` — Minor: 1 pt):** Test and verify every feature in **Chrome + Firefox + Edge/Safari** (0 console errors, consistent layout), fix any CSS/file-preview quirks, and document supported browsers & any limitations in `README.md`.
-2. **GDPR Compliance Features (`IV.8` — Minor: 1 pt):** `DELETE /api/auth/me`, `GdprRequest` in Prisma, and `EmailService` already exist. Add a `"Download My Data"` endpoint/button exporting the user's profile + applications/resumes as readable JSON, cascade-delete the user's `ats_db` applications/resumes on account deletion, log `GdprRequest`, and send confirmation emails via `EmailService`.
-3. **Two-Factor Authentication — 2FA (`IV.3` — Minor: 1 pt):** Reuse `TokenService` + `EmailService` (or TOTP QR codes) to add an opt-in 2FA toggle in `/dashboard/settings` requiring a 6-digit verification code at login when enabled.
+2. **Two-Factor Authentication — 2FA (`IV.3` — Minor: 1 pt):** Reuse `TokenService` + `EmailService` (or TOTP QR codes) to add an opt-in 2FA toggle in `/dashboard/settings` requiring a 6-digit verification code at login when enabled.
