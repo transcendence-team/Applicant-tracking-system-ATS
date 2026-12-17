@@ -9,9 +9,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Create non-root user and upload mount point with proper ownership
-RUN addgroup --system appuser \
-    && adduser --system --ingroup appuser --no-create-home appuser \
+# Create non-root user matching ats-api's `node` UID/GID (1000) to read 0600 PDFs in shared volume
+RUN addgroup --gid 1000 appuser \
+    && adduser --uid 1000 --gid 1000 --disabled-password --gecos "" --no-create-home appuser \
     && mkdir -p /resume-uploads \
     && chown appuser:appuser /resume-uploads
 
