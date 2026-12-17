@@ -9,7 +9,7 @@ export default function TopBar() {
 	const { user, setUser } = useCurrentUser();
 	const [verifyStatus, setVerifyStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
 	const initials = getInitials(user);
-	const { avatarUrl } = useAvatar(user?.id);
+	const { avatarUrl } = useAvatar();
 
 	async function handleSendVerification() {
 		if (!user || verifyStatus === "sending") return;
