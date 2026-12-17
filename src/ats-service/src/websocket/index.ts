@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { websocketConnectionsActive } from '../metrics.js';
-import { authenticateSocket, registerSocketHandlers } from './handlers.js';
+import { authenticateSocket, registerSocketHandlers, userRoom } from './handlers.js';
 import type {
     ClientToServerEvents,
     InterServerEvents,
@@ -66,6 +66,17 @@ export function initWebSocket(httpServer: HttpServer): AtsServer {
  */
 export function getWebSocketServer(): AtsServer | null {
     return io;
+}
+
+/**
+ * Force-disconnects all active Socket.io connections in a user's personal room
+ * across all open tabs/devices (e.g., when a user account is deleted).
+ */
+export function disconnectUserSockets(userId: string): void {
+    if (!io) return;
+    const trimmed = userId.trim();
+    if (!trimmed) return;
+    io.in(userRoom(trimmed)).disconnectSockets(true);
 }
 
 /**

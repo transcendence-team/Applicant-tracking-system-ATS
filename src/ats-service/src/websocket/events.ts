@@ -1,8 +1,9 @@
 import { websocketEventsTotal } from '../metrics.js';
 import { STAFF_ROOM, jobRoom, userRoom } from './handlers.js';
-import { getWebSocketServer } from './index.js';
+import { disconnectUserSockets, getWebSocketServer } from './index.js';
 import type {
     AiAnalysisEventPayload,
+    ApplicationDeletedPayload,
     ApplicationEventPayload,
     ApplicationMovedPayload,
     JobEventPayload,
@@ -11,6 +12,8 @@ import type {
     NotificationReadPayload,
     ServerToClientEvents,
 } from './types.js';
+
+export { disconnectUserSockets };
 
 /**
  * Emits an event to one or more Socket.io rooms in a single call so sockets
@@ -97,6 +100,38 @@ export function emitApplicationMoved(payload: ApplicationMovedPayload): void {
         'application:moved',
         payload,
     );
+}
+
+/**
+ * Broadcasts permanent application removal to affected job Kanban watchers
+ * and HR staff so open boards drop deleted cards live (kept private from applicants).
+ */
+export function emitApplicationDeleted(payload: ApplicationDeletedPayload): void {
+    emitToRooms([jobRoom(payload.jobId), STAFF_ROOM], 'application:deleted', payload);
+}
+
+/**
+ * Cleans up WebSocket state after a user account is deleted: force-disconnects
+ * all active sockets for the user and broadcasts `application:deleted` to affected
+ * job Kanban rooms and HR staff so open boards drop removed cards live.
+ */
+export function cleanupDeletedUserSockets(
+    userId: string,
+    deletedApplications: ReadonlyArray<{ id: number; jobId: number }> = [],
+    deletedAt = new Date().toISOString(),
+): void {
+    const normalizedUserId = userId.trim().toLowerCase();
+    if (!normalizedUserId) return;
+
+    disconnectUserSockets(normalizedUserId);
+    for (const application of deletedApplications) {
+        emitApplicationDeleted({
+            applicationId: application.id,
+            jobId: application.jobId,
+            userId: normalizedUserId,
+            deletedAt,
+        });
+    }
 }
 
 /**
