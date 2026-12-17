@@ -305,8 +305,13 @@ async def open_job_description_stream(
     extracted: JobDraftFields,
 ):
     resolved = _merge_context_for_description(current_job, extracted)
+    description_context = {
+        key: resolved[key]
+        for key in ("title", "employmentType", "workArrangement", "skills", "description")
+        if key in resolved
+    }
     user_prompt = (
-        f"=== RESOLVED JOB DETAILS ===\n{_format_current_job(resolved)}\n\n"
+        f"=== RESOLVED ROLE CONTEXT ===\n{_format_current_job(description_context)}\n\n"
         f"=== HR PROMPT ===\n{prompt}"
     )
     return await get_cloud_client().chat.completions.create(
