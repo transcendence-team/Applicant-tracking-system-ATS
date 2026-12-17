@@ -1021,23 +1021,35 @@ export default function ManageJobsPage() {
 							role="dialog"
 							aria-modal="true"
 							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-[24px] sm:rounded-[30px] bg-white"
+							className="relative flex w-full max-w-2xl max-h-[90vh] flex-col overflow-hidden rounded-[24px] sm:rounded-[30px] bg-white"
 						>
-							<button
-								type="button"
-								disabled={saving}
-								onClick={() => setModalOpen(false)}
-								aria-label="Close"
-								className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] disabled:opacity-50 cursor-pointer"
-							>
-								✕
-							</button>
+							<div className="shrink-0 border-b border-[#EFEFEF] bg-white/95 px-5 pt-5 pb-4 backdrop-blur-sm sm:px-8 sm:pt-7">
+								<AiJobAssistant
+									heading={editingJob ? "Edit job posting" : "Create job posting"}
+									onCloseModal={() => {
+										if (!saving) setModalOpen(false);
+									}}
+									currentJob={{
+										title: form.title,
+										description: form.description,
+										location: form.location,
+										employmentType: form.employmentType,
+										workArrangement: form.workArrangement,
+										salaryMin: form.salaryMin,
+										salaryMax: form.salaryMax,
+										deadline: form.deadline,
+										skills: jobSkills.map((item) => item.skill.name),
+									}}
+									availableSkills={skillCatalog.map((skill) => skill.name)}
+									disabled={saving}
+									onApplyFields={handleApplyAiFields}
+									onDescriptionChunk={handleAiDescriptionChunk}
+									onPromptWindowChange={setAiPromptOpen}
+									onBusyChange={setAiBusy}
+								/>
+							</div>
 
-							<h2 className="text-2xl font-bold text-[#1A1A1A] pr-10">
-								{editingJob ? "Edit job posting" : "Create job posting"}
-							</h2>
-
-							<form onSubmit={handleSubmit} className="mt-6 space-y-4">
+							<form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:pb-8 space-y-4">
 								<div>
 									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
 										Job Title *
@@ -1208,25 +1220,6 @@ export default function ManageJobsPage() {
 										}
 										placeholder="Role responsibilities, requirements, and perks..."
 										className="w-full rounded-[12px] border border-[#DEDEDE] p-3.5 text-sm outline-none focus:border-[#1A1A1A] read-only:bg-[#FAFAFA]"
-									/>
-									<AiJobAssistant
-										currentJob={{
-											title: form.title,
-											description: form.description,
-											location: form.location,
-											employmentType: form.employmentType,
-											workArrangement: form.workArrangement,
-											salaryMin: form.salaryMin,
-											salaryMax: form.salaryMax,
-											deadline: form.deadline,
-											skills: jobSkills.map((item) => item.skill.name),
-										}}
-										availableSkills={skillCatalog.map((skill) => skill.name)}
-										disabled={saving}
-										onApplyFields={handleApplyAiFields}
-										onDescriptionChunk={handleAiDescriptionChunk}
-										onPromptWindowChange={setAiPromptOpen}
-										onBusyChange={setAiBusy}
 									/>
 								</div>
 
