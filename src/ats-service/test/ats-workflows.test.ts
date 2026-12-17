@@ -178,6 +178,34 @@ before(async () => {
         }
         res.end('data: [DONE]\n\n');
     });
+    workerApp.post('/generate/job-draft/stream', (req, res) => {
+        if (req.body.prompt === 'offline') return res.sendStatus(500);
+        res.type('text/event-stream');
+        const fieldsEvent = {
+            type: 'fields',
+            fields: {
+                title: 'Senior Go Engineer',
+                location: 'Casablanca',
+                employmentType: 'FULL_TIME',
+                workArrangement: 'HYBRID',
+                salaryMin: 25000,
+                salaryMax: 35000,
+                deadline: null,
+                skills: [{ name: 'Go', isRequired: true }],
+            },
+            shouldGenerateDescription: true,
+            note: null,
+            echoedContextKeys: Object.keys(req.body.current_job ?? {}),
+            echoedSkillCount: Array.isArray(req.body.available_skills) ? req.body.available_skills.length : 0,
+        };
+        res.write(`data: ${JSON.stringify(fieldsEvent)}\n\n`);
+        res.write('data: {"type":"description_token","token":"Build resilient APIs."}\n\n');
+        if (req.body.prompt === 'pause') {
+            res.once('close', () => streamClosed());
+            return;
+        }
+        res.end('data: [DONE]\n\n');
+    });
     workerApp.post('/parse', (req, res) => {
         if (workerMode === 'fail') {
             res.status(500).json({ error: 'WORKER_ERROR' });
@@ -910,6 +938,44 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         }
         assert.equal((await stream('test', tokenFor(applicantBId, 'ROLE_APPLICANT'))).status, 403);
         assert.equal((await stream('test', tokenFor(randomUUID(), 'ROLE_ADMIN'))).status, 200);
+    });
+
+    it('streams structured job draft fields and description tokens with sanitization and auth', async () => {
+        const hrToken = tokenFor(randomUUID(), 'ROLE_HR');
+        const draft = (body: Record<string, unknown>, auth = hrToken) =>
+            api('/api/ats/ai/job-draft/stream', {
+                method: 'POST',
+                token: auth,
+                body: JSON.stringify(body),
+            });
+
+        assert.equal((await draft({ prompt: 'Go engineer' }, '')).status, 401);
+        assert.equal((await draft({ prompt: 'Go engineer' }, tokenFor(applicantBId, 'ROLE_APPLICANT'))).status, 403);
+        for (const prompt of [' ', 'x\0', 'x'.repeat(4001)]) {
+            assert.equal((await draft({ prompt })).status, 400);
+        }
+        assert.equal((await draft({ prompt: 'offline' })).status, 502);
+
+        const response = await draft({
+            prompt: 'Senior Go engineer in Casablanca, hybrid, 25k-35k MAD',
+            currentJob: {
+                title: 'Old title',
+                description: 'Existing desc',
+                ignoredField: 'should-not-forward',
+                skills: ['TypeScript', 'typescript', '  '],
+            },
+            availableSkills: ['Go', 'go', 'PostgreSQL', ''],
+        });
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('content-type')!, /text\/event-stream/);
+        assert.equal(response.headers.get('x-accel-buffering'), 'no');
+        const payload = await response.text();
+        assert.match(payload, /"type":"fields"/);
+        assert.match(payload, /"title":"Senior Go Engineer"/);
+        assert.match(payload, /"echoedSkillCount":2/);
+        assert.doesNotMatch(payload, /ignoredField/);
+        assert.match(payload, /"type":"description_token","token":"Build resilient APIs\."/);
+        assert.match(payload, /data: \[DONE\]/);
     });
 
     function createSkill(name: unknown, token?: string) {
