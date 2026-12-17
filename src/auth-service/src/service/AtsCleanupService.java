@@ -5,10 +5,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.net.http.HttpClient;
 import java.util.UUID;
 
 @Service
@@ -17,7 +19,13 @@ public class AtsCleanupService {
     private static final Logger log = LoggerFactory.getLogger(AtsCleanupService.class);
     private static final String INTERNAL_SECRET_HEADER = "X-Internal-Secret";
 
-    private final RestClient restClient = RestClient.create();
+    // Force HTTP/1.1 so java.net.http.HttpClient does not send `Upgrade: h2c`
+    // (Socket.io on ats-api destroys non-/api/ats/ws upgrade sockets).
+    private final RestClient restClient = RestClient.builder()
+            .requestFactory(new JdkClientHttpRequestFactory(
+                    HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
+            ))
+            .build();
 
     @Value("${ats.api-url:http://ats-api:3000}")
     private String atsApiUrl;
