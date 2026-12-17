@@ -20,7 +20,7 @@ AUTH_DB_PASS ?= auth_password123
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env up down restart build rebuild logs ps \
+.PHONY: help env up dev down restart build rebuild logs ps \
         clean fclean re db-up db-down db-status \
         db-check db-shell db-logs auth-db-check auth-db-shell \
         install db-generate db-migrate db-deploy db-seed \
@@ -34,6 +34,9 @@ env:
 
 up: env ## Build and start all services
 	$(COMPOSE) up -d --build
+
+dev: env ## Start the stack with Next.js Fast Refresh at https://localhost:8443
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml up -d
 
 down: ## Stop services and keep volumes
 	$(COMPOSE) down

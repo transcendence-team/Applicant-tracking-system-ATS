@@ -1,5 +1,5 @@
-# Stage 1: Install dependencies and build standalone Next.js production bundle
-FROM node:20-alpine AS builder
+# Shared source and dependencies for development and production builds
+FROM node:20-alpine AS development
 
 WORKDIR /app
 
@@ -10,9 +10,12 @@ COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY . .
+CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
+
+FROM development AS builder
 RUN npm run build
 
-# Stage 2: Minimal production runner (shares node:20-alpine base with ats-api)
+# Minimal production runner (shares node:20-alpine base with ats-api)
 FROM node:20-alpine AS runner
 
 WORKDIR /app

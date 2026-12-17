@@ -1,0 +1,16 @@
+services:
+  nginx:
+    # Keep the Next.js development server accessible only on this machine.
+    ports: !override
+      - "127.0.0.1:8443:443"
+
+  frontend:
+    image: ${COMPOSE_PROJECT_NAME}-frontend-dev
+    build:
+      target: development
+    pull_policy: build
+    volumes:
+      - ./src/frontend/app:/app/app:ro
+      - ./src/frontend/components:/app/components:ro
+      - ./src/frontend/hooks:/app/hooks:ro
+      - ./src/frontend/utils:/app/utils:ro
