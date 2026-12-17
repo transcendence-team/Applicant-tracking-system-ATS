@@ -9,7 +9,7 @@ export default function PageHeader({
 }) {
 	return (
 		<div className="mb-6 pt-2 pb-4 border-b border-[#EDEDED]">
-			<div className="md:pr-56">
+			<div className="lg:pr-[28rem]">
 				<h1 className="font-bold text-2xl md:text-3xl text-[#1A1A1A]">{title}</h1>
 				{subtitle && <p className="text-sm text-[#1A1A1A]/65 mt-0.5">{subtitle}</p>}
 			</div>
