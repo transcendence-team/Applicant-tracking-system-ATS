@@ -7,14 +7,16 @@ import jwt from 'jsonwebtoken';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import type { UserRole } from '../src/middleware/verifyToken.js';
 import {
+    cleanupDeletedUserSockets,
     emitAiAnalysisEvent,
     emitApplicationMoved,
     emitJobEvent,
     emitNotification,
     emitNotificationDeleted,
 } from '../src/websocket/events.js';
-import { closeWebSocket, initWebSocket } from '../src/websocket/index.js';
+import { closeWebSocket, disconnectUserSockets, initWebSocket } from '../src/websocket/index.js';
 import type {
+    ApplicationDeletedPayload,
     ClientToServerEvents,
     NotificationDeletedPayload,
     ServerToClientEvents,
@@ -127,6 +129,20 @@ function emitRoomAction(
 ): Promise<SubscribeAck> {
     return new Promise(resolve => {
         client.emit(action, jobId, ack => resolve(ack));
+    });
+}
+
+/** Waits for a Socket.io client to disconnect and resolves with the disconnect reason. */
+function waitForDisconnect(client: TypedClient, timeoutMs = 1000): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            reject(new Error('Timed out waiting for socket disconnect'));
+        }, timeoutMs);
+
+        client.once('disconnect', reason => {
+            clearTimeout(timer);
+            resolve(reason);
+        });
     });
 }
 
@@ -345,5 +361,86 @@ describe('ATS WebSocket server (/api/ats/ws)', () => {
         assert.deepEqual(recv1, payload);
         assert.deepEqual(recv2, payload);
     });
-    
+
+    it('disconnects all active sockets for a deleted user without affecting other users (idempotent)', async () => {
+        const userATab1 = await connectClient({ token: userToken(APPLICANT_A_UUID, 'ROLE_APPLICANT') });
+        const userATab2 = await connectClient({ token: userToken(APPLICANT_A_UUID, 'ROLE_APPLICANT') });
+        const userB = await connectClient({ token: userToken(APPLICANT_B_UUID, 'ROLE_APPLICANT') });
+
+        const tab1Disconnect = waitForDisconnect(userATab1);
+        const tab2Disconnect = waitForDisconnect(userATab2);
+
+        disconnectUserSockets(APPLICANT_A_UUID.toUpperCase());
+
+        const [reason1, reason2] = await Promise.all([tab1Disconnect, tab2Disconnect]);
+        assert.equal(reason1, 'io server disconnect');
+        assert.equal(reason2, 'io server disconnect');
+        assert.equal(userATab1.connected, false);
+        assert.equal(userATab2.connected, false);
+        assert.equal(userB.connected, true);
+
+        // Idempotent when called again for an already-disconnected user or empty string.
+        assert.doesNotThrow(() => disconnectUserSockets(APPLICANT_A_UUID));
+        assert.doesNotThrow(() => disconnectUserSockets('   '));
+        assert.equal(userB.connected, true);
+
+        const notifForB = waitForEvent(userB, 'notification:new');
+        emitNotification({
+            id: 77,
+            userId: APPLICANT_B_UUID,
+            applicationId: null,
+            type: 'STATUS_CHANGED',
+            title: 'Still connected',
+            message: null,
+            isRead: false,
+            createdAt: new Date().toISOString(),
+        });
+        assert.equal((await notifForB).id, 77);
+    });
+
+    it('cleans up deleted user sockets and notifies HR Kanban rooms of removed applications once', async () => {
+        const hr = await connectClient({ token: userToken(HR_UUID, 'ROLE_HR') });
+        const admin = await connectClient({ token: userToken(ADMIN_UUID, 'ROLE_ADMIN') });
+        const deletedApplicant = await connectClient({ token: userToken(APPLICANT_A_UUID, 'ROLE_APPLICANT') });
+        const otherApplicant = await connectClient({ token: userToken(APPLICANT_B_UUID, 'ROLE_APPLICANT') });
+
+        await emitRoomAction(hr, 'job:subscribe', 42);
+
+        const hrDeletedEvents: ApplicationDeletedPayload[] = [];
+        const adminDeletedEvents: ApplicationDeletedPayload[] = [];
+        hr.on('application:deleted', payload => hrDeletedEvents.push(payload));
+        admin.on('application:deleted', payload => adminDeletedEvents.push(payload));
+
+        const applicantDisconnected = waitForDisconnect(deletedApplicant);
+        const noneForOtherApplicant = expectNoEvent(otherApplicant, 'application:deleted');
+
+        const deletedAt = new Date().toISOString();
+        cleanupDeletedUserSockets(
+            APPLICANT_A_UUID.toUpperCase(),
+            [
+                { id: 101, jobId: 42 },
+                { id: 102, jobId: 99 },
+            ],
+            deletedAt,
+        );
+
+        assert.equal(await applicantDisconnected, 'io server disconnect');
+        await noneForOtherApplicant;
+
+        const expected: ApplicationDeletedPayload[] = [
+            { applicationId: 101, jobId: 42, userId: APPLICANT_A_UUID, deletedAt },
+            { applicationId: 102, jobId: 99, userId: APPLICANT_A_UUID, deletedAt },
+        ];
+        assert.deepEqual(hrDeletedEvents, expected);
+        assert.deepEqual(adminDeletedEvents, expected);
+        assert.equal(otherApplicant.connected, true);
+
+        // Deleting an HR user disconnects their socket and leaves remaining staff unaffected.
+        const hrDisconnected = waitForDisconnect(hr);
+        const noExtraDeletedForAdmin = expectNoEvent(admin, 'application:deleted');
+        cleanupDeletedUserSockets(HR_UUID);
+        assert.equal(await hrDisconnected, 'io server disconnect');
+        await noExtraDeletedForAdmin;
+        assert.equal(admin.connected, true);
+    });
 });
