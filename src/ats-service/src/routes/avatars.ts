@@ -40,7 +40,17 @@ function missing(error: NodeJS.ErrnoException): never {
 }
 
 async function sendAvatar(res: Response, userId: string) {
-    const data = await readFile(avatarPath(userId)).catch(missing);
+    let data: Buffer;
+    try {
+        data = await readFile(avatarPath(userId));
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            res.set('Cache-Control', 'private, no-store');
+            res.status(204).end();
+            return;
+        }
+        throw error;
+    }
     res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
     res.type(mime(data) ?? 'application/octet-stream').send(data);
 }

@@ -72,6 +72,19 @@ public class AuthHelper {
         return claims;
     }
 
+    public Claims requireStaff(String authHeader) {
+        Claims claims = verifyToken(authHeader);
+        String role = claims.get("role", String.class);
+        if (!"ROLE_ADMIN".equals(role) && !"ROLE_HR".equals(role)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "FORBIDDEN",
+                    "HR or admin privileges required"
+            );
+        }
+        return claims;
+    }
+
     public User requireUserById(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(

@@ -3,4 +3,5 @@ uvicorn
 pydantic
 pdfplumber
 openai
+prometheus-client
 prometheus-fastapi-instrumentator
