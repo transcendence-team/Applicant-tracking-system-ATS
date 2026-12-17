@@ -38,7 +38,12 @@ function parseFrame(frame: string): Record<string, unknown> | null {
 		.join("\n");
 	if (!data || data === "[DONE]") return null;
 
-	const parsed: unknown = JSON.parse(data);
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(data);
+	} catch {
+		throw new Error("The AI service returned an invalid stream response.");
+	}
 	if (!parsed || typeof parsed !== "object") {
 		throw new Error("The AI service returned an invalid stream response.");
 	}
@@ -76,7 +81,10 @@ export default function AiJobAssistant({
 
 	useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
 	useEffect(() => { onPromptWindowChange?.(promptOpen); }, [promptOpen, onPromptWindowChange]);
-	useEffect(() => () => controllerRef.current?.abort(), []);
+	useEffect(() => {
+		const controller = controllerRef;
+		return () => controller.current?.abort();
+	}, []);
 
 	useEffect(() => {
 		if (!promptOpen) return;
@@ -192,8 +200,8 @@ export default function AiJobAssistant({
 
 	return (
 		<div className="space-y-2.5">
-			<div className="flex items-center justify-between gap-3">
-				<h2 className="text-2xl font-bold text-[#1A1A1A]">{heading}</h2>
+			<div className="flex flex-wrap items-center justify-between gap-2.5">
+				<h2 className="text-xl sm:text-2xl font-bold text-[#1A1A1A]">{heading}</h2>
 				<div className="flex shrink-0 items-center gap-2">
 					{busy ? (
 						<div className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#DEDEDE] bg-[#FAFAFA] px-3 shadow-sm">
@@ -292,6 +300,7 @@ export default function AiJobAssistant({
 							<textarea
 								ref={inputRef}
 								id="ai-job-prompt"
+								aria-label="Prompt for AI job assistant"
 								rows={4}
 								maxLength={PROMPT_LIMIT}
 								value={prompt}
