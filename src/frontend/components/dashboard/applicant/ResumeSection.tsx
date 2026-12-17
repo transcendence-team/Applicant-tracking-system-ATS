@@ -178,14 +178,14 @@ export default function ResumeSection({
 		: "";
 
 	return (
-		<section className="p-6 rounded-[20px] border border-[#D9D9D9]">
+		<section className="p-6 rounded-[20px] border border-primary/25">
 			<div className="flex items-center justify-between mb-4">
 				<h2 className="text-xl font-semibold">Resume</h2>
 				<button
 					type="button"
 					onClick={() => inputRef.current?.click()}
 					disabled={busy || deleteBusy}
-					className="h-6 px-4 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+					className="h-6 px-4 rounded-[10px] primary-action text-xs font-medium cursor-pointer"
 				>
 					{busy ? "Uploading..." : resume ? "Replace" : "Upload"}
 				</button>
@@ -194,10 +194,10 @@ export default function ResumeSection({
 
 			{resume ? (
 				<div className="flex flex-col items-start gap-2">
-					<p className="max-w-full truncate font-semibold text-[#1A1A1A]">
+					<p className="max-w-full truncate font-semibold text-primary-dark">
 						{resume.originalFilename}
 					</p>
-					<p className="text-sm text-[#1A1A1A]/60">
+					<p className="text-sm text-primary-dark/70">
 						Uploaded {uploadedDate}
 					</p>
 					<div className="flex flex-wrap items-center gap-3">
@@ -205,7 +205,7 @@ export default function ResumeSection({
 							type="button"
 							onClick={onViewPdf}
 							disabled={busy || deleteBusy}
-							className="h-9 cursor-pointer rounded-[10px] bg-[#EDEDED] px-4 text-sm font-medium text-[#1A1A1A] hover:bg-[#DEDEDE] disabled:cursor-not-allowed disabled:opacity-50"
+							className="h-9 cursor-pointer rounded-[10px] secondary-action px-4 text-sm font-medium"
 						>
 							View PDF
 						</button>
@@ -213,7 +213,7 @@ export default function ResumeSection({
 							type="button"
 							onClick={onDownload}
 							disabled={busy || deleteBusy || downloading}
-							className="h-9 cursor-pointer rounded-[10px] bg-[#1A1A1A] px-4 text-sm font-medium text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
+							className="h-9 cursor-pointer rounded-[10px] primary-action px-4 text-sm font-medium"
 						>
 							{downloading ? "Downloading..." : "Download"}
 						</button>
@@ -228,18 +228,18 @@ export default function ResumeSection({
 					</button>
 				</div>
 			) : (
-				<p className="text-sm text-[#1A1A1A]/60">No resume yet. Upload a PDF.</p>
+				<p className="text-sm text-primary-dark/70">No resume yet. Upload a PDF.</p>
 			)}
 
 			{busy && uploadProgress !== null && (
 				<div className="mb-3">
-					<div className="flex justify-between text-xs text-[#1A1A1A]/70 mb-1">
+					<div className="flex justify-between text-xs text-primary-dark/70 mb-1">
 						<span>Uploading PDF...</span>
 						<span>{uploadProgress}%</span>
 					</div>
-					<div className="h-2 w-full rounded-full bg-[#EDEDED] overflow-hidden">
+					<div className="h-2 w-full rounded-full bg-primary-light overflow-hidden">
 						<div
-							className="h-full bg-[#1A1A1A] transition-all duration-150"
+							className="h-full bg-primary transition-all duration-150"
 							style={{ width: `${uploadProgress}%` }}
 						/>
 					</div>
@@ -254,7 +254,7 @@ export default function ResumeSection({
 					onMouseDown={(event) => {
 						if (event.target === event.currentTarget && !deleteBusy) closeDeleteModal();
 					}}
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+					className="fixed inset-0 z-50 flex items-center justify-center bg-primary-dark/40 p-4 backdrop-blur-sm"
 				>
 					<section
 						role="dialog"
@@ -263,10 +263,10 @@ export default function ResumeSection({
 						className="w-full max-w-md space-y-4 rounded-[24px] bg-white p-6"
 					>
 						<div>
-							<h2 id="delete-resume-title" className="text-xl font-bold text-[#1A1A1A]">
+							<h2 id="delete-resume-title" className="text-xl font-bold text-primary-dark">
 								Delete resume?
 							</h2>
-							<p className="mt-2 text-sm text-[#1A1A1A]/70">
+							<p className="mt-2 text-sm text-primary-dark/70">
 								This permanently removes the PDF and removes it from any active applications. This action cannot be undone.
 							</p>
 						</div>
@@ -276,7 +276,7 @@ export default function ResumeSection({
 								type="button"
 								onClick={closeDeleteModal}
 								disabled={deleteBusy}
-								className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] px-4 text-sm font-medium hover:bg-[#DEDEDE] disabled:opacity-50"
+								className="h-10 cursor-pointer rounded-[12px] secondary-action px-4 text-sm font-medium"
 							>
 								Cancel
 							</button>
@@ -299,7 +299,7 @@ export default function ResumeSection({
 					onMouseDown={(event) => {
 						if (event.target === event.currentTarget) closePreview();
 					}}
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+					className="fixed inset-0 z-50 flex items-center justify-center bg-primary-dark/40 p-4 backdrop-blur-sm"
 				>
 					<section
 						role="dialog"
@@ -308,7 +308,7 @@ export default function ResumeSection({
 						className="flex max-h-[90vh] w-full max-w-4xl flex-col gap-4 rounded-[24px] bg-white p-6"
 					>
 						<div className="flex items-center justify-between gap-4">
-							<h2 id="resume-preview-title" className="truncate text-lg font-bold text-[#1A1A1A]">
+							<h2 id="resume-preview-title" className="truncate text-lg font-bold text-primary-dark">
 								{resume?.originalFilename ?? "Resume preview"}
 							</h2>
 							<div className="flex shrink-0 items-center gap-2">
@@ -318,14 +318,14 @@ export default function ResumeSection({
 											href={previewUrl}
 											target="_blank"
 											rel="noopener noreferrer"
-											className="rounded-[10px] bg-[#EDEDED] px-3 py-2 text-sm font-medium text-[#1A1A1A] hover:bg-[#DEDEDE]"
+											className="rounded-[10px] secondary-action px-3 py-2 text-sm font-medium"
 										>
 											Open in new tab
 										</a>
 										<a
 											href={previewUrl}
 											download={resume?.originalFilename ?? "resume.pdf"}
-											className="rounded-[10px] bg-[#1A1A1A] px-3 py-2 text-sm font-medium text-white hover:bg-black"
+											className="rounded-[10px] primary-action px-3 py-2 text-sm font-medium"
 										>
 											Download
 										</a>
@@ -335,14 +335,14 @@ export default function ResumeSection({
 									type="button"
 									onClick={closePreview}
 									aria-label="Close PDF preview"
-									className="cursor-pointer rounded-[10px] bg-[#EDEDED] px-3 py-2 text-sm font-medium hover:bg-[#DEDEDE]"
+									className="cursor-pointer rounded-[10px] secondary-action px-3 py-2 text-sm font-medium"
 								>
 									Close
 								</button>
 							</div>
 						</div>
 						{previewLoading ? (
-							<p role="status" className="py-12 text-center text-sm text-[#1A1A1A]/60">
+							<p role="status" className="py-12 text-center text-sm text-primary-dark/70">
 								Loading PDF preview...
 							</p>
 						) : previewError ? (
@@ -351,7 +351,7 @@ export default function ResumeSection({
 							<iframe
 								title={`${resume?.originalFilename ?? "Resume"} preview`}
 								src={previewUrl}
-								className="h-[70vh] w-full rounded-[12px] border border-[#E5E5E5]"
+								className="h-[70vh] w-full rounded-[12px] border border-primary/20"
 							/>
 						) : null}
 					</section>

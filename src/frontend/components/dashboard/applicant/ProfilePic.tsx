@@ -46,10 +46,10 @@ export default function PhotoPic() {
 	}
 
 	return (
-		<section className="p-6 rounded-[20px] border border-[#D9D9D9]">
+		<section className="p-6 rounded-[20px] border border-primary/25">
 			<h2 className="text-xl font-semibold mb-4">Profile photo</h2>
 			<div className="flex items-center gap-5">
-				<div className="w-20 h-20 rounded-full bg-[#EDEDED] flex items-center justify-center text-2xl font-semibold overflow-hidden">
+				<div className="w-20 h-20 rounded-full bg-primary text-white flex items-center justify-center text-2xl font-semibold overflow-hidden">
 					{avatarUrl
 						? <Image src={avatarUrl} alt="Profile photo" width={80} height={80} unoptimized className="w-full h-full object-cover" />
 						: getInitials(user)}
@@ -67,7 +67,7 @@ export default function PhotoPic() {
 						type="button"
 						onClick={() => inputRef.current?.click()}
 						disabled={busy}
-						className="h-6 px-4 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+						className="h-6 px-4 rounded-[10px] primary-action text-xs font-medium cursor-pointer"
 					>
 						{operation === "upload" ? "Uploading..." : "Upload"}
 					</button>
@@ -81,10 +81,10 @@ export default function PhotoPic() {
 					</button>
 					{operation === "upload" && (
 						<div className="w-36" role="progressbar" aria-label="Uploading profile photo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-							<div className="h-1.5 w-full rounded-full bg-[#EDEDED]">
-								<div className="h-1.5 rounded-full bg-[#1A1A1A] transition-[width]" style={{ width: `${progress}%` }} />
+							<div className="h-1.5 w-full rounded-full bg-primary-light">
+								<div className="h-1.5 rounded-full bg-primary transition-[width]" style={{ width: `${progress}%` }} />
 							</div>
-							<p className="mt-1 text-xs text-gray-600">{progress}%</p>
+							<p className="mt-1 text-xs text-primary-dark/75">{progress}%</p>
 						</div>
 					)}
 				</div>

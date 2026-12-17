@@ -205,10 +205,10 @@ export function jobStatusBadgeStyle(status?: JobStatus): string {
 		case "DRAFT":
 			return "bg-amber-100 text-amber-800 border-amber-200";
 		case "CLOSED":
-			return "bg-neutral-200 text-neutral-700 border-neutral-300";
+			return "bg-primary-dark/10 text-primary-dark/80 border-primary-dark/20";
 		case "ARCHIVED":
 			return "bg-purple-100 text-purple-800 border-purple-200";
 		default:
-			return "bg-neutral-100 text-neutral-700 border-neutral-200";
+			return "bg-primary-dark/5 text-primary-dark/80 border-primary-dark/15";
 	}
 }

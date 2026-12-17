@@ -16,10 +16,10 @@ export default function Input({ label, hint, required, id, className = "", ...pr
 				{label}{required && <span className="text-red-600"> *</span>}
 			</label>
 
-			<input className={`h-[60px] px-4 rounded-[14px] bg-[#EDEDED] text-lg text-[#1A1A1A] outline-none focus:ring-2 focus:ring-[#1A1A1A] disabled:text-[#959595] disabled:cursor-not-allowed ${className}`}
+			<input className={`h-[60px] px-4 rounded-[14px] bg-primary-light text-lg text-primary-dark outline-none focus:ring-2 focus:ring-primary disabled:text-primary-dark/50 disabled:cursor-not-allowed ${className}`}
 				id={inputId} required={required} {...props}/>
 
-            {hint && <p className="text-xs text-[#1A1A1A]/60">{hint}</p>}
+            {hint && <p className="text-xs text-primary-dark/70">{hint}</p>}
 		</div>
 	);
 }

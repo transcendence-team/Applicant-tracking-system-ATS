@@ -548,14 +548,14 @@ export default function ManageJobsPage() {
 
 	if (!authLoading && !isStaff) {
 		return (
-			<div className="bg-white rounded-[24px] p-10 border border-[#EDEDED] max-w-xl">
-				<h1 className="text-2xl font-bold text-[#1A1A1A]">Access restricted</h1>
-				<p className="text-sm text-[#1A1A1A]/70 mt-2">
+			<div className="bg-white rounded-[24px] p-10 border border-primary/15 max-w-xl">
+				<h1 className="text-2xl font-bold text-primary-dark">Access restricted</h1>
+				<p className="text-sm text-primary-dark/70 mt-2">
 					Job postings management is available to HR recruiters and administrators only.
 				</p>
 				<Link
 					href="/dashboard"
-					className="inline-block mt-5 px-5 py-2.5 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black"
+					className="inline-block mt-5 px-5 py-2.5 rounded-[12px] primary-action text-sm font-semibold"
 				>
 					Back to dashboard
 				</Link>
@@ -578,7 +578,7 @@ export default function ManageJobsPage() {
 					<button
 						type="button"
 						onClick={openCreateModal}
-						className="px-5 py-2.5 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black cursor-pointer"
+						className="px-5 py-2.5 rounded-[12px] primary-action text-sm font-semibold cursor-pointer"
 					>
 						+ New job posting
 					</button>
@@ -586,7 +586,7 @@ export default function ManageJobsPage() {
 			/>
 
 			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-				<div className="flex flex-wrap gap-1.5 rounded-[14px] bg-white p-1 border border-[#E5E5E5]">
+				<div className="flex flex-wrap gap-1.5 rounded-[14px] bg-white p-1 border border-primary/20">
 					{(["ALL", ...JOB_STATUSES] as StatusFilter[]).map((status) => (
 						<button
 							key={status}
@@ -594,8 +594,8 @@ export default function ManageJobsPage() {
 							onClick={() => setListParam("status", status === "ALL" ? "" : status)}
 							className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
 								statusFilter === status
-									? "bg-[#1A1A1A] text-white"
-									: "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
+									? "bg-primary text-white"
+									: "text-primary-dark/75 hover:bg-primary-light hover:text-primary"
 							}`}
 						>
 							{status === "ALL" ? "All" : status}
@@ -611,7 +611,7 @@ export default function ManageJobsPage() {
 						onChange={(event) => setListParam("q", event.target.value)}
 						placeholder="Search title or description..."
 						aria-label="Search jobs"
-						className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+						className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-primary/20 px-3.5 text-sm outline-none focus:border-primary"
 					/>
 					<input
 						type="search"
@@ -620,13 +620,13 @@ export default function ManageJobsPage() {
 						onChange={(event) => setListParam("location", event.target.value)}
 						placeholder="Location"
 						aria-label="Filter by location"
-						className="h-10 w-36 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+						className="h-10 w-36 rounded-[12px] bg-white border border-primary/20 px-3.5 text-sm outline-none focus:border-primary"
 					/>
 					<select
 						value={searchParams.get("employmentType") ?? ""}
 						onChange={(event) => setListParam("employmentType", event.target.value)}
 						aria-label="Filter by employment type"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 					>
 						<option value="">All employment types</option>
 						{EMPLOYMENT_TYPES.map((type) => (
@@ -637,7 +637,7 @@ export default function ManageJobsPage() {
 						value={searchParams.get("workArrangement") ?? ""}
 						onChange={(event) => setListParam("workArrangement", event.target.value)}
 						aria-label="Filter by work arrangement"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 					>
 						<option value="">All arrangements</option>
 						{Object.entries(workArrangementLabels).map(([value, label]) => (
@@ -656,7 +656,7 @@ export default function ManageJobsPage() {
 						}}
 						placeholder="Min salary"
 						aria-label="Minimum salary"
-						className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+						className="h-10 w-28 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
 					/>
 					<input
 						type="number"
@@ -670,27 +670,27 @@ export default function ManageJobsPage() {
 						}}
 						placeholder="Max salary"
 						aria-label="Maximum salary"
-						className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+						className="h-10 w-28 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
 					/>
 					<input
 						type="date"
 						value={searchParams.get("dateFrom") ?? ""}
 						onChange={(event) => setListParam("dateFrom", event.target.value)}
 						aria-label="Posted from date"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+						className="h-10 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
 					/>
 					<input
 						type="date"
 						value={searchParams.get("dateTo") ?? ""}
 						onChange={(event) => setListParam("dateTo", event.target.value)}
 						aria-label="Posted through date"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+						className="h-10 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
 					/>
 					<select
 						value={searchParams.get("sortBy") ?? "createdAt"}
 						onChange={(event) => setListParam("sortBy", event.target.value)}
 						aria-label="Sort job postings by"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 					>
 						<option value="createdAt">Newest</option>
 						<option value="title">Title</option>
@@ -701,7 +701,7 @@ export default function ManageJobsPage() {
 						value={searchParams.get("order") ?? "desc"}
 						onChange={(event) => setListParam("order", event.target.value)}
 						aria-label="Sort direction"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 					>
 						<option value="desc">Descending</option>
 						<option value="asc">Ascending</option>
@@ -709,7 +709,7 @@ export default function ManageJobsPage() {
 					<button
 						type="button"
 						onClick={handleResetFilters}
-						className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] px-3.5 text-xs font-semibold text-[#1A1A1A]"
+						className="h-10 cursor-pointer rounded-[12px] secondary-action px-3.5 text-xs font-semibold"
 					>
 						Reset
 					</button>
@@ -733,7 +733,7 @@ export default function ManageJobsPage() {
 									const target = jobs.find((j) => j.id === archivePromptJobId);
 									if (target) void handleStatusTransition(target, "ARCHIVED");
 								}}
-								className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-semibold hover:bg-black cursor-pointer"
+								className="px-3 py-1.5 rounded-[10px] primary-action text-xs font-semibold cursor-pointer"
 							>
 								Archive job now
 							</button>
@@ -755,15 +755,15 @@ export default function ManageJobsPage() {
 
 			<div className="flex-1 min-h-0 overflow-y-auto pr-1">
 				{loading ? (
-					<p className="text-[#1A1A1A]/70">Loading job postings...</p>
+					<p className="text-primary-dark/70">Loading job postings...</p>
 				) : error ? (
 					<p className="text-red-600">{error}</p>
 				) : filteredJobs.length === 0 ? (
-					<div className="bg-white rounded-[24px] p-10 text-center border border-[#EDEDED]">
-						<h2 className="text-lg font-semibold text-[#1A1A1A]">
+					<div className="bg-white rounded-[24px] p-10 text-center border border-primary/15">
+						<h2 className="text-lg font-semibold text-primary-dark">
 							No job postings match this view
 						</h2>
-						<p className="text-sm text-[#1A1A1A]/60 mt-1">
+						<p className="text-sm text-primary-dark/70 mt-1">
 							Create a new posting or switch status filters to see other roles.
 						</p>
 					</div>
@@ -775,12 +775,12 @@ export default function ManageJobsPage() {
 							return (
 								<div
 									key={job.id}
-									className="bg-white rounded-[22px] p-5 border border-[#EDEDED] flex flex-col gap-3"
+									className="bg-white rounded-[22px] p-5 border border-primary/15 flex flex-col gap-3"
 								>
 									<div className="flex flex-wrap items-start justify-between gap-4">
 										<div className="min-w-0 flex-1">
 											<div className="flex flex-wrap items-center gap-2.5">
-												<h2 className="text-lg font-bold text-[#1A1A1A]">
+												<h2 className="text-lg font-bold text-primary-dark">
 													{job.title}
 												</h2>
 												<span
@@ -791,7 +791,7 @@ export default function ManageJobsPage() {
 													{job.status ?? "OPEN"}
 												</span>
 											</div>
-											<p className="text-xs text-[#1A1A1A]/65 mt-1">
+											<p className="text-xs text-primary-dark/65 mt-1">
 												{[
 													job.location ?? "Location flexible",
 													job.workArrangement
@@ -813,7 +813,7 @@ export default function ManageJobsPage() {
 										<div className="flex flex-wrap items-center gap-2">
 											<Link
 												href={`/dashboard/applications?jobId=${job.id}`}
-												className="px-3.5 py-2 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-semibold hover:bg-black"
+												className="px-3.5 py-2 rounded-[10px] primary-action text-xs font-semibold"
 											>
 												Kanban pipeline →
 											</Link>
@@ -824,7 +824,7 @@ export default function ManageJobsPage() {
 														type="button"
 														onClick={() => openEditModal(job)}
 														disabled={isBusy}
-														className="px-3.5 py-2 rounded-[10px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
+														className="px-3.5 py-2 rounded-[10px] secondary-action text-xs font-semibold cursor-pointer"
 													>
 														Edit
 													</button>
@@ -845,7 +845,7 @@ export default function ManageJobsPage() {
 															type="button"
 															disabled={isBusy}
 															onClick={() => void handleStatusTransition(job, "CLOSED")}
-															className="px-3 py-2 rounded-[10px] border border-neutral-300 text-neutral-700 hover:bg-neutral-100 text-xs font-semibold cursor-pointer"
+															className="px-3 py-2 rounded-[10px] border border-primary/25 text-primary hover:bg-primary-light text-xs font-semibold cursor-pointer"
 														>
 															Close
 														</button>
@@ -875,7 +875,7 @@ export default function ManageJobsPage() {
 															<button
 																type="button"
 																onClick={() => setConfirmDeleteId(null)}
-																className="px-2.5 py-2 rounded-[10px] bg-[#F5F5F5] text-xs font-medium cursor-pointer"
+																className="px-2.5 py-2 rounded-[10px] secondary-action text-xs font-medium cursor-pointer"
 															>
 																Cancel
 															</button>
@@ -896,7 +896,7 @@ export default function ManageJobsPage() {
 									</div>
 
 									{job.description && (
-										<p className="text-xs text-[#1A1A1A]/75 line-clamp-2">
+										<p className="text-xs text-primary-dark/75 line-clamp-2">
 											{job.description}
 										</p>
 									)}
@@ -922,7 +922,7 @@ export default function ManageJobsPage() {
 						onClick={() => {
 							if (!saving) setModalOpen(false);
 						}}
-						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary-dark/40 backdrop-blur-sm"
 					>
 						<div
 							role="dialog"
@@ -935,18 +935,18 @@ export default function ManageJobsPage() {
 								disabled={saving}
 								onClick={() => setModalOpen(false)}
 								aria-label="Close"
-								className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] disabled:opacity-50 cursor-pointer"
+								className="absolute top-4 right-4 w-9 h-9 rounded-full secondary-action cursor-pointer"
 							>
 								✕
 							</button>
 
-							<h2 className="text-2xl font-bold text-[#1A1A1A] pr-10">
+							<h2 className="text-2xl font-bold text-primary-dark pr-10">
 								{editingJob ? "Edit job posting" : "Create job posting"}
 							</h2>
 
 							<form onSubmit={handleSubmit} className="mt-6 space-y-4">
 								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 										Job Title *
 									</label>
 									<input
@@ -958,13 +958,13 @@ export default function ManageJobsPage() {
 											setForm((prev) => ({ ...prev, title: e.target.value }))
 										}
 										placeholder="e.g. Senior Full-Stack Engineer"
-										className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+										className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 									/>
 								</div>
 
 								<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Location
 										</label>
 										<input
@@ -975,12 +975,12 @@ export default function ManageJobsPage() {
 												setForm((prev) => ({ ...prev, location: e.target.value }))
 											}
 											placeholder="e.g. Casablanca / Remote"
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 										/>
 									</div>
 
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Employment Type
 										</label>
 										<select
@@ -991,7 +991,7 @@ export default function ManageJobsPage() {
 													employmentType: e.target.value as EmploymentType | "",
 												}))
 											}
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3 text-sm bg-white outline-none focus:border-primary"
 										>
 											<option value="">Not specified</option>
 											{EMPLOYMENT_TYPES.map((t) => (
@@ -1003,7 +1003,7 @@ export default function ManageJobsPage() {
 									</div>
 
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Work Arrangement *
 										</label>
 										<select
@@ -1015,7 +1015,7 @@ export default function ManageJobsPage() {
 													workArrangement: e.target.value as NonNullable<Job["workArrangement"]>,
 												}))
 											}
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3 text-sm bg-white outline-none focus:border-primary"
 										>
 											<option value="ON_SITE">On-site</option>
 											<option value="HYBRID">Hybrid</option>
@@ -1026,7 +1026,7 @@ export default function ManageJobsPage() {
 
 								<div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Status
 										</label>
 										<select
@@ -1037,7 +1037,7 @@ export default function ManageJobsPage() {
 													status: e.target.value as JobStatus,
 												}))
 											}
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3 text-sm bg-white outline-none focus:border-primary"
 										>
 											{JOB_STATUSES.map((s) => (
 												<option key={s} value={s}>
@@ -1048,7 +1048,7 @@ export default function ManageJobsPage() {
 									</div>
 
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Min Salary (MAD)
 										</label>
 										<input
@@ -1061,12 +1061,12 @@ export default function ManageJobsPage() {
 												setForm((prev) => ({ ...prev, salaryMin: e.target.value }))
 											}
 											placeholder="e.g. 15000"
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 										/>
 									</div>
 
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Max Salary (MAD)
 										</label>
 										<input
@@ -1079,13 +1079,13 @@ export default function ManageJobsPage() {
 												setForm((prev) => ({ ...prev, salaryMax: e.target.value }))
 											}
 											placeholder="e.g. 25000"
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 										/>
 									</div>
 								</div>
 
 								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 										Application Deadline (local time, saved as UTC)
 									</label>
 									<input
@@ -1094,12 +1094,12 @@ export default function ManageJobsPage() {
 										onChange={(e) =>
 											setForm((prev) => ({ ...prev, deadline: e.target.value }))
 										}
-										className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+										className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 									/>
 								</div>
 
 								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 										Description
 									</label>
 									<textarea
@@ -1112,7 +1112,7 @@ export default function ManageJobsPage() {
 											}))
 										}
 										placeholder="Role responsibilities, requirements, and perks..."
-										className="w-full rounded-[12px] border border-[#DEDEDE] p-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+										className="w-full rounded-[12px] border border-primary/25 p-3.5 text-sm outline-none focus:border-primary"
 									/>
 									<AiDescriptionAssistant
 										title={form.title}
@@ -1127,26 +1127,26 @@ export default function ManageJobsPage() {
 									/>
 								</div>
 
-								<div className="rounded-[16px] border border-[#EAEAEA] bg-[#FAFAFA] p-4 space-y-3">
+								<div className="rounded-[16px] border border-primary/15 bg-primary-light p-4 space-y-3">
 									<div className="flex items-center justify-between gap-2">
-										<span className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70">
+										<span className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
 											Job Skills
 										</span>
-										<label className="inline-flex items-center gap-1.5 text-xs text-[#1A1A1A]/75 cursor-pointer">
+										<label className="inline-flex items-center gap-1.5 text-xs text-primary-dark/75 cursor-pointer">
 											<input
 												type="checkbox"
 												checked={selectedSkillRequired}
 												onChange={(e) => setSelectedSkillRequired(e.target.checked)}
-												className="accent-[#1A1A1A] cursor-pointer"
+												className="accent-primary cursor-pointer"
 											/>
 											Mark added skills as required
 										</label>
 									</div>
 
 									{skillsLoading ? (
-										<p className="text-xs text-[#1A1A1A]/60">Loading skills...</p>
+										<p className="text-xs text-primary-dark/70">Loading skills...</p>
 									) : jobSkills.length === 0 ? (
-										<p className="text-xs text-[#1A1A1A]/55">No skills attached yet.</p>
+										<p className="text-xs text-primary-dark/70">No skills attached yet.</p>
 									) : (
 										<div className="flex flex-wrap gap-2">
 											{jobSkills.map((item) => (
@@ -1154,8 +1154,8 @@ export default function ManageJobsPage() {
 													key={item.skillId}
 													className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
 														item.isRequired
-															? "bg-[#1A1A1A] text-white border-[#1A1A1A]"
-															: "bg-white text-[#1A1A1A] border-[#D4D4D4]"
+															? "bg-primary text-white border-primary"
+															: "bg-white text-primary-dark border-primary/25"
 													}`}
 												>
 													<span>{item.skill.name}</span>
@@ -1181,7 +1181,7 @@ export default function ManageJobsPage() {
 											value={selectedSkillId}
 											onChange={(e) => setSelectedSkillId(e.target.value)}
 											disabled={skillActionBusy}
-											className="flex-1 min-w-[180px] h-10 rounded-[10px] border border-[#DEDEDE] px-3 text-xs bg-white outline-none focus:border-[#1A1A1A]"
+											className="flex-1 min-w-[180px] h-10 rounded-[10px] border border-primary/25 px-3 text-xs bg-white outline-none focus:border-primary"
 										>
 											<option value="">Select skill from catalog...</option>
 											{skillCatalog
@@ -1196,7 +1196,7 @@ export default function ManageJobsPage() {
 											type="button"
 											disabled={!selectedSkillId || skillActionBusy}
 											onClick={() => void handleAttachSelectedSkill()}
-											className="px-3.5 h-10 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-semibold hover:bg-black disabled:opacity-40 cursor-pointer"
+											className="px-3.5 h-10 rounded-[10px] primary-action text-xs font-semibold cursor-pointer"
 										>
 											+ Attach
 										</button>
@@ -1209,13 +1209,13 @@ export default function ManageJobsPage() {
 											value={newSkillName}
 											onChange={(e) => setNewSkillName(e.target.value)}
 											placeholder="Or create a new skill (e.g. Kubernetes)..."
-											className="flex-1 min-w-[180px] h-10 rounded-[10px] border border-[#DEDEDE] bg-white px-3 text-xs outline-none focus:border-[#1A1A1A]"
+											className="flex-1 min-w-[180px] h-10 rounded-[10px] border border-primary/25 bg-white px-3 text-xs outline-none focus:border-primary"
 										/>
 										<button
 											type="button"
 											disabled={!newSkillName.trim() || skillActionBusy}
 											onClick={() => void handleCreateAndAttachSkill()}
-											className="px-3.5 h-10 rounded-[10px] bg-[#EDEDED] text-[#1A1A1A] text-xs font-semibold hover:bg-[#DFDFDF] disabled:opacity-40 cursor-pointer"
+											className="px-3.5 h-10 rounded-[10px] secondary-action text-xs font-semibold cursor-pointer"
 										>
 											+ Create &amp; attach
 										</button>
@@ -1231,14 +1231,14 @@ export default function ManageJobsPage() {
 										type="button"
 										disabled={saving}
 										onClick={() => setModalOpen(false)}
-										className="px-5 py-2.5 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-sm font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
+										className="px-5 py-2.5 rounded-[12px] secondary-action text-sm font-semibold cursor-pointer"
 									>
 										Cancel
 									</button>
 									<button
 										type="submit"
 										disabled={saving}
-										className="px-6 py-2.5 rounded-[12px] bg-[#1A1A1A] hover:bg-black text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+										className="px-6 py-2.5 rounded-[12px] primary-action text-sm font-semibold cursor-pointer"
 									>
 										{saving
 											? "Saving..."

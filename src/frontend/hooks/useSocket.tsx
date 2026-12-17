@@ -381,10 +381,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 					{toasts.map((toast) => (
 						<div
 							key={toast.id}
-							className="pointer-events-auto rounded-[16px] bg-[#1A1A1A] text-white px-4 py-3 shadow-lg border border-white/10 flex items-start justify-between gap-3"
+							className="pointer-events-auto rounded-[16px] bg-primary-dark text-white px-4 py-3 shadow-lg border border-white/10 flex items-start justify-between gap-3"
 						>
 							<div className="min-w-0">
-								<p className="text-xs font-semibold uppercase tracking-wide text-emerald-400">
+								<p className="text-xs font-semibold uppercase tracking-wide text-primary-light">
 									Live update
 								</p>
 								<p className="text-sm font-semibold truncate">{toast.title}</p>
@@ -395,7 +395,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 							<button
 								type="button"
 								onClick={() => dismissToast(toast.id)}
-								className="text-xs text-white/60 hover:text-white cursor-pointer"
+								className="text-xs text-primary-light/80 hover:text-primary-light cursor-pointer"
 								aria-label="Dismiss notification"
 							>
 								✕

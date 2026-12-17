@@ -98,7 +98,7 @@ export default function ProfileForm({ initialRole }: { initialRole?: UserRole })
 				<textarea
 					id="bio"
 					rows={6}
-					className="p-4 rounded-[14px] bg-[#EDEDED] text-lg outline-none focus:ring-2 focus:ring-[#1A1A1A]"
+					className="p-4 rounded-[14px] bg-primary-light text-lg outline-none focus:ring-2 focus:ring-primary"
 					{...field("bio")}
 				/>
 			</div>

@@ -1,6 +1,6 @@
 
 
-export default function Tag({ children, className = "border-[#1A1A1A] text-[#1A1A1A]"}:
+export default function Tag({ children, className = "border-primary/15 bg-primary-light text-primary"}:
 	{ children: React.ReactNode; className?: string; }) 
 {
     return (

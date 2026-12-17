@@ -124,7 +124,7 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 	}
 
 	return (
-		<div className="h-full flex flex-col">
+		<div className="h-full flex flex-col text-primary-dark">
 			<PageHeader
 				title="Browse jobs"
 				subtitle={error ? "" : `${total} available`}
@@ -134,11 +134,11 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 			</div>
 			<div className="flex-1 min-h-0 overflow-y-auto">
 				{loading ? (
-					<p className="text-[#1A1A1A]/70">Loading jobs...</p>
+					<p className="text-primary-dark/75">Loading jobs...</p>
 				) : error ? (
 					<p className="text-red-600">{error}</p>
 				) : jobs.length === 0 ? (
-					<p className="text-[#1A1A1A]/70">No jobs found.</p>
+					<p className="text-primary-dark/75">No jobs found.</p>
 				) : (
 					<JobGrid jobs={jobs} />
 				)}

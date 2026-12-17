@@ -9,7 +9,7 @@ import {
 } from "@/utils/jobs";
 import { sanitizeSalaryInput } from "@/utils/pagination";
 
-const field = "h-10 rounded-[12px] bg-white px-3 text-sm";
+const field = "h-10 rounded-[12px] bg-white px-3 text-sm text-primary-dark placeholder:text-primary-dark/65 accent-primary focus:outline-2 focus:outline-primary";
 const sortFields = [
 	{ value: "createdAt", label: "Newest" },
 	{ value: "title", label: "Title" },
@@ -61,7 +61,7 @@ export default function FilterBar() {
 	];
 
 	return (
-		<div className="flex flex-wrap items-center gap-3 rounded-[20px] bg-[#EDEDED] p-3">
+		<div className="flex flex-wrap items-center gap-3 rounded-[20px] bg-primary-light p-3">
 			<input
 				type="search"
 				maxLength={250}
@@ -164,7 +164,7 @@ export default function FilterBar() {
 			<button
 				type="button"
 				onClick={handleReset}
-				className="ml-auto h-10 cursor-pointer rounded-[12px] bg-[#1A1A1A] px-4 text-sm text-white hover:bg-black"
+				className="ml-auto h-10 cursor-pointer rounded-[12px] primary-action px-4 text-sm"
 			>
 				Reset
 			</button>

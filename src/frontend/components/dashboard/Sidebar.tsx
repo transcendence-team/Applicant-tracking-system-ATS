@@ -14,6 +14,9 @@ type MenuItem = {
 	count?: number;
 };
 
+const menuItem = "relative flex min-h-11 items-center gap-2 transition-colors";
+const inactiveItem = "text-white/30 hover:text-white/80 focus-visible:text-white";
+
 const applicantMenu: MenuItem[] = [
 	{ label: "Browse jobs", href: "/dashboard" },
 	{ label: "My applications", href: "/dashboard/myapplications" },
@@ -84,15 +87,18 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 
 		return (
 			<Link
-				className={`flex min-h-11 items-center gap-2 hover:text-white lg:min-h-0 ${isActive ? "text-white font-medium" : "text-white/65"}`}
+				className={`${menuItem} ${isActive ? "text-white" : inactiveItem}`}
 				key={item.href}
 				href={item.href}
 				aria-current={isActive ? "page" : undefined}
 				onNavigate={closeDrawer}
 			>
+				{isActive && (
+					<span aria-hidden="true" className="absolute -left-6 h-7 w-1.5 rounded-r-full bg-white" />
+				)}
 				{item.label}
 				{(item.count ?? 0) > 0 && (
-					<span className="min-w-5 h-5 px-1 rounded-full bg-background text-foreground text-xs font-bold flex items-center justify-center">
+					<span className="min-w-5 h-5 px-1 rounded-full bg-primary-light text-primary text-xs font-bold flex items-center justify-center">
 						{item.count! > 9 ? "+9" : item.count}
 					</span>
 				)}
@@ -102,7 +108,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 
 	const menu = (
 		<>
-			<nav aria-label="Dashboard" className="flex flex-col lg:gap-4">
+			<nav aria-label="Dashboard" className="flex flex-col gap-1">
 				{primaryMenu.map((item) =>
 					item.href === "/dashboard/notifications"
 						? renderMenuItem({ ...item, count: unreadCount })
@@ -120,19 +126,19 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 					</>
 				)}
 			</nav>
-			<div className="mt-auto flex flex-col pt-4 lg:gap-4">
+			<div className="mt-auto flex flex-col gap-1 pt-4">
 				{renderMenuItem({ label: "Settings", href: "/dashboard/settings" })}
-				<button className="min-h-11 text-white text-left cursor-pointer lg:min-h-0" onClick={HandleLogout}>
+				<button className={`${menuItem} ${inactiveItem} cursor-pointer`} onClick={HandleLogout}>
 					Logout
 				</button>
-				<LegalLinks className="text-white/65 max-lg:[&_a]:py-3" />
+				<LegalLinks className="text-white/65 [&_a:hover]:text-white max-lg:[&_a]:py-3" />
 			</div>
 		</>
 	);
 
 	return (
 		<>
-			<aside className="hidden w-48 shrink-0 flex-col text-white lg:flex">
+			<aside className="hidden w-48 shrink-0 flex-col text-white bg-primary-dark lg:flex">
 				<p className="mt-12 mb-9 flex h-[60px] shrink-0 items-center pl-6 text-2xl">LOGO</p>
 				<div className="flex flex-1 flex-col overflow-y-auto px-6 pb-6">
 					{menu}
@@ -143,20 +149,20 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 					type="button"
 					aria-label="Open navigation"
 					aria-haspopup="dialog"
-					className="relative grid size-11 place-items-center rounded-lg hover:bg-white/10"
+					className="relative grid size-11 place-items-center rounded-lg hover:bg-primary-light hover:text-primary"
 					onClick={() => drawer.current?.showModal()}
 				>
 					<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
 						<path d="M3 5h18M3 12h18M3 19h18" />
 					</svg>
-					{unreadCount > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-white" />}
+					{unreadCount > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}
 				</button>
 				<span className="text-lg sm:text-2xl">LOGO</span>
 			</div>
 			<dialog
 				ref={drawer}
 				aria-label="Dashboard navigation"
-				className="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-[#1A1A1A] text-white backdrop:bg-black/50"
+				className="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-primary-dark text-white backdrop:bg-primary-dark/50"
 				onClick={(event) => {
 					if (event.target === event.currentTarget) closeDrawer();
 				}}
@@ -167,7 +173,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 						<button
 							type="button"
 							aria-label="Close navigation"
-							className="grid size-11 place-items-center rounded-lg hover:bg-white/10"
+							className="grid size-11 place-items-center rounded-lg hover:bg-primary-light hover:text-primary"
 							onClick={closeDrawer}
 						>
 							<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">

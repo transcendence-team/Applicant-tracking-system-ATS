@@ -12,7 +12,12 @@ export default function JobGrid({ jobs }: { jobs: Job[] }) {
 		<>
 			<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
 				{jobs.map((job) => (
-					<JobCard key={job.id} job={job} onSelect={(selected) => setSelectedJobId(selected.id)} />
+					<JobCard
+						key={job.id}
+						job={job}
+						selected={job.id === selectedJobId}
+						onSelect={(selected) => setSelectedJobId(selected.id)}
+					/>
 				))}
 			</div>
 

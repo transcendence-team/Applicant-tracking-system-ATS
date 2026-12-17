@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { ApiError, apiFetch, type UserProfile } from "@/utils/api";
 
 const inputClass =
-	"h-11 w-full rounded-[12px] border border-[#DEDEDE] bg-white px-4 text-sm outline-none transition-colors focus:border-[#1A1A1A] disabled:opacity-60";
+	"h-11 w-full rounded-[12px] border border-primary/25 bg-white px-4 text-sm outline-none transition-colors focus:border-primary disabled:opacity-60";
 
 type Feedback = { kind: "success" | "error"; message: string };
 
@@ -132,11 +132,11 @@ export default function SettingsPanel() {
 				subtitle="Manage your sign-in email, password, and account."
 			/>
 
-			<section className="space-y-4 rounded-[20px] border border-[#E5E5E5] bg-white p-6">
+			<section className="space-y-4 rounded-[20px] border border-primary/20 bg-white p-6">
 				<div>
-					<h2 className="text-lg font-bold text-[#1A1A1A]">Email address</h2>
-					<p className="text-sm text-[#1A1A1A]/60">
-						Current email: <span className="font-semibold text-[#1A1A1A]">{user?.email ?? "Loading..."}</span>
+					<h2 className="text-lg font-bold text-primary-dark">Email address</h2>
+					<p className="text-sm text-primary-dark/70">
+						Current email: <span className="font-semibold text-primary-dark">{user?.email ?? "Loading..."}</span>
 					</p>
 				</div>
 				<form onSubmit={changeEmail} className="space-y-4">
@@ -169,7 +169,7 @@ export default function SettingsPanel() {
 						<button
 							type="submit"
 							disabled={emailBusy || !user}
-							className="h-10 cursor-pointer rounded-[12px] bg-[#1A1A1A] px-5 text-sm font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
+							className="h-10 cursor-pointer rounded-[12px] primary-action px-5 text-sm font-semibold"
 						>
 							{emailBusy ? "Updating..." : "Update email"}
 						</button>
@@ -177,10 +177,10 @@ export default function SettingsPanel() {
 				</form>
 			</section>
 
-			<section className="space-y-4 rounded-[20px] border border-[#E5E5E5] bg-white p-6">
+			<section className="space-y-4 rounded-[20px] border border-primary/20 bg-white p-6">
 				<div>
-					<h2 className="text-lg font-bold text-[#1A1A1A]">Change password</h2>
-					<p className="text-sm text-[#1A1A1A]/60">Choose a new password of at least 6 characters.</p>
+					<h2 className="text-lg font-bold text-primary-dark">Change password</h2>
+					<p className="text-sm text-primary-dark/70">Choose a new password of at least 6 characters.</p>
 				</div>
 				<form onSubmit={changePassword} className="space-y-4">
 					<div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -225,7 +225,7 @@ export default function SettingsPanel() {
 						<button
 							type="submit"
 							disabled={passwordBusy}
-							className="h-10 cursor-pointer rounded-[12px] bg-[#1A1A1A] px-5 text-sm font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
+							className="h-10 cursor-pointer rounded-[12px] primary-action px-5 text-sm font-semibold"
 						>
 							{passwordBusy ? "Saving..." : "Change password"}
 						</button>
@@ -259,7 +259,7 @@ export default function SettingsPanel() {
 					onMouseDown={(event) => {
 						if (event.target === event.currentTarget && !deleteBusy) setDeleteOpen(false);
 					}}
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+					className="fixed inset-0 z-50 flex items-center justify-center bg-primary-dark/40 p-4 backdrop-blur-sm"
 				>
 					<section
 						role="dialog"
@@ -268,10 +268,10 @@ export default function SettingsPanel() {
 						className="w-full max-w-md space-y-4 rounded-[24px] bg-white p-6"
 					>
 						<div>
-							<h2 id="delete-account-title" className="text-xl font-bold text-[#1A1A1A]">
+							<h2 id="delete-account-title" className="text-xl font-bold text-primary-dark">
 								Confirm account deletion
 							</h2>
-							<p className="mt-2 text-sm text-[#1A1A1A]/70">
+							<p className="mt-2 text-sm text-primary-dark/70">
 								Enter your current password to permanently delete <span className="font-semibold">{user?.email}</span>.
 							</p>
 						</div>
@@ -294,7 +294,7 @@ export default function SettingsPanel() {
 									type="button"
 									onClick={() => setDeleteOpen(false)}
 									disabled={deleteBusy}
-									className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] px-4 text-sm font-medium hover:bg-[#DEDEDE] disabled:opacity-50"
+									className="h-10 cursor-pointer rounded-[12px] secondary-action px-4 text-sm font-medium"
 								>
 									Cancel
 								</button>

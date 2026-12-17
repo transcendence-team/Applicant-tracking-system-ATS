@@ -200,9 +200,9 @@ export async function moveApplicationStatus(
 export function statusBadgeStyle(statusName: string): string {
 	switch (statusName) {
 		case "Applied":
-			return "bg-blue-100 text-blue-800 border-blue-200";
+			return "bg-primary-light text-primary-dark border-primary/20";
 		case "Screening":
-			return "bg-indigo-100 text-indigo-800 border-indigo-200";
+			return "bg-primary/15 text-primary-dark border-primary/30";
 		case "Interview":
 			return "bg-amber-100 text-amber-800 border-amber-200";
 		case "Offer":
@@ -212,8 +212,8 @@ export function statusBadgeStyle(statusName: string): string {
 		case "Rejected":
 			return "bg-red-100 text-red-800 border-red-200";
 		case "Withdrawn":
-			return "bg-neutral-200 text-neutral-700 border-neutral-300";
+			return "bg-primary-dark/10 text-primary-dark/80 border-primary-dark/20";
 		default:
-			return "bg-neutral-100 text-neutral-800 border-neutral-200";
+			return "bg-primary-dark/5 text-primary-dark/80 border-primary-dark/15";
 	}
 }

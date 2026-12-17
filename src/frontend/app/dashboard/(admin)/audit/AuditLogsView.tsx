@@ -225,7 +225,7 @@ export default function AuditLogsView() {
 						<button
 							type="button"
 							onClick={clearFilters}
-							className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] px-4 text-sm font-semibold text-[#1A1A1A] hover:bg-[#DEDEDE]"
+							className="h-10 cursor-pointer rounded-[12px] secondary-action px-4 text-sm font-semibold"
 						>
 							Clear filters
 						</button>
@@ -233,13 +233,13 @@ export default function AuditLogsView() {
 				}
 			/>
 
-			<section aria-label="Audit log filters" className="mb-5 grid grid-cols-1 gap-3 rounded-[20px] bg-[#EDEDED] p-4 sm:grid-cols-2 xl:grid-cols-5">
-				<label className="flex flex-col gap-1 text-xs font-semibold text-[#1A1A1A]/70">
+			<section aria-label="Audit log filters" className="mb-5 grid grid-cols-1 gap-3 rounded-[20px] bg-primary-light p-4 sm:grid-cols-2 xl:grid-cols-5">
+				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
 					Entity type
 					<select
 						value={urlEntityType}
 						onChange={(event) => updateFilters({ entityType: event.target.value })}
-						className="h-10 rounded-[10px] border border-[#E5E5E5] bg-white px-3 text-sm font-normal text-[#1A1A1A]"
+						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
 					>
 						{ENTITY_TYPE_OPTIONS.map((option) => (
 							<option key={option.value || "all"} value={option.value}>
@@ -249,7 +249,7 @@ export default function AuditLogsView() {
 						{hasCustomEntityType && <option value={urlEntityType}>{urlEntityType}</option>}
 					</select>
 				</label>
-				<label className="flex flex-col gap-1 text-xs font-semibold text-[#1A1A1A]/70">
+				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
 					Action
 					<input
 						maxLength={100}
@@ -257,10 +257,10 @@ export default function AuditLogsView() {
 						onChange={(event) => setActionDraft(event.target.value)}
 						onKeyDown={handleDraftKeyDown}
 						placeholder="e.g. APPLICATION_CREATED"
-						className="h-10 rounded-[10px] border border-[#E5E5E5] bg-white px-3 text-sm font-normal text-[#1A1A1A]"
+						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
 					/>
 				</label>
-				<label className="flex flex-col gap-1 text-xs font-semibold text-[#1A1A1A]/70">
+				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
 					User ID
 					<input
 						maxLength={36}
@@ -269,7 +269,7 @@ export default function AuditLogsView() {
 						onKeyDown={handleDraftKeyDown}
 						aria-invalid={userIdDraftInvalid || undefined}
 						placeholder="UUID"
-						className="h-10 rounded-[10px] border border-[#E5E5E5] bg-white px-3 text-sm font-normal text-[#1A1A1A]"
+						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
 					/>
 					{userIdDraftInvalid && (
 						<span className="text-[11px] font-normal text-amber-700">
@@ -277,24 +277,24 @@ export default function AuditLogsView() {
 						</span>
 					)}
 				</label>
-				<label className="flex flex-col gap-1 text-xs font-semibold text-[#1A1A1A]/70">
+				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
 					From
 					<input
 						type="date"
 						value={urlDateFrom}
 						max={urlDateTo || undefined}
 						onChange={(event) => updateFilters({ dateFrom: event.target.value })}
-						className="h-10 rounded-[10px] border border-[#E5E5E5] bg-white px-3 text-sm font-normal text-[#1A1A1A]"
+						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
 					/>
 				</label>
-				<label className="flex flex-col gap-1 text-xs font-semibold text-[#1A1A1A]/70">
+				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
 					To
 					<input
 						type="date"
 						value={urlDateTo}
 						min={urlDateFrom || undefined}
 						onChange={(event) => updateFilters({ dateTo: event.target.value })}
-						className="h-10 rounded-[10px] border border-[#E5E5E5] bg-white px-3 text-sm font-normal text-[#1A1A1A]"
+						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
 					/>
 				</label>
 			</section>
@@ -305,9 +305,9 @@ export default function AuditLogsView() {
 				</p>
 			)}
 
-			<div className="min-h-0 flex-1 overflow-auto rounded-[20px] border border-[#E5E5E5] bg-white">
+			<div className="min-h-0 flex-1 overflow-auto rounded-[20px] border border-primary/20 bg-white">
 				<table className="w-full min-w-[850px] border-collapse text-left text-sm">
-					<thead className="sticky top-0 bg-[#F7F7F7] text-xs uppercase tracking-wide text-[#1A1A1A]/60">
+					<thead className="sticky top-0 bg-primary-light text-xs uppercase tracking-wide text-primary-dark/70">
 						<tr>
 							<th className="px-4 py-3 font-semibold">Timestamp</th>
 							<th className="px-4 py-3 font-semibold">Action</th>
@@ -316,30 +316,30 @@ export default function AuditLogsView() {
 							<th className="px-4 py-3 font-semibold">Details</th>
 						</tr>
 					</thead>
-					<tbody className="divide-y divide-[#F0F0F0]">
+					<tbody className="divide-y divide-primary/15">
 						{loading && !visibleResult ? (
-							<tr><td colSpan={5} className="px-4 py-12 text-center text-[#1A1A1A]/55">Loading audit logs…</td></tr>
+							<tr><td colSpan={5} className="px-4 py-12 text-center text-primary-dark/70">Loading audit logs…</td></tr>
 						) : visibleResult?.items.length ? visibleResult.items.map((log) => (
-							<tr key={log.id} className="align-top hover:bg-[#FAFAFA]">
-								<td className="whitespace-nowrap px-4 py-4 text-xs text-[#1A1A1A]/70">
+							<tr key={log.id} className="align-top hover:bg-primary-light">
+								<td className="whitespace-nowrap px-4 py-4 text-xs text-primary-dark/70">
 									<time dateTime={log.createdAt}>{new Date(log.createdAt).toLocaleString()}</time>
 								</td>
-								<td className="px-4 py-4 font-semibold text-[#1A1A1A]">{log.action}</td>
-								<td className="px-4 py-4 text-[#1A1A1A]/75">
+								<td className="px-4 py-4 font-semibold text-primary-dark">{log.action}</td>
+								<td className="px-4 py-4 text-primary-dark/75">
 									{log.entityType ?? "—"}{log.entityId !== null ? ` #${log.entityId}` : ""}
 								</td>
-								<td className="max-w-48 break-all px-4 py-4 font-mono text-xs text-[#1A1A1A]/65">{log.userId ?? "System"}</td>
+								<td className="max-w-48 break-all px-4 py-4 font-mono text-xs text-primary-dark/65">{log.userId ?? "System"}</td>
 								<td className="px-4 py-4">
 									<details>
-										<summary className="cursor-pointer text-xs font-semibold text-[#1A1A1A]/70">View changes</summary>
+										<summary className="cursor-pointer text-xs font-semibold text-primary">View changes</summary>
 										<div className="mt-2 grid max-w-xl gap-2 text-xs md:grid-cols-2">
 											<div>
 												<p className="mb-1 font-semibold">Before</p>
-												<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#F7F7F7] p-2">{serializedValues(log.oldValues)}</pre>
+												<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-primary-light p-2">{serializedValues(log.oldValues)}</pre>
 											</div>
 											<div>
 												<p className="mb-1 font-semibold">After</p>
-												<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#F7F7F7] p-2">{serializedValues(log.newValues)}</pre>
+												<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-primary-light p-2">{serializedValues(log.newValues)}</pre>
 											</div>
 										</div>
 									</details>
@@ -347,7 +347,7 @@ export default function AuditLogsView() {
 							</tr>
 						)) : (
 							<tr>
-								<td colSpan={5} className="px-4 py-12 text-center text-[#1A1A1A]/55">
+								<td colSpan={5} className="px-4 py-12 text-center text-primary-dark/70">
 									{activeError ? "Audit logs could not be loaded." : "No audit records match these filters."}
 								</td>
 							</tr>

@@ -36,7 +36,7 @@ export default function StatusTabs() {
 		const isSelected = currentStatus === tab.value;
 		return (
 			<button className={`rounded-xl px-5 py-2.5 text-sm font-medium transition-colors
-			${ isSelected ? "bg-[#1A1A1A] text-white" : "bg-[#D9D9D9] text-[#1A1A1A]" }`}
+			${ isSelected ? "bg-primary text-white" : "secondary-action" }`}
 			key={tab.value} type="button" onClick={() => handleStatusChange(tab.value)}>
 				{tab.label}
 			</button>

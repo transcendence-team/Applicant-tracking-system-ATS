@@ -165,10 +165,10 @@ export default function AiDescriptionAssistant({
 	}
 
 	return (
-		<section className="mt-3 space-y-3 rounded-[14px] border border-[#EAEAEA] bg-[#FAFAFA] p-4">
+		<section className="mt-3 space-y-3 rounded-[14px] border border-primary/15 bg-primary-light p-4">
 			<div>
-				<h3 className="text-sm font-semibold text-[#1A1A1A]">AI description assistant</h3>
-				<p className="mt-1 text-xs text-[#1A1A1A]/60">
+				<h3 className="text-sm font-semibold text-primary-dark">AI description assistant</h3>
+				<p className="mt-1 text-xs text-primary-dark/70">
 					Describe what the posting should emphasize. Job details above are included automatically.
 				</p>
 			</div>
@@ -184,11 +184,11 @@ export default function AiDescriptionAssistant({
 				onChange={(event) => setPrompt(event.target.value)}
 				disabled={streaming}
 				placeholder="For example: highlight mentoring, accessibility, and experience with distributed systems."
-				className="w-full rounded-[12px] border border-[#DEDEDE] bg-white p-3.5 text-sm outline-none focus:border-[#1A1A1A] disabled:opacity-60"
+				className="w-full rounded-[12px] border border-primary/25 bg-white p-3.5 text-sm outline-none focus:border-primary disabled:opacity-60"
 			/>
 
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<span className="text-xs text-[#1A1A1A]/50">
+				<span className="text-xs text-primary-dark/70">
 					{prompt.length}/{promptLimit}
 				</span>
 				<div className="flex flex-wrap gap-2">
@@ -196,7 +196,7 @@ export default function AiDescriptionAssistant({
 						<button
 							type="button"
 							onClick={() => controllerRef.current?.abort()}
-							className="h-9 cursor-pointer rounded-[10px] border border-[#DEDEDE] bg-white px-4 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F0F0F0]"
+							className="h-9 cursor-pointer rounded-[10px] border border-primary/25 bg-white px-4 text-xs font-semibold text-primary hover:bg-primary-light"
 						>
 							Stop generation
 						</button>
@@ -205,7 +205,7 @@ export default function AiDescriptionAssistant({
 							type="button"
 							onClick={() => void generateDescription()}
 							disabled={!prompt.trim()}
-							className="h-9 cursor-pointer rounded-[10px] bg-[#1A1A1A] px-4 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
+							className="h-9 cursor-pointer rounded-[10px] primary-action px-4 text-xs font-semibold"
 						>
 							Generate description
 						</button>
@@ -214,7 +214,7 @@ export default function AiDescriptionAssistant({
 						type="button"
 						onClick={() => onUse(output)}
 						disabled={!output.trim() || streaming}
-						className="h-9 cursor-pointer rounded-[10px] border border-[#DEDEDE] bg-white px-4 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F0F0F0] disabled:cursor-not-allowed disabled:opacity-40"
+						className="h-9 cursor-pointer rounded-[10px] border border-primary/25 bg-white px-4 text-xs font-semibold text-primary hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						Use generated text
 					</button>
@@ -222,12 +222,12 @@ export default function AiDescriptionAssistant({
 			</div>
 
 			{streaming && (
-				<p role="status" className="text-xs font-medium text-[#1A1A1A]/65">
+				<p role="status" className="text-xs font-medium text-primary-dark/65">
 					Generating response…
 				</p>
 			)}
 			{stopped && (
-				<p role="status" className="text-xs text-[#1A1A1A]/65">
+				<p role="status" className="text-xs text-primary-dark/65">
 					Generation stopped. You can use the partial response or try again.
 				</p>
 			)}
@@ -243,11 +243,11 @@ export default function AiDescriptionAssistant({
 				</div>
 			)}
 			{output && (
-				<div className="max-h-64 overflow-y-auto rounded-[12px] border border-[#E5E5E5] bg-white p-3.5">
-					<p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#1A1A1A]/50">
+				<div className="max-h-64 overflow-y-auto rounded-[12px] border border-primary/20 bg-white p-3.5">
+					<p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-primary-dark/70">
 						{streaming ? "Live response" : "Generated response"}
 					</p>
-					<p className="whitespace-pre-wrap text-sm leading-6 text-[#1A1A1A]">{output}</p>
+					<p className="whitespace-pre-wrap text-sm leading-6 text-primary-dark">{output}</p>
 				</div>
 			)}
 		</section>

@@ -15,28 +15,28 @@ export default function AppRow({ application, withdrawing = false, onWithdraw }:
 	);
 
 	return (
-		<div className="flex flex-col gap-5 rounded-[14px] bg-[#EDEDED] p-5 lg:flex-row lg:items-center lg:justify-between">
+		<div className="flex flex-col gap-5 rounded-[14px] bg-primary-light p-5 lg:flex-row lg:items-center lg:justify-between">
 			<div className="min-w-0">
-				<h3 className="text-lg font-semibold text-black">{application.jobTitle}</h3>
+				<h3 className="text-lg font-semibold text-primary-dark">{application.jobTitle}</h3>
 
-				<p className="mt-1 text-xs text-[#1A1A1A]/60">
+				<p className="mt-1 text-xs text-primary-dark/70">
 					{application.location ?? "Location not specified"}
 				</p>
 
 				<div className="mt-2 flex flex-wrap items-center gap-2">
 					{application.employmentType && (
-						<span className="rounded-[10px] border border-[#1A1A1A] px-3 py-1 text-[10px] font-medium text-[#1A1A1A]">
+						<span className="rounded-[10px] border border-primary/20 bg-white px-3 py-1 text-[10px] font-medium text-primary">
 							{application.employmentType.replaceAll("_", " ")}
 						</span>
 					)}
 
 					{application.workArrangement && (
-						<span className="rounded-[10px] border border-[#1A1A1A] px-3 py-1 text-[10px] font-medium text-[#1A1A1A]">
+						<span className="rounded-[10px] border border-primary/20 bg-white px-3 py-1 text-[10px] font-medium text-primary">
 							{workArrangementLabels[application.workArrangement]}
 						</span>
 					)}
 
-					<span className="text-xs text-[#1A1A1A]/60">Applied {appliedDate}</span>
+					<span className="text-xs text-primary-dark/70">Applied {appliedDate}</span>
 
 					{!application.isTerminal && onWithdraw && (
 						<button
