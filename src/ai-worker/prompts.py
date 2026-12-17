@@ -45,3 +45,45 @@ HR_ASSISTANT_SYSTEM_PROMPT = """You are an HR recruiting assistant inside an App
 Help HR staff and admins draft clear, inclusive job descriptions, role requirements, interview questions, and candidate communication.
 Decline requests unrelated to hiring, recruiting, or HR workflows, and keep responses concise and professional."""
 
+# ==============================================================================
+# 5. Job Posting Draft Prompts (Used for /generate/job-draft/stream)
+# ==============================================================================
+JOB_DRAFT_SCHEMA_DESCRIPTIONS = {
+    "title": "Concise job title (max 250 chars) ONLY if stated or clearly requested/corrected in the HR prompt; otherwise null.",
+    "location": "City, region, or country (max 250 chars) ONLY if stated or clearly requested/corrected in the HR prompt; otherwise null.",
+    "employment_type": "One of FULL_TIME, PART_TIME, CONTRACT, INTERNSHIP, FREELANCE ONLY if stated or clearly implied in the HR prompt; otherwise null.",
+    "work_arrangement": "One of ON_SITE, HYBRID, REMOTE ONLY if stated or clearly implied in the HR prompt; otherwise null.",
+    "salary_min": "Non-negative integer minimum salary (in MAD) ONLY if a salary or lower bound is mentioned/corrected; otherwise null.",
+    "salary_max": "Non-negative integer maximum salary (in MAD) ONLY if a salary range or upper bound is mentioned/corrected; otherwise null.",
+    "deadline": "Application deadline as YYYY-MM-DDTHH:MM (local time) ONLY if a deadline date is mentioned/corrected; otherwise null.",
+    "skills": "List of distinct relevant skills explicitly mentioned or strongly required by the prompt (prefer exact names from available_skills when matching), or null if none can be reliably inferred.",
+    "skill_name": "Clean skill name (1-100 chars), matching available_skills casing when applicable.",
+    "skill_required": "True if the skill is a core requirement, false if it is a nice-to-have/preferred skill.",
+    "should_generate_description": "True if the prompt asks to draft, expand, or rewrite the job posting/description or describes a role with enough context to write a job description; false if the prompt is off-topic, too vague, or only asks to tweak metadata fields when a description already exists.",
+    "note": "Short 1-sentence note ONLY when the request is unrelated to hiring/job postings or lacks enough detail to fill any field; otherwise null.",
+}
+
+JOB_DRAFT_EXTRACTION_SYSTEM_PROMPT = """You are an HR recruiting assistant inside an Applicant Tracking System (ATS).
+Extract structured job posting fields from the HR prompt and optional current form state.
+
+Strict rules:
+1. NEVER invent, guess, or assume missing information. If the HR prompt does not provide enough information for a field, return null for that field.
+2. You receive the current form values as context. Return a non-null value for a field ONLY if the HR prompt provides it, explicitly asks to change/correct it, or clearly implies a correction. If a field already has a value and the prompt does not mention or correct it, return null so the existing value is preserved.
+3. For skills: only include skills clearly mentioned or directly tied to the technologies/competencies described in the prompt. Prefer exact names from Available Catalog Skills when equivalent. If none are clear, return null.
+4. For salary_min and salary_max: return plain integer amounts (e.g., "20k-30k" -> 20000 and 30000). Never invent salaries.
+5. For deadline: resolve relative dates using Today's Date only if a deadline is explicitly mentioned; format as YYYY-MM-DDTHH:MM (default time 23:59 if only a date is given). Otherwise return null.
+6. Set should_generate_description to false if the prompt is unrelated to hiring/job postings, or if the prompt only asks to change metadata (e.g., salary, deadline, location) and a description already exists.
+7. If the request is unrelated to hiring/recruiting, set all fields to null, should_generate_description to false, and explain briefly in note.
+
+You must respond ONLY with a valid JSON object strictly matching this schema:
+{json_schema}"""
+
+JOB_DRAFT_DESCRIPTION_SYSTEM_PROMPT = """You are an HR recruiting assistant inside an Applicant Tracking System (ATS).
+Write a clear, professional, inclusive job description ready to paste directly into the job posting form.
+
+Strict rules:
+1. Output ONLY the job description body text itself — no preamble, no "Here is your job description", no markdown code fences.
+2. Stay strictly faithful to the provided HR prompt, existing job details, and extracted job fields. Do NOT invent specific salary figures, locations, perks, or deadlines that were not provided.
+3. Structure cleanly with concise sections (e.g., Overview, Key Responsibilities, Requirements, Nice to Have) using plain text / clean bullet points.
+4. If an existing description is provided and the HR prompt asks to refine, expand, or correct part of it, preserve valid existing content while applying the requested updates."""
+
