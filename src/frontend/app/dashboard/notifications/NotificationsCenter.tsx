@@ -35,7 +35,7 @@ const PAGE_LIMIT = 20;
 function notificationTypeMeta(type: NotificationType): { label: string; badgeClass: string } {
 	switch (type) {
 		case "APPLICATION_RECEIVED":
-			return { label: "Application received", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" };
+			return { label: "Application received", badgeClass: "bg-primary-light text-primary-dark border-primary/20" };
 		case "STATUS_CHANGED":
 			return { label: "Status updated", badgeClass: "bg-amber-100 text-amber-800 border-amber-200" };
 		case "NEW_APPLICANT":
@@ -43,15 +43,15 @@ function notificationTypeMeta(type: NotificationType): { label: string; badgeCla
 		case "AI_ANALYSIS_READY":
 			return { label: "AI analysis", badgeClass: "bg-purple-100 text-purple-800 border-purple-200" };
 		case "JOB_ASSIGNED":
-			return { label: "Job assigned", badgeClass: "bg-indigo-100 text-indigo-800 border-indigo-200" };
+			return { label: "Job assigned", badgeClass: "bg-primary/15 text-primary-dark border-primary/30" };
 		case "JOB_CREATED":
 			return { label: "Job created", badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200" };
 		case "JOB_UPDATED":
-			return { label: "Job updated", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" };
+			return { label: "Job updated", badgeClass: "bg-primary-light text-primary-dark border-primary/20" };
 		case "JOB_DELETED":
 			return { label: "Job deleted", badgeClass: "bg-red-100 text-red-800 border-red-200" };
 		case "RESUME_UPLOADED":
-			return { label: "Resume uploaded", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" };
+			return { label: "Resume uploaded", badgeClass: "bg-primary-light text-primary-dark border-primary/20" };
 		case "RESUME_DELETED":
 			return { label: "Resume deleted", badgeClass: "bg-red-100 text-red-800 border-red-200" };
 		case "APPLICATION_WITHDRAWN":
@@ -197,8 +197,9 @@ export default function NotificationsCenter() {
 
 	const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
 	const isLoading = loading || authLoading;
-	const buttonClass =
-		"px-3.5 py-2 rounded-[10px] text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer";
+	const buttonClass = "px-3.5 py-2 rounded-[10px] text-xs font-semibold cursor-pointer";
+	const outlinedButton = `${buttonClass} border border-primary/20 disabled:opacity-50 disabled:cursor-not-allowed`;
+	const neutralButton = `${outlinedButton} bg-white text-primary enabled:hover:bg-primary-light`;
 
 	return (
 		<div className="h-full flex flex-col">
@@ -215,7 +216,7 @@ export default function NotificationsCenter() {
 							type="button"
 							onClick={() => void handleMarkAllRead()}
 							disabled={busyAction !== null || unreadCount === 0}
-							className={`${buttonClass} bg-[#1A1A1A] text-white hover:bg-black`}
+							className={`${buttonClass} primary-action`}
 						>
 							{busyAction === "read-all" ? "Marking..." : "Mark all as read"}
 						</button>
@@ -223,7 +224,7 @@ export default function NotificationsCenter() {
 							type="button"
 							onClick={() => void handleClearRead()}
 							disabled={busyAction !== null || readCount === 0}
-							className={`${buttonClass} border border-[#E5E5E5] bg-white text-[#1A1A1A] hover:bg-[#F5F5F5]`}
+							className={neutralButton}
 						>
 							{busyAction === "clear-read" ? "Clearing..." : "Clear read"}
 						</button>
@@ -232,7 +233,7 @@ export default function NotificationsCenter() {
 			/>
 
 			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-				<div className="inline-flex rounded-[14px] bg-white p-1 border border-[#E5E5E5]">
+				<div className="inline-flex rounded-[14px] bg-white p-1 border border-primary/20">
 					{(["ALL", "UNREAD"] as const).map((mode) => (
 						<button
 							key={mode}
@@ -244,8 +245,8 @@ export default function NotificationsCenter() {
 							aria-pressed={filter === mode}
 							className={`px-4 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
 								filter === mode
-									? "bg-[#1A1A1A] text-white"
-									: "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
+									? "bg-primary text-white"
+									: "text-primary-dark/75 hover:bg-primary-light hover:text-primary"
 							}`}
 						>
 							{mode === "ALL" ? "All" : `Unread (${unreadCount})`}
@@ -259,18 +260,18 @@ export default function NotificationsCenter() {
 							type="button"
 							disabled={page <= 1 || isLoading}
 							onClick={() => setPage((current) => Math.max(1, current - 1))}
-							className={`${buttonClass} border border-[#E5E5E5] bg-white`}
+							className={neutralButton}
 						>
 							← Previous
 						</button>
-						<span className="text-[#1A1A1A]/70 font-medium">
+						<span className="text-primary-dark/70 font-medium">
 							Page {page} of {totalPages}
 						</span>
 						<button
 							type="button"
 							disabled={page >= totalPages || isLoading}
 							onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-							className={`${buttonClass} border border-[#E5E5E5] bg-white`}
+							className={neutralButton}
 						>
 							Next →
 						</button>
@@ -286,13 +287,13 @@ export default function NotificationsCenter() {
 
 			<div className="flex-1 min-h-0 overflow-y-auto pr-1">
 				{isLoading ? (
-					<p className="text-sm text-[#1A1A1A]/70">Loading notifications...</p>
+					<p className="text-sm text-primary-dark/70">Loading notifications...</p>
 				) : items.length === 0 ? (
-					<div className="bg-white rounded-[24px] p-10 text-center border border-[#EDEDED]">
-						<h2 className="text-lg font-semibold text-[#1A1A1A]">
+					<div className="bg-white rounded-[24px] p-10 text-center border border-primary/15">
+						<h2 className="text-lg font-semibold text-primary-dark">
 							{filter === "UNREAD" ? "No unread notifications" : "No notifications yet"}
 						</h2>
-						<p className="text-sm text-[#1A1A1A]/60 mt-1">
+						<p className="text-sm text-primary-dark/70 mt-1">
 							Updates about jobs, applications, resumes, and AI evaluations will appear here.
 						</p>
 					</div>
@@ -308,31 +309,31 @@ export default function NotificationsCenter() {
 									key={notification.id}
 									className={`rounded-[20px] p-5 border transition-colors flex flex-wrap items-start justify-between gap-4 ${
 										notification.isRead
-											? "bg-white border-[#EDEDED]"
-											: "bg-white border-[#1A1A1A]/25 shadow-sm"
+											? "bg-white border-primary/15"
+											: "bg-primary-light border-primary/25 shadow-sm"
 									}`}
 								>
 									<div className="min-w-0 flex-1">
 										<div className="flex flex-wrap items-center gap-2">
 											{!notification.isRead && (
-												<span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" aria-label="Unread" />
+												<span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" aria-label="Unread" />
 											)}
 											<span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}>
 												{meta.label}
 											</span>
-											<time className="text-xs text-[#1A1A1A]/50" dateTime={notification.createdAt}>
+											<time className="text-xs text-primary-dark/70" dateTime={notification.createdAt}>
 												{new Date(notification.createdAt).toLocaleString()}
 											</time>
 										</div>
-										<h2 className="text-sm font-bold text-[#1A1A1A] mt-2">{notification.title}</h2>
+										<h2 className="text-sm font-bold text-primary-dark mt-2">{notification.title}</h2>
 										{notification.message && (
-											<p className="text-sm text-[#1A1A1A]/75 mt-1">{notification.message}</p>
+											<p className="text-sm text-primary-dark/75 mt-1">{notification.message}</p>
 										)}
 									</div>
 
 									<div className="flex flex-wrap items-center gap-2 shrink-0">
 										{href && (
-											<Link href={href} className={`${buttonClass} bg-[#F5F5F5] hover:bg-[#EAEAEA] text-[#1A1A1A]`}>
+											<Link href={href} className={`${buttonClass} secondary-action`}>
 												View →
 											</Link>
 										)}
@@ -341,7 +342,7 @@ export default function NotificationsCenter() {
 												type="button"
 												onClick={() => void handleMarkRead(notification.id)}
 												disabled={busy}
-												className={`${buttonClass} bg-[#1A1A1A] text-white hover:bg-black`}
+												className={`${buttonClass} primary-action`}
 											>
 												{busyId === notification.id ? "Saving..." : "Mark read"}
 											</button>
@@ -350,7 +351,7 @@ export default function NotificationsCenter() {
 											type="button"
 											onClick={() => void handleDelete(notification.id)}
 											disabled={busy}
-											className={`${buttonClass} border border-[#E5E5E5] text-[#1A1A1A] hover:bg-red-50 hover:text-red-700`}
+											className={`${outlinedButton} text-primary-dark enabled:hover:bg-red-50 enabled:hover:text-red-700`}
 										>
 											Delete
 										</button>

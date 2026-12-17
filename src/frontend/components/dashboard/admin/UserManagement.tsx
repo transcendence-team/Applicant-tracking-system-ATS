@@ -24,9 +24,9 @@ function roleBadgeStyle(role: UserRole): string {
 		case "ROLE_ADMIN":
 			return "bg-purple-100 text-purple-800 border-purple-200";
 		case "ROLE_HR":
-			return "bg-blue-100 text-blue-800 border-blue-200";
+			return "bg-primary-light text-primary-dark border-primary/20";
 		case "ROLE_APPLICANT":
-			return "bg-neutral-100 text-neutral-800 border-neutral-200";
+			return "bg-primary-dark/5 text-primary-dark/80 border-primary-dark/15";
 	}
 }
 
@@ -259,14 +259,14 @@ export default function AdminUsersPage() {
 
 	if (!authLoading && !isAdmin) {
 		return (
-			<div className="bg-white rounded-[24px] p-10 border border-[#EDEDED] max-w-xl">
-				<h1 className="text-2xl font-bold text-[#1A1A1A]">Admin access required</h1>
-				<p className="text-sm text-[#1A1A1A]/70 mt-2">
+			<div className="bg-white rounded-[24px] p-10 border border-primary/15 max-w-xl">
+				<h1 className="text-2xl font-bold text-primary-dark">Admin access required</h1>
+				<p className="text-sm text-primary-dark/70 mt-2">
 					User and role management is restricted to administrators.
 				</p>
 				<Link
 					href="/dashboard"
-					className="inline-block mt-5 px-5 py-2.5 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black"
+					className="inline-block mt-5 px-5 py-2.5 rounded-[12px] primary-action text-sm font-semibold"
 				>
 					Back to dashboard
 				</Link>
@@ -304,7 +304,7 @@ export default function AdminUsersPage() {
 							setCreateError("");
 							setCreateOpen(true);
 						}}
-						className="px-5 py-2.5 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black cursor-pointer"
+						className="px-5 py-2.5 rounded-[12px] primary-action text-sm font-semibold cursor-pointer"
 					>
 						+ Create user
 					</button>
@@ -313,7 +313,7 @@ export default function AdminUsersPage() {
 
 			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
 				<div className="flex flex-wrap items-center gap-2">
-					<div className="inline-flex flex-wrap rounded-[14px] bg-white p-1 border border-[#E5E5E5]">
+					<div className="inline-flex flex-wrap rounded-[14px] bg-white p-1 border border-primary/20">
 						{(["ALL", ...ROLES] as RoleFilter[]).map((role) => (
 							<button
 								key={role}
@@ -321,8 +321,8 @@ export default function AdminUsersPage() {
 								onClick={() => setRoleFilter(role)}
 								className={`px-3 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
 									roleFilter === role
-										? "bg-[#1A1A1A] text-white"
-										: "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
+										? "bg-primary text-white"
+										: "text-primary-dark/75 hover:bg-primary-light hover:text-primary"
 								}`}
 							>
 								{role === "ALL" ? "All roles" : formatRoleLabel(role)}
@@ -334,7 +334,7 @@ export default function AdminUsersPage() {
 						value={activeFilter}
 						onChange={(e) => setActiveFilter(e.target.value as ActiveFilter)}
 						aria-label="Filter by account status"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold outline-none focus:border-[#1A1A1A]"
+						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs font-semibold outline-none focus:border-primary"
 					>
 						<option value="ALL">All statuses</option>
 						<option value="ACTIVE">Active only</option>
@@ -347,7 +347,7 @@ export default function AdminUsersPage() {
 					value={search}
 					onChange={(e) => setSearch(e.target.value)}
 					placeholder="Search name, email, department..."
-					className="h-10 w-full sm:w-64 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+					className="h-10 w-full sm:w-64 rounded-[12px] bg-white border border-primary/20 px-3.5 text-sm outline-none focus:border-primary"
 				/>
 			</div>
 
@@ -372,12 +372,12 @@ export default function AdminUsersPage() {
 
 			<div className="flex-1 min-h-0 overflow-y-auto pr-1">
 				{loading ? (
-					<p className="text-[#1A1A1A]/70">Loading user accounts...</p>
+					<p className="text-primary-dark/70">Loading user accounts...</p>
 				) : error ? (
 					<p className="text-red-600">{error}</p>
 				) : filteredUsers.length === 0 ? (
-					<div className="bg-white rounded-[24px] p-10 text-center border border-[#EDEDED]">
-						<h2 className="text-lg font-semibold text-[#1A1A1A]">
+					<div className="bg-white rounded-[24px] p-10 text-center border border-primary/15">
+						<h2 className="text-lg font-semibold text-primary-dark">
 							No users match your filters
 						</h2>
 					</div>
@@ -390,19 +390,19 @@ export default function AdminUsersPage() {
 							return (
 								<div
 									key={account.id}
-									className="bg-white rounded-[20px] p-5 border border-[#EDEDED] flex flex-wrap items-center justify-between gap-4"
+									className="bg-white rounded-[20px] p-5 border border-primary/15 flex flex-wrap items-center justify-between gap-4"
 								>
 									<div className="flex items-center gap-3.5 min-w-0 flex-1">
-										<div className="w-11 h-11 rounded-full bg-[#1A1A1A] text-white flex items-center justify-center text-sm font-bold shrink-0">
+										<div className="w-11 h-11 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold shrink-0">
 											{userInitials(account)}
 										</div>
 										<div className="min-w-0">
 											<div className="flex flex-wrap items-center gap-2">
-												<p className="text-sm font-bold text-[#1A1A1A] truncate">
+												<p className="text-sm font-bold text-primary-dark truncate">
 													{userDisplayName(account)}
 												</p>
 												{isSelf && (
-													<span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#EDEDED] text-[#1A1A1A]">
+													<span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-light text-primary-dark">
 														You
 													</span>
 												)}
@@ -423,7 +423,7 @@ export default function AdminUsersPage() {
 													{account.active ? "Active" : "Disabled"}
 												</span>
 											</div>
-											<p className="text-xs text-[#1A1A1A]/65 truncate mt-0.5">
+											<p className="text-xs text-primary-dark/65 truncate mt-0.5">
 												{account.email}
 												{account.department || account.jobTitle
 													? ` · ${[account.jobTitle, account.department]
@@ -431,7 +431,7 @@ export default function AdminUsersPage() {
 															.join(" @ ")}`
 													: ""}
 											</p>
-											<p className="text-[11px] text-[#1A1A1A]/45 mt-0.5">
+											<p className="text-[11px] text-primary-dark/70 mt-0.5">
 												Joined {new Date(account.createdAt).toLocaleDateString()}
 												{account.lastLoginAt
 													? ` · Last login ${new Date(
@@ -446,7 +446,7 @@ export default function AdminUsersPage() {
 										<button
 											type="button"
 											onClick={() => openEditModal(account)}
-											className="px-3.5 py-2 rounded-[10px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
+											className="px-3.5 py-2 rounded-[10px] secondary-action text-xs font-semibold cursor-pointer"
 										>
 											Edit
 										</button>
@@ -465,7 +465,7 @@ export default function AdminUsersPage() {
 													<button
 														type="button"
 														onClick={() => setConfirmDeleteId(null)}
-														className="px-2.5 py-2 rounded-[10px] bg-[#F5F5F5] text-xs font-medium cursor-pointer"
+														className="px-2.5 py-2 rounded-[10px] secondary-action text-xs font-medium cursor-pointer"
 													>
 														Cancel
 													</button>
@@ -494,7 +494,7 @@ export default function AdminUsersPage() {
 						onClick={() => {
 							if (!creating) setCreateOpen(false);
 						}}
-						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary-dark/40 backdrop-blur-sm"
 					>
 						<div
 							role="dialog"
@@ -507,19 +507,19 @@ export default function AdminUsersPage() {
 								disabled={creating}
 								onClick={() => setCreateOpen(false)}
 								aria-label="Close"
-								className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] disabled:opacity-50 cursor-pointer"
+								className="absolute top-4 right-4 w-9 h-9 rounded-full secondary-action cursor-pointer"
 							>
 								✕
 							</button>
 
-							<h2 className="text-2xl font-bold text-[#1A1A1A] pr-10">
+							<h2 className="text-2xl font-bold text-primary-dark pr-10">
 								Create user account
 							</h2>
 
 							<form onSubmit={handleCreateSubmit} className="mt-6 space-y-4">
 								<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											First Name *
 										</label>
 										<input
@@ -533,12 +533,12 @@ export default function AdminUsersPage() {
 													firstName: e.target.value,
 												}))
 											}
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 										/>
 									</div>
 
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Last Name *
 										</label>
 										<input
@@ -552,13 +552,13 @@ export default function AdminUsersPage() {
 													lastName: e.target.value,
 												}))
 											}
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 										/>
 									</div>
 								</div>
 
 								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 										Email *
 									</label>
 									<input
@@ -571,12 +571,12 @@ export default function AdminUsersPage() {
 												email: e.target.value,
 											}))
 										}
-										className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+										className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 									/>
 								</div>
 
 								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 										Temporary Password (min 6 chars) *
 									</label>
 									<input
@@ -590,12 +590,12 @@ export default function AdminUsersPage() {
 												password: e.target.value,
 											}))
 										}
-										className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+										className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 									/>
 								</div>
 
 								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 										Role *
 									</label>
 									<select
@@ -606,7 +606,7 @@ export default function AdminUsersPage() {
 												role: e.target.value as UserRole,
 											}))
 										}
-										className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A]"
+										className="w-full h-11 rounded-[12px] border border-primary/25 px-3 text-sm bg-white outline-none focus:border-primary"
 									>
 										{ROLES.map((role) => (
 											<option key={role} value={role}>
@@ -624,14 +624,14 @@ export default function AdminUsersPage() {
 									<button
 										type="button"
 										onClick={() => setCreateOpen(false)}
-										className="px-5 py-2.5 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-sm font-semibold text-[#1A1A1A] cursor-pointer"
+										className="px-5 py-2.5 rounded-[12px] secondary-action text-sm font-semibold cursor-pointer"
 									>
 										Cancel
 									</button>
 									<button
 										type="submit"
 										disabled={creating}
-										className="px-6 py-2.5 rounded-[12px] bg-[#1A1A1A] hover:bg-black text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+										className="px-6 py-2.5 rounded-[12px] primary-action text-sm font-semibold cursor-pointer"
 									>
 										{creating ? "Creating..." : "Create user"}
 									</button>
@@ -649,7 +649,7 @@ export default function AdminUsersPage() {
 						onClick={() => {
 							if (!savingEdit) setEditingUser(null);
 						}}
-						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary-dark/40 backdrop-blur-sm"
 					>
 						<div
 							role="dialog"
@@ -662,15 +662,15 @@ export default function AdminUsersPage() {
 								disabled={savingEdit}
 								onClick={() => setEditingUser(null)}
 								aria-label="Close"
-								className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] disabled:opacity-50 cursor-pointer"
+								className="absolute top-4 right-4 w-9 h-9 rounded-full secondary-action cursor-pointer"
 							>
 								✕
 							</button>
 
-							<h2 className="text-2xl font-bold text-[#1A1A1A] pr-10">
+							<h2 className="text-2xl font-bold text-primary-dark pr-10">
 								Edit account
 							</h2>
-							<p className="text-xs text-[#1A1A1A]/65 mt-1">
+							<p className="text-xs text-primary-dark/65 mt-1">
 								{userDisplayName(editingUser)} ({editingUser.email})
 							</p>
 
@@ -680,7 +680,7 @@ export default function AdminUsersPage() {
 									return (
 										<>
 											<div>
-												<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+												<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 													Role
 												</label>
 												<select
@@ -692,7 +692,7 @@ export default function AdminUsersPage() {
 															role: e.target.value as UserRole,
 														}))
 													}
-													className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A] disabled:bg-[#F5F5F5] disabled:text-[#1A1A1A]/50 disabled:cursor-not-allowed"
+													className="w-full h-11 rounded-[12px] border border-primary/25 px-3 text-sm bg-white outline-none focus:border-primary disabled:bg-primary-light disabled:text-primary-dark/70 disabled:cursor-not-allowed"
 												>
 													{ROLES.map((role) => (
 														<option key={role} value={role}>
@@ -702,12 +702,12 @@ export default function AdminUsersPage() {
 												</select>
 											</div>
 
-											<div className="flex items-center justify-between p-3.5 rounded-[12px] bg-[#F5F5F5]">
+											<div className="flex items-center justify-between p-3.5 rounded-[12px] bg-primary-light">
 												<div>
-													<p className="text-sm font-semibold text-[#1A1A1A]">
+													<p className="text-sm font-semibold text-primary-dark">
 														Account active
 													</p>
-													<p className="text-xs text-[#1A1A1A]/60">
+													<p className="text-xs text-primary-dark/70">
 														{editingSelf
 															? "You cannot change your own role or deactivate your own account."
 															: "Disabled accounts cannot log in."}
@@ -723,7 +723,7 @@ export default function AdminUsersPage() {
 															active: e.target.checked,
 														}))
 													}
-													className="w-5 h-5 accent-[#1A1A1A] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+													className="w-5 h-5 accent-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
 												/>
 											</div>
 										</>
@@ -732,7 +732,7 @@ export default function AdminUsersPage() {
 
 								<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Department
 										</label>
 										<input
@@ -745,12 +745,12 @@ export default function AdminUsersPage() {
 												}))
 											}
 											placeholder="e.g. Engineering"
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 										/>
 									</div>
 
 									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
+										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Job Title
 										</label>
 										<input
@@ -763,7 +763,7 @@ export default function AdminUsersPage() {
 												}))
 											}
 											placeholder="e.g. Talent Lead"
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
 										/>
 									</div>
 								</div>
@@ -774,14 +774,14 @@ export default function AdminUsersPage() {
 									<button
 										type="button"
 										onClick={() => setEditingUser(null)}
-										className="px-5 py-2.5 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-sm font-semibold text-[#1A1A1A] cursor-pointer"
+										className="px-5 py-2.5 rounded-[12px] secondary-action text-sm font-semibold cursor-pointer"
 									>
 										Cancel
 									</button>
 									<button
 										type="submit"
 										disabled={savingEdit}
-										className="px-6 py-2.5 rounded-[12px] bg-[#1A1A1A] hover:bg-black text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+										className="px-6 py-2.5 rounded-[12px] primary-action text-sm font-semibold cursor-pointer"
 									>
 										{savingEdit ? "Saving..." : "Save changes"}
 									</button>

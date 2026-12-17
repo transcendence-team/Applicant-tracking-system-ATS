@@ -2,7 +2,6 @@
 import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import LegalLinks from "@/components/legal/LegalLinks";
 
 export default function Register() {
 
@@ -64,47 +63,47 @@ export default function Register() {
 			<form className="flex flex-col gap-6" onSubmit={HandleSubmit}>
 				<h1 className="text-4xl text-center font-bold">Create Your Account!</h1>
 				<div className="flex gap-4">
-					<input className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+					<input className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 						placeholder="First Name" type="text" required
 						value={firstName} onChange={(e) => setFirstName(e.target.value)}/>
-					<input className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+					<input className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 						placeholder="Last Name" type="text" required
 						value={lastName} onChange={(e) => setLastName(e.target.value)}/>
 				</div>
-				<input className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+				<input className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="Email" type="email" required
 					value={email} onChange={(e) => setEmail(e.target.value)}/>
-				<input className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+				<input className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="Password" type="password" autoComplete="new-password" required
 					value={password} onChange={(e) => setPassword(e.target.value)}/>
 				<p className="text-xs text-center">
 					By creating an account you agree to our{" "}
-					<Link href="/terms" className="underline">Terms</Link> and{" "}
-					<Link href="/privacy" className="underline">Privacy Policy</Link>.
+					<Link href="/terms" className="text-primary underline">Terms</Link> and{" "}
+					<Link href="/privacy" className="text-primary underline">Privacy Policy</Link>.
 				</p>
-				<button className="w-full h-14 rounded-[20px] bg-[#1A1A1A] text-white font-semibold text-xl cursor-pointer hover:bg-black disabled:opacity-50"
+				<button className="w-full h-14 rounded-[20px] primary-action font-semibold text-xl cursor-pointer"
 					type="submit" disabled={loading}>Register</button>
 				{error && <p className="text-red-600 text-center">{error}</p>}
 			</form>
 
 			<div className="flex items-center gap-4 my-5">
-				<div className="flex-1 h-px bg-gray-300" />
-				<span className="text-sm text-gray-500">or</span>
-				<div className="flex-1 h-px bg-gray-300" />
+				<div className="flex-1 h-px bg-primary/20" />
+				<span className="text-sm text-primary-dark/75">or</span>
+				<div className="flex-1 h-px bg-primary/20" />
 			</div>
 
 			<button
 				type="button"
 				onClick={Handle42Login}
 				disabled={loading}
-				className="w-full h-14 rounded-[20px] border-2 border-[#1A1A1A] bg-white text-[#1A1A1A] font-semibold text-xl cursor-pointer hover:bg-[#F5F5F5] disabled:opacity-50 flex items-center justify-center gap-3"
+				className="w-full h-14 rounded-[20px] border-2 border-primary bg-white text-primary font-semibold text-xl cursor-pointer hover:bg-primary-light disabled:opacity-50 flex items-center justify-center gap-3"
 			>
 				<span>Continue with</span>
 				<span className="font-black tracking-tight">42</span>
 			</button>
 
 			<p className="text-center mt-6">Already have an account?{" "}
-			<Link href="/login" className="font-bold">Login</Link>
+			<Link href="/login" className="text-primary hover:underline font-bold">Login</Link>
 			</p>
 		</div>
 	);
@@ -145,24 +144,24 @@ export default function Register() {
 
 // 	return (
 // 		<div className="min-h-screen flex p-5">
-// 			<div className="flex-1 rounded-[30px] bg-[#D9D9D9] hidden lg:block"></div>
+// 			<div className="flex-1 rounded-[30px] bg-primary-light hidden lg:block"></div>
 // 			<div className="flex-1 flex items-center justify-center px-6">
 // 				<div className="w-full max-w-[540px]">
 // 					<form className="flex flex-col gap-6" onSubmit={HandleSubmit}>
 // 						<h1 className="text-4xl text-center font-bold">Welcome Back!</h1>
-// 						<input className="w-full h-14 rounded-[20px] bg-[#F2F2F2] px-6"
+// 						<input className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 // 							placeholder="Email" type="email"
 // 							value={email} onChange={(e) => setEmail(e.target.value)}/>
-// 						<input className="w-full h-14 rounded-[20px] bg-[#F2F2F2] px-6"
+// 						<input className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 // 							placeholder="Password" type="password"
 // 							value={password} onChange={(e) => setPassword(e.target.value)}/>
-// 						<Link className="text-right text-sm" href="/forgot-password">Forget Password?</Link>
-// 						<button className="w-full h-14 rounded-[20px] bg-[#1A1A1A] text-white font-semibold text-xl cursor-pointer hover:bg-black"
+// 						<Link className="text-primary hover:underline text-right text-sm" href="/forgot-password">Forget Password?</Link>
+// 						<button className="w-full h-14 rounded-[20px] primary-action font-semibold text-xl cursor-pointer"
 // 							type="submit" disabled={loading}>Login</button>
 // 						{error && <p className="text-red-600 text-center">{error}</p>}
 // 					</form>
 // 					<p className="text-center mt-6">You don't have an account yet?{" "}
-// 					<Link href="/register" className="font-bold">Register</Link>
+// 					<Link href="/register" className="text-primary hover:underline font-bold">Register</Link>
 // 					</p>
 // 				</div>
 // 			</div>

@@ -102,7 +102,7 @@ export default function MyApplicationsPage({
 						<div
 							key={application.id}
 							id={`application-${application.id}`}
-							className={selectedApplicationId === String(application.id) ? "rounded-[20px] ring-2 ring-[#1A1A1A]/20" : ""}
+							className={selectedApplicationId === String(application.id) ? "rounded-[20px] ring-2 ring-primary/20" : ""}
 						>
 							<AppRow
 								application={application}
@@ -113,14 +113,14 @@ export default function MyApplicationsPage({
 					))
 				) : (
 					<div className="flex flex-col items-center justify-center py-16 text-center">
-						<h2 className="text-xl font-semibold text-[#1A1A1A]">No applications found</h2>
+						<h2 className="text-xl font-semibold text-primary-dark">No applications found</h2>
 
-						<p className="mt-2 text-sm text-[#1A1A1A]/60">
+						<p className="mt-2 text-sm text-primary-dark/70">
 							You don&apos;t have any applications in this category yet.
 						</p>
 
 						<Link
-							className="mt-5 rounded-xl bg-[#1A1A1A] px-5 py-3 text-sm font-medium text-white"
+							className="mt-5 rounded-xl primary-action px-5 py-3 text-sm font-medium"
 							href="/dashboard"
 						>
 							Browse jobs

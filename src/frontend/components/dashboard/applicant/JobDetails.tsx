@@ -115,25 +115,25 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 	return createPortal(
 		<div
 			onClick={onClose}
-			className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+			className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary-dark/45 backdrop-blur-sm"
 		>
 			<div
 				role="dialog"
 				aria-modal="true"
 				onClick={(e) => e.stopPropagation()}
-				className="relative w-full max-w-2xl max-h-[85vh] overflow-y-auto p-8 rounded-[30px] bg-white"
+				className="relative w-full max-w-2xl max-h-[85vh] overflow-y-auto p-8 rounded-[30px] bg-white text-primary-dark"
 			>
 				<button
 					type="button"
 					onClick={onClose}
 					aria-label="Close"
-					className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] cursor-pointer"
+					className="absolute top-4 right-4 w-9 h-9 rounded-full secondary-action cursor-pointer"
 				>
 					✕
 				</button>
 
 				<h2 className="text-3xl font-semibold pr-10">{job.title}</h2>
-				<p className="text-[#1A1A1A]/70">
+				<p className="text-primary-dark/70">
 					{[job.location, formatPostedDate(job)].filter(Boolean).join(" · ")}
 				</p>
 
@@ -166,15 +166,15 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 				<p className="mt-1 text-sm whitespace-pre-line">{job.description ?? "No description provided."}</p>
 
 				{submitted ? (
-					<div className="mt-8 rounded-[16px] bg-[#EDEDED] p-5 text-sm">
-						<p className="font-semibold text-[#1A1A1A]">Application submitted!</p>
-						<p className="mt-1 text-[#1A1A1A]/70">
+					<div className="mt-8 rounded-[16px] bg-primary-light p-5 text-sm">
+						<p className="font-semibold text-primary-dark">Application submitted!</p>
+						<p className="mt-1 text-primary-dark/70">
 							Your resume has been sent for review and AI evaluation.
 						</p>
 						<Link
 							href="/dashboard/myapplications"
 							onClick={onClose}
-							className="mt-4 inline-block rounded-[12px] bg-[#1A1A1A] px-4 py-2 text-xs font-semibold text-white hover:bg-black"
+							className="mt-4 inline-block rounded-[12px] primary-action px-4 py-2 text-xs font-semibold"
 						>
 							View my applications
 						</Link>
@@ -183,12 +183,12 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 					<button
 						type="button"
 						onClick={openApplyForm}
-						className="mt-8 w-full h-12 rounded-[14px] bg-[#1A1A1A] text-white font-semibold hover:bg-black cursor-pointer"
+						className="mt-8 w-full h-12 rounded-[14px] primary-action font-semibold cursor-pointer"
 					>
 						Apply
 					</button>
 				) : (
-					<form onSubmit={handleApplySubmit} className="mt-8 space-y-4 border-t border-[#D9D9D9] pt-6">
+					<form onSubmit={handleApplySubmit} className="mt-8 space-y-4 border-t border-primary/20 pt-6">
 						<div className="flex items-center justify-between gap-2">
 							<label htmlFor="resume-select" className="text-sm font-semibold">
 								Select PDF Resume
@@ -197,7 +197,7 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 								type="button"
 								disabled={uploading}
 								onClick={() => fileInputRef.current?.click()}
-								className="rounded-[10px] bg-[#EDEDED] px-3 py-1.5 text-xs font-medium text-[#1A1A1A] hover:bg-[#D9D9D9] cursor-pointer disabled:opacity-50"
+								className="rounded-[10px] secondary-action px-3 py-1.5 text-xs font-medium cursor-pointer"
 							>
 								{uploading ? "Uploading..." : "+ Upload new PDF"}
 							</button>
@@ -212,13 +212,13 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 
 						{uploading && uploadProgress !== null && (
 							<div>
-								<div className="flex justify-between text-xs text-[#1A1A1A]/70 mb-1">
+								<div className="flex justify-between text-xs text-primary-dark/70 mb-1">
 									<span>Uploading PDF...</span>
 									<span>{uploadProgress}%</span>
 								</div>
-								<div className="h-2 w-full rounded-full bg-[#EDEDED] overflow-hidden">
+								<div className="h-2 w-full rounded-full bg-primary-light overflow-hidden">
 									<div
-										className="h-full bg-[#1A1A1A] transition-all duration-150"
+										className="h-full bg-primary transition-all duration-150"
 										style={{ width: `${uploadProgress}%` }}
 									/>
 								</div>
@@ -226,13 +226,13 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 						)}
 
 						{loadingResumes ? (
-							<p className="text-sm text-[#1A1A1A]/60">Loading your resumes...</p>
+							<p className="text-sm text-primary-dark/75">Loading your resumes...</p>
 						) : resumes.length > 0 ? (
 							<select
 								id="resume-select"
 								value={selectedResumeId}
 								onChange={(e) => setSelectedResumeId(Number(e.target.value))}
-								className="w-full h-11 px-3 rounded-[12px] bg-[#EDEDED] text-sm outline-none focus:ring-2 focus:ring-[#1A1A1A]"
+								className="w-full h-11 px-3 rounded-[12px] bg-primary-light text-sm outline-none focus:ring-2 focus:ring-primary"
 							>
 								{resumes.map((r) => (
 									<option key={r.id} value={r.id}>
@@ -241,14 +241,14 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 								))}
 							</select>
 						) : (
-							<p className="text-sm text-[#1A1A1A]/60">
+							<p className="text-sm text-primary-dark/75">
 								No resume uploaded yet. Click &ldquo;+ Upload new PDF&rdquo; above to attach one.
 							</p>
 						)}
 
 						<div>
 							<label htmlFor="cover-letter" className="text-sm font-semibold">
-								Cover letter <span className="font-normal text-[#1A1A1A]/60">(optional)</span>
+								Cover letter <span className="font-normal text-primary-dark/75">(optional)</span>
 							</label>
 							<textarea
 								id="cover-letter"
@@ -257,7 +257,7 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 								value={coverLetter}
 								onChange={(e) => setCoverLetter(e.target.value)}
 								placeholder="Briefly explain why you're a great fit for this role..."
-								className="mt-1 w-full p-3 rounded-[12px] bg-[#EDEDED] text-sm outline-none focus:ring-2 focus:ring-[#1A1A1A]"
+								className="mt-1 w-full p-3 placeholder:text-primary-dark/65 rounded-[12px] bg-primary-light text-sm outline-none focus:ring-2 focus:ring-primary"
 							/>
 						</div>
 
@@ -267,14 +267,14 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 							<button
 								type="submit"
 								disabled={submitting || uploading || selectedResumeId === ""}
-								className="flex-1 h-11 rounded-[14px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+								className="flex-1 h-11 rounded-[14px] primary-action text-sm font-semibold cursor-pointer"
 							>
 								{submitting ? "Submitting..." : "Submit application"}
 							</button>
 							<button
 								type="button"
 								onClick={() => setApplying(false)}
-								className="h-11 px-4 rounded-[14px] bg-[#EDEDED] text-sm font-medium text-[#1A1A1A] hover:bg-[#D9D9D9] cursor-pointer"
+								className="h-11 px-4 rounded-[14px] secondary-action text-sm font-medium cursor-pointer"
 							>
 								Cancel
 							</button>

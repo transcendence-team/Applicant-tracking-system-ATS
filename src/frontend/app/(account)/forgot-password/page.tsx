@@ -40,11 +40,11 @@ export default function ForgotPassword() {
 		<div className="w-full max-w-[440px]">
 			<form className="flex flex-col gap-6" onSubmit={HandleSubmit}>
 				<h1 className="text-4xl text-center font-bold">Reset Password</h1>
-				<p className="text-center text-sm text-gray-600">
+				<p className="text-center text-sm text-primary-dark/75">
 					Enter your email address and we&apos;ll send you a link to reset your password.
 				</p>
 				<input
-					className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+					className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="Email"
 					type="email"
 					required
@@ -52,19 +52,19 @@ export default function ForgotPassword() {
 					onChange={(e) => setEmail(e.target.value)}
 				/>
 				<button
-					className="w-full h-14 rounded-[20px] bg-[#1A1A1A] text-white font-semibold text-xl cursor-pointer hover:bg-black disabled:opacity-50"
+					className="w-full h-14 rounded-[20px] primary-action font-semibold text-xl cursor-pointer"
 					type="submit"
 					disabled={loading}
 				>
 					{loading ? "Sending..." : "Send Reset Link"}
 				</button>
-				{message && <p className="text-green-600 text-center">{message}</p>}
+				{message && <p className="text-emerald-700 text-center">{message}</p>}
 				{error && <p className="text-red-600 text-center">{error}</p>}
 			</form>
 
 			<p className="text-center mt-6">
 				Remember your password?{" "}
-				<Link href="/login" className="font-bold">
+				<Link href="/login" className="text-primary hover:underline font-bold">
 					Login
 				</Link>
 			</p>

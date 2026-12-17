@@ -57,7 +57,7 @@ export default function ResetPassword() {
 				<p className="text-red-600">This password reset link is missing or invalid.</p>
 				<Link
 					href="/forgot-password"
-					className="w-full h-14 rounded-[20px] bg-[#1A1A1A] text-white font-semibold text-xl flex items-center justify-center hover:bg-black"
+					className="w-full h-14 rounded-[20px] primary-action font-semibold text-xl flex items-center justify-center"
 				>
 					Request a New Link
 				</Link>
@@ -70,7 +70,7 @@ export default function ResetPassword() {
 			<form className="flex flex-col gap-6" onSubmit={HandleSubmit}>
 				<h1 className="text-4xl text-center font-bold">New Password</h1>
 				<input
-					className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+					className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="New Password"
 					type="password"
 					autoComplete="new-password"
@@ -79,7 +79,7 @@ export default function ResetPassword() {
 					onChange={(e) => setNewPassword(e.target.value)}
 				/>
 				<input
-					className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+					className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="Confirm Password"
 					type="password"
 					autoComplete="new-password"
@@ -88,7 +88,7 @@ export default function ResetPassword() {
 					onChange={(e) => setConfirmPassword(e.target.value)}
 				/>
 				<button
-					className="w-full h-14 rounded-[20px] bg-[#1A1A1A] text-white font-semibold text-xl cursor-pointer hover:bg-black disabled:opacity-50"
+					className="w-full h-14 rounded-[20px] primary-action font-semibold text-xl cursor-pointer"
 					type="submit"
 					disabled={loading}
 				>
@@ -98,7 +98,7 @@ export default function ResetPassword() {
 			</form>
 
 			<p className="text-center mt-6">
-				<Link href="/login" className="font-bold">
+				<Link href="/login" className="text-primary hover:underline font-bold">
 					Back to Login
 				</Link>
 			</p>

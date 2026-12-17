@@ -97,7 +97,7 @@ function recommendationBadge(rec: Recommendation | null): {
 		case "MATCH":
 			return {
 				label: "Match",
-				className: "bg-blue-100 text-blue-800 border-blue-200",
+				className: "bg-primary-light text-primary-dark border-primary/20",
 			};
 		case "PARTIAL_MATCH":
 			return {
@@ -616,14 +616,14 @@ function KanbanPipelineContent() {
 
 	if (!authLoading && !isStaff) {
 		return (
-			<div className="bg-white rounded-[24px] p-10 border border-[#EDEDED] max-w-xl">
-				<h1 className="text-2xl font-bold text-[#1A1A1A]">Access restricted</h1>
-				<p className="text-sm text-[#1A1A1A]/70 mt-2">
+			<div className="bg-white rounded-[24px] p-10 border border-primary/15 max-w-xl">
+				<h1 className="text-2xl font-bold text-primary-dark">Access restricted</h1>
+				<p className="text-sm text-primary-dark/70 mt-2">
 					The Kanban pipeline is available to HR recruiters and administrators only.
 				</p>
 				<Link
 					href="/dashboard"
-					className="inline-block mt-5 px-5 py-2.5 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black"
+					className="inline-block mt-5 px-5 py-2.5 rounded-[12px] primary-action text-sm font-semibold"
 				>
 					Back to dashboard
 				</Link>
@@ -668,7 +668,7 @@ function KanbanPipelineContent() {
 							aria-label="Filter by job posting"
 							value={selectedJobId !== null ? String(selectedJobId) : ""}
 							onChange={(e) => handleSelectJobFilter(e.target.value)}
-							className="h-10 max-w-xs rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
+							className="h-10 max-w-xs rounded-[12px] bg-white border border-primary/20 px-3 text-xs font-semibold text-primary-dark outline-none focus:border-primary"
 						>
 							<option value="">All job postings</option>
 							{jobs.map((job) => (
@@ -684,7 +684,7 @@ function KanbanPipelineContent() {
 							onChange={(e) =>
 								setBoardParam("recommendation", e.target.value === "ALL" ? "" : e.target.value)
 							}
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
+							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs font-semibold text-primary-dark outline-none focus:border-primary"
 						>
 							<option value="ALL">All AI ratings</option>
 							<option value="STRONG_MATCH">Strong match</option>
@@ -698,7 +698,7 @@ function KanbanPipelineContent() {
 							aria-label="Filter by application status"
 							value={searchParams.get("statusId") ?? ""}
 							onChange={(e) => setBoardParam("statusId", e.target.value)}
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
+							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs font-semibold text-primary-dark outline-none focus:border-primary"
 						>
 							<option value="">All statuses</option>
 							{statuses
@@ -715,7 +715,7 @@ function KanbanPipelineContent() {
 							onChange={(e) => setBoardParam("q", e.target.value)}
 							placeholder="Search job title or description..."
 							aria-label="Search applications by job"
-							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-xs outline-none focus:border-[#1A1A1A]"
+							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-primary/20 px-3.5 text-xs outline-none focus:border-primary"
 						/>
 
 						<input
@@ -725,13 +725,13 @@ function KanbanPipelineContent() {
 							onChange={(e) => setBoardParam("location", e.target.value)}
 							placeholder="Job location"
 							aria-label="Filter by job location"
-							className="h-10 w-36 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+							className="h-10 w-36 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 						/>
 						<select
 							value={searchParams.get("employmentType") ?? ""}
 							onChange={(e) => setBoardParam("employmentType", e.target.value)}
 							aria-label="Filter by employment type"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 						>
 							<option value="">All employment types</option>
 							{EMPLOYMENT_TYPES.map((type) => (
@@ -742,7 +742,7 @@ function KanbanPipelineContent() {
 							value={searchParams.get("workArrangement") ?? ""}
 							onChange={(e) => setBoardParam("workArrangement", e.target.value)}
 							aria-label="Filter by work arrangement"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 						>
 							<option value="">All arrangements</option>
 							{Object.entries(workArrangementLabels).map(([value, label]) => (
@@ -761,7 +761,7 @@ function KanbanPipelineContent() {
 							}}
 							placeholder="Min salary"
 							aria-label="Minimum job salary"
-							className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+							className="h-10 w-28 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
 						/>
 						<input
 							type="number"
@@ -775,7 +775,7 @@ function KanbanPipelineContent() {
 							}}
 							placeholder="Max salary"
 							aria-label="Maximum job salary"
-							className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+							className="h-10 w-28 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
 						/>
 
 						<input
@@ -784,7 +784,7 @@ function KanbanPipelineContent() {
 							onChange={(e) => setBoardParam("candidate", e.target.value)}
 							placeholder="Filter applicants on this page..."
 							aria-label="Filter applicants on the current page"
-							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-xs outline-none focus:border-[#1A1A1A]"
+							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-primary/20 px-3.5 text-xs outline-none focus:border-primary"
 						/>
 
 						<input
@@ -792,21 +792,21 @@ function KanbanPipelineContent() {
 							value={searchParams.get("dateFrom") ?? ""}
 							onChange={(e) => setBoardParam("dateFrom", e.target.value)}
 							aria-label="Applications from date"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+							className="h-10 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
 						/>
 						<input
 							type="date"
 							value={searchParams.get("dateTo") ?? ""}
 							onChange={(e) => setBoardParam("dateTo", e.target.value)}
 							aria-label="Applications through date"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
+							className="h-10 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
 						/>
 
 						<select
 							value={searchParams.get("sortBy") ?? "appliedAt"}
 							onChange={(e) => setBoardParam("sortBy", e.target.value)}
 							aria-label="Sort applications by"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 						>
 							<option value="appliedAt">Application date</option>
 							<option value="updatedAt">Last updated</option>
@@ -815,7 +815,7 @@ function KanbanPipelineContent() {
 							value={searchParams.get("order") ?? "desc"}
 							onChange={(e) => setBoardParam("order", e.target.value)}
 							aria-label="Sort direction"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
+							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
 						>
 							<option value="desc">Descending</option>
 							<option value="asc">Ascending</option>
@@ -824,7 +824,7 @@ function KanbanPipelineContent() {
 						<button
 							type="button"
 							onClick={handleResetFilters}
-							className="h-10 px-4 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
+							className="h-10 px-4 rounded-[12px] secondary-action text-xs font-semibold cursor-pointer"
 						>
 							Reset
 						</button>
@@ -832,7 +832,7 @@ function KanbanPipelineContent() {
 							type="button"
 							disabled={loading}
 							onClick={() => void loadBoard()}
-							className="h-10 px-4 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
+							className="h-10 px-4 rounded-[12px] secondary-action text-xs font-semibold cursor-pointer"
 						>
 							Refresh
 						</button>
@@ -867,9 +867,9 @@ function KanbanPipelineContent() {
 
 			<div className="flex-1 min-h-0 overflow-x-auto pb-2">
 				{loading ? (
-					<p className="text-[#1A1A1A]/70">Loading Kanban board...</p>
+					<p className="text-primary-dark/70">Loading Kanban board...</p>
 				) : boardColumns.length === 0 ? (
-					<p className="text-[#1A1A1A]/70">No pipeline stages configured.</p>
+					<p className="text-primary-dark/70">No pipeline stages configured.</p>
 				) : (
 					<div className="flex gap-4 h-full min-w-max items-stretch">
 						{boardColumns.map((column) => {
@@ -893,8 +893,8 @@ function KanbanPipelineContent() {
 									onDrop={(e) => handleColumnDrop(e, column)}
 									className={`w-[82vw] sm:w-80 shrink-0 rounded-[20px] p-4 flex flex-col min-h-0 border transition-colors ${
 										isDropTarget
-											? "bg-[#EDEDED] border-[#1A1A1A]"
-											: "bg-white border-[#D9D9D9]"
+											? "bg-primary-light border-primary"
+											: "bg-white border-primary/25"
 									}`}
 								>
 									<div className="flex items-center justify-between gap-2 px-1 mb-4">
@@ -903,14 +903,14 @@ function KanbanPipelineContent() {
 												{column.name}
 											</Tag>
 										</div>
-										<span className="text-xs font-bold text-[#1A1A1A]/60">
+										<span className="text-xs font-bold text-primary-dark/70">
 											{columnApps.length}
 										</span>
 									</div>
 
 									<div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
 										{columnApps.length === 0 ? (
-											<div className="rounded-[14px] bg-[#EDEDED] p-5 text-center text-xs text-[#1A1A1A]/45">
+											<div className="rounded-[14px] bg-primary-light p-5 text-center text-xs text-primary-dark/70">
 												No applications in this stage
 											</div>
 										) : (
@@ -935,7 +935,7 @@ function KanbanPipelineContent() {
 															setDraggingId(null);
 															setDragOverStatusId(null);
 														}}
-														className={`bg-[#EDEDED] rounded-[14px] p-5 flex flex-col gap-3 transition-opacity ${
+														className={`bg-primary-light hover:inset-ring hover:inset-ring-primary/30 rounded-[14px] p-5 flex flex-col gap-3 transition-opacity ${
 															draggingId === app.id ? "opacity-50" : ""
 														} cursor-grab active:cursor-grabbing`}
 													>
@@ -944,10 +944,10 @@ function KanbanPipelineContent() {
 															className="cursor-pointer"
 														>
 															<div className="flex items-start justify-between gap-2">
-																<p className="text-sm font-bold text-[#1A1A1A] truncate">
+																<p className="text-sm font-bold text-primary-dark truncate">
 																	{candidateLabel}
 																</p>
-																<span className="text-[11px] text-[#1A1A1A]/45 shrink-0">
+																<span className="text-[11px] text-primary-dark/70 shrink-0">
 																	#{app.id}
 																</span>
 															</div>
@@ -955,12 +955,12 @@ function KanbanPipelineContent() {
 																{app.status.name}
 															</Tag>
 															{candidate?.email && (
-																<p className="text-xs text-[#1A1A1A]/60 truncate">
+																<p className="text-xs text-primary-dark/70 truncate">
 																	{candidate.email}
 																</p>
 															)}
 															{selectedJobId === null && (
-																<p className="text-xs font-medium text-[#1A1A1A]/75 mt-1 truncate">
+																<p className="text-xs font-medium text-primary-dark/75 mt-1 truncate">
 																	{app.job.title}
 																</p>
 															)}
@@ -972,13 +972,13 @@ function KanbanPipelineContent() {
 															className="rounded-[10px] bg-white px-3 py-2 cursor-pointer"
 														>
 															{!ai ? (
-																<p className="text-xs text-[#1A1A1A]/55 font-medium">
+																<p className="text-xs text-primary-dark/70 font-medium">
 																	{app.resume ? "AI review not requested" : "No resume attached"}
 																</p>
 															) : ai.analysisStatus === "PENDING" ||
 															  ai.analysisStatus === "PROCESSING" ? (
-																<div className="flex items-center gap-2 text-xs text-indigo-700 font-medium">
-																	<span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+																<div className="flex items-center gap-2 text-xs text-primary font-medium">
+																	<span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
 																	AI analyzing resume...
 																</div>
 															) : ai.analysisStatus === "FAILED" ? (
@@ -987,7 +987,7 @@ function KanbanPipelineContent() {
 																</p>
 															) : (
 																<div className="flex flex-wrap items-center justify-between gap-1.5">
-																	<span className="text-xs font-bold text-[#1A1A1A]">
+																	<span className="text-xs font-bold text-primary-dark">
 																		AI Score: {score !== null ? `${score}%` : "—"}
 																	</span>
 																	{recBadge && (
@@ -1001,11 +1001,11 @@ function KanbanPipelineContent() {
 															)}
 														</div>
 
-														<div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F2F2F2]">
+														<div className="flex items-center justify-between gap-2 pt-1 border-t border-primary/15">
 															<button
 																type="button"
 																onClick={() => void openDrawer(app.id)}
-																className="text-xs font-semibold text-[#1A1A1A] hover:underline cursor-pointer"
+																className="text-xs font-semibold text-primary hover:underline cursor-pointer"
 															>
 																Details
 															</button>
@@ -1017,7 +1017,7 @@ function KanbanPipelineContent() {
 																onChange={(e) =>
 																	void performMove(app, Number(e.target.value))
 																}
-																className="text-[11px] rounded-[10px] border-2 border-[#1A1A1A] bg-transparent px-2 py-1 font-medium text-[#1A1A1A] outline-none cursor-pointer disabled:opacity-50"
+																className="text-[11px] rounded-[10px] border-2 border-primary bg-transparent px-2 py-1 font-medium text-primary-dark outline-none cursor-pointer disabled:opacity-50"
 															>
 																{movableColumns.map((status) => (
 																	<option key={status.id} value={status.id}>
@@ -1051,7 +1051,7 @@ function KanbanPipelineContent() {
 				createPortal(
 					<div
 						onClick={() => setDrawerDetail(null)}
-						className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs"
+						className="fixed inset-0 z-50 flex justify-end bg-primary-dark/40 backdrop-blur-xs"
 					>
 						<div
 							role="dialog"
@@ -1062,7 +1062,7 @@ function KanbanPipelineContent() {
 							<div className="flex items-start justify-between gap-4">
 								<div className="min-w-0">
 									<div className="flex flex-wrap items-center gap-2">
-										<h2 className="text-xl font-bold text-[#1A1A1A]">
+										<h2 className="text-xl font-bold text-primary-dark">
 											{profiles[drawerDetail.userId]
 												? userDisplayName(profiles[drawerDetail.userId])
 												: `Applicant ${drawerDetail.userId.slice(0, 8)}`}
@@ -1075,7 +1075,7 @@ function KanbanPipelineContent() {
 											{drawerDetail.status.name}
 										</span>
 									</div>
-									<p className="text-xs text-[#1A1A1A]/65 mt-1">
+									<p className="text-xs text-primary-dark/65 mt-1">
 										{drawerDetail.job.title} · Application #{drawerDetail.id} · Applied{" "}
 										{new Date(drawerDetail.appliedAt).toLocaleString()}
 									</p>
@@ -1085,27 +1085,27 @@ function KanbanPipelineContent() {
 									type="button"
 									onClick={() => setDrawerDetail(null)}
 									aria-label="Close drawer"
-									className="w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] shrink-0 cursor-pointer"
+									className="w-9 h-9 rounded-full secondary-action shrink-0 cursor-pointer"
 								>
 									✕
 								</button>
 							</div>
 
 							{drawerLoading && (
-								<p className="text-xs text-[#1A1A1A]/60">Refreshing details...</p>
+								<p className="text-xs text-primary-dark/70">Refreshing details...</p>
 							)}
 
 							{/* Candidate Info */}
-							<section className="p-4 rounded-[18px] bg-[#F6F6F6] space-y-1.5">
-								<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
+							<section className="p-4 rounded-[18px] bg-primary-light space-y-1.5">
+								<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
 									Candidate Profile
 								</h3>
 								{profiles[drawerDetail.userId] ? (
 									<>
-										<p className="text-sm font-semibold text-[#1A1A1A]">
+										<p className="text-sm font-semibold text-primary-dark">
 											{profiles[drawerDetail.userId].email}
 										</p>
-										<p className="text-xs text-[#1A1A1A]/70">
+										<p className="text-xs text-primary-dark/70">
 											{[
 												profiles[drawerDetail.userId].phone,
 												profiles[drawerDetail.userId].location,
@@ -1114,7 +1114,7 @@ function KanbanPipelineContent() {
 												.join(" · ") || "No phone or location listed"}
 										</p>
 										{profiles[drawerDetail.userId].bio && (
-											<p className="text-xs text-[#1A1A1A]/80 pt-1">
+											<p className="text-xs text-primary-dark/80 pt-1">
 												{profiles[drawerDetail.userId].bio}
 											</p>
 										)}
@@ -1130,7 +1130,7 @@ function KanbanPipelineContent() {
 															href={linkedin}
 															target="_blank"
 															rel="noopener noreferrer"
-															className="text-blue-700 hover:underline"
+															className="text-primary hover:underline"
 														>
 															LinkedIn ↗
 														</a>
@@ -1140,7 +1140,7 @@ function KanbanPipelineContent() {
 															href={github}
 															target="_blank"
 															rel="noopener noreferrer"
-															className="text-[#1A1A1A] hover:underline"
+															className="text-primary hover:underline"
 														>
 															GitHub ↗
 														</a>
@@ -1150,7 +1150,7 @@ function KanbanPipelineContent() {
 															href={portfolio}
 															target="_blank"
 															rel="noopener noreferrer"
-															className="text-emerald-700 hover:underline"
+															className="text-primary hover:underline"
 														>
 															Portfolio ↗
 														</a>
@@ -1160,14 +1160,14 @@ function KanbanPipelineContent() {
 										})()}
 									</>
 								) : (
-									<p className="text-xs text-[#1A1A1A]/65">
+									<p className="text-xs text-primary-dark/65">
 										User ID: {drawerDetail.userId}
 									</p>
 								)}
 							</section>
 
 							{/* AI Evaluation */}
-							<section className="p-5 rounded-[18px] bg-[#F6F6F6] border border-[#EAEAEA] space-y-3">
+							<section className="p-5 rounded-[18px] bg-primary-light border border-primary/15 space-y-3">
 								{(() => {
 									const ai = drawerDetail.aiAnalyses?.[0];
 									const hasResume = Boolean(drawerDetail.resume);
@@ -1179,7 +1179,7 @@ function KanbanPipelineContent() {
 									return (
 										<>
 											<div className="flex items-center justify-between gap-2">
-												<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
+												<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
 													AI Resume Evaluation
 												</h3>
 												{hasResume && !isRunning && !ai && (
@@ -1187,7 +1187,7 @@ function KanbanPipelineContent() {
 														type="button"
 														disabled={isBusy}
 														onClick={() => void handleRunAiAnalysis(drawerDetail.id, false)}
-														className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+														className="px-3 py-1.5 rounded-[10px] primary-action text-xs font-semibold cursor-pointer"
 													>
 														{isBusy ? "Starting..." : "Run AI analysis"}
 													</button>
@@ -1197,7 +1197,7 @@ function KanbanPipelineContent() {
 														type="button"
 														disabled={isBusy}
 														onClick={() => void handleRunAiAnalysis(drawerDetail.id, true)}
-														className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+														className="px-3 py-1.5 rounded-[10px] primary-action text-xs font-semibold cursor-pointer"
 													>
 														{isBusy ? "Starting..." : "Retry AI analysis"}
 													</button>
@@ -1207,7 +1207,7 @@ function KanbanPipelineContent() {
 														type="button"
 														disabled={isBusy}
 														onClick={() => void handleRunAiAnalysis(drawerDetail.id, true)}
-														className="px-3 py-1 rounded-[10px] bg-white border border-[#DEDEDE] hover:bg-[#EDEDED] text-xs font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
+														className="px-3 py-1 rounded-[10px] bg-white border border-primary/25 hover:bg-primary-light text-xs font-semibold text-primary disabled:opacity-50 cursor-pointer"
 													>
 														{isBusy ? "Starting..." : "Re-analyze"}
 													</button>
@@ -1215,14 +1215,14 @@ function KanbanPipelineContent() {
 											</div>
 
 											{!ai ? (
-												<p className="text-sm text-[#1A1A1A]/65">
+												<p className="text-sm text-primary-dark/65">
 													{hasResume
 														? "No AI review has been requested yet. Click \"Run AI analysis\" to evaluate this resume against the job requirements."
 														: "No resume is attached to this application (removed by candidate)."}
 												</p>
 											) : isRunning ? (
-												<div className="flex items-center gap-2 text-sm text-indigo-700 font-medium">
-													<span className="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse" />
+												<div className="flex items-center gap-2 text-sm text-primary font-medium">
+													<span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse" />
 													Evaluation is currently {ai.analysisStatus.toLowerCase()}...
 												</div>
 											) : ai.analysisStatus === "FAILED" ? (
@@ -1237,10 +1237,10 @@ function KanbanPipelineContent() {
 														<>
 															<div className="flex flex-wrap items-center justify-between gap-2">
 																<div>
-																	<span className="text-2xl font-bold text-[#1A1A1A]">
+																	<span className="text-2xl font-bold text-primary-dark">
 																		{score !== null ? `${score}%` : "N/A"}
 																	</span>
-																	<span className="text-xs text-[#1A1A1A]/60 ml-2">
+																	<span className="text-xs text-primary-dark/70 ml-2">
 																		match score
 																	</span>
 																</div>
@@ -1254,9 +1254,9 @@ function KanbanPipelineContent() {
 															</div>
 
 															{score !== null && (
-																<div className="w-full h-2 rounded-full bg-[#E2E2E2] overflow-hidden">
+																<div className="w-full h-2 rounded-full bg-primary/15 overflow-hidden">
 																	<div
-																		className="h-full bg-[#1A1A1A] rounded-full transition-all"
+																		className="h-full bg-primary rounded-full transition-all"
 																		style={{
 																			width: `${Math.min(100, Math.max(0, score))}%`,
 																		}}
@@ -1265,14 +1265,14 @@ function KanbanPipelineContent() {
 															)}
 
 															{ai.summary && (
-																<p className="text-sm text-[#1A1A1A]/85 leading-relaxed">
+																<p className="text-sm text-primary-dark/85 leading-relaxed">
 																	{ai.summary}
 																</p>
 															)}
 
 															{ai.skillMatches && ai.skillMatches.length > 0 && (
 																<div className="pt-1">
-																	<p className="text-[11px] font-semibold uppercase tracking-wide text-[#1A1A1A]/55 mb-2">
+																	<p className="text-[11px] font-semibold uppercase tracking-wide text-primary-dark/70 mb-2">
 																		Skill Matches
 																	</p>
 																	<div className="flex flex-wrap gap-1.5">
@@ -1304,15 +1304,15 @@ function KanbanPipelineContent() {
 							{/* Resume & Cover Letter */}
 							<section className="space-y-3">
 								{drawerDetail.resume && (
-									<div className="p-4 rounded-[16px] bg-[#F6F6F6] flex flex-wrap items-center justify-between gap-3">
+									<div className="p-4 rounded-[16px] bg-primary-light flex flex-wrap items-center justify-between gap-3">
 										<div className="min-w-0">
-											<p className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
+											<p className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
 												Resume
 											</p>
-											<p className="text-sm font-medium text-[#1A1A1A] mt-1 break-all">
+											<p className="text-sm font-medium text-primary-dark mt-1 break-all">
 												{drawerDetail.resume.originalFilename}
 											</p>
-											<p className="text-xs text-[#1A1A1A]/55">
+											<p className="text-xs text-primary-dark/70">
 												Uploaded{" "}
 												{new Date(drawerDetail.resume.uploadedAt).toLocaleString()}
 											</p>
@@ -1336,7 +1336,7 @@ function KanbanPipelineContent() {
 														})
 													);
 												}}
-												className="px-3 py-1.5 rounded-[10px] bg-white border border-[#DEDEDE] hover:bg-[#EDEDED] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
+												className="px-3 py-1.5 rounded-[10px] bg-white border border-primary/25 hover:bg-primary-light text-xs font-semibold text-primary cursor-pointer"
 											>
 												View PDF
 											</button>
@@ -1358,7 +1358,7 @@ function KanbanPipelineContent() {
 														})
 													);
 												}}
-												className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold cursor-pointer"
+												className="px-3 py-1.5 rounded-[10px] primary-action text-xs font-semibold cursor-pointer"
 											>
 												Download
 											</button>
@@ -1368,10 +1368,10 @@ function KanbanPipelineContent() {
 
 								{drawerDetail.coverLetter && (
 									<div>
-										<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60 mb-1.5">
+										<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
 											Cover Letter
 										</h3>
-										<p className="text-sm text-[#1A1A1A]/85 whitespace-pre-line p-4 rounded-[16px] bg-[#F6F6F6]">
+										<p className="text-sm text-primary-dark/85 whitespace-pre-line p-4 rounded-[16px] bg-primary-light">
 											{drawerDetail.coverLetter}
 										</p>
 									</div>
@@ -1382,9 +1382,9 @@ function KanbanPipelineContent() {
 							{drawerDetail.status.name !== "Withdrawn" && (
 								<form
 									onSubmit={handleDrawerMoveSubmit}
-									className="p-4 rounded-[18px] bg-[#F6F6F6] space-y-3"
+									className="p-4 rounded-[18px] bg-primary-light space-y-3"
 								>
-									<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
+									<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
 										Move Stage & Add Note
 									</h3>
 									<div className="flex flex-wrap gap-2">
@@ -1397,7 +1397,7 @@ function KanbanPipelineContent() {
 											onChange={(e) =>
 												setDrawerTargetStatusId(Number(e.target.value))
 											}
-											className="flex-1 h-10 rounded-[10px] bg-white border border-[#DEDEDE] px-3 text-sm outline-none"
+											className="flex-1 h-10 rounded-[10px] bg-white border border-primary/25 px-3 text-sm outline-none"
 										>
 											{movableColumns.map((col) => (
 												<option key={col.id} value={col.id}>
@@ -1412,7 +1412,7 @@ function KanbanPipelineContent() {
 												drawerTargetStatusId === "" ||
 												drawerTargetStatusId === drawerDetail.statusId
 											}
-											className="px-4 h-10 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+											className="px-4 h-10 rounded-[10px] primary-action text-xs font-semibold cursor-pointer"
 										>
 											{movingId === drawerDetail.id ? "Moving..." : "Move stage"}
 										</button>
@@ -1423,20 +1423,20 @@ function KanbanPipelineContent() {
 										value={drawerComment}
 										onChange={(e) => setDrawerComment(e.target.value)}
 										placeholder="Optional internal recruiter comment (visible to staff only)..."
-										className="w-full rounded-[10px] bg-white border border-[#DEDEDE] p-2.5 text-xs outline-none focus:border-[#1A1A1A]"
+										className="w-full rounded-[10px] bg-white border border-primary/25 p-2.5 text-xs outline-none focus:border-primary"
 									/>
 								</form>
 							)}
 
 							{/* History Timeline */}
 							<section>
-								<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60 mb-3">
+								<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-3">
 									Status History
 								</h3>
 								{drawerDetail.history.length === 0 ? (
-									<p className="text-xs text-[#1A1A1A]/60">No history recorded yet.</p>
+									<p className="text-xs text-primary-dark/70">No history recorded yet.</p>
 								) : (
-									<ol className="space-y-3 border-l-2 border-[#EDEDED] pl-4">
+									<ol className="space-y-3 border-l-2 border-primary/15 pl-4">
 										{drawerDetail.history.map((entry) => {
 											const fromName =
 												entry.fromStatusId !== null
@@ -1454,16 +1454,16 @@ function KanbanPipelineContent() {
 
 											return (
 												<li key={entry.id} className="relative">
-													<span className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#1A1A1A]" />
-													<p className="text-sm font-semibold text-[#1A1A1A]">
+													<span className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-primary" />
+													<p className="text-sm font-semibold text-primary-dark">
 														{fromName ? `${fromName} → ${toName}` : `Applied (${toName})`}
 													</p>
-													<p className="text-xs text-[#1A1A1A]/55">
+													<p className="text-xs text-primary-dark/70">
 														{new Date(entry.changedAt).toLocaleString()}
 														{actor ? ` · by ${actor}` : ""}
 													</p>
 													{entry.comment && (
-														<p className="text-xs text-[#1A1A1A]/80 mt-1 p-2.5 rounded-[10px] bg-[#F6F6F6]">
+														<p className="text-xs text-primary-dark/80 mt-1 p-2.5 rounded-[10px] bg-primary-light">
 															{entry.comment}
 														</p>
 													)}
@@ -1483,7 +1483,7 @@ function KanbanPipelineContent() {
 
 export default function ApplicationsPipelinePage() {
 	return (
-		<Suspense fallback={<p className="text-[#1A1A1A]/70">Loading pipeline...</p>}>
+		<Suspense fallback={<p className="text-primary-dark/70">Loading pipeline...</p>}>
 			<KanbanPipelineContent />
 		</Suspense>
 	);

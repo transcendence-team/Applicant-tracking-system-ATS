@@ -1,12 +1,21 @@
 import Tag from "@/components/ui/Tag";
 import { formatEmploymentType, workArrangementLabels, formatSalary, type Job } from "@/utils/jobs";
 
-export default function JobCard({ job, onSelect }: { job: Job; onSelect: (job: Job) => void }) {
+type JobCardProps = {
+	job: Job;
+	selected: boolean;
+	onSelect: (job: Job) => void;
+};
+
+export default function JobCard({ job, selected, onSelect }: JobCardProps) {
 	return (
-		<div className="w-full p-5 rounded-[20px] bg-[#EDEDED] flex flex-col gap-3">
+		<div
+			data-selected={selected}
+			className="w-full p-5 rounded-[20px] bg-white inset-ring inset-ring-primary/20 transition-colors hover:bg-primary-light focus-within:bg-primary-light data-[selected=true]:bg-primary-light flex flex-col gap-3"
+		>
 			<div className="min-w-0">
 				<h3 className="text-xl font-semibold truncate">{job.title}</h3>
-				<p className="text-xs text-[#1A1A1A]/70 truncate">
+				<p className="text-xs text-primary-dark/75 truncate">
 					{job.location}
 				</p>
 			</div>
@@ -22,7 +31,7 @@ export default function JobCard({ job, onSelect }: { job: Job; onSelect: (job: J
 				<span className="text-xs font-light">{formatSalary(job.salaryMin, job.salaryMax)}</span>
 				<button
 					onClick={() => onSelect(job)}
-					className="px-4 py-1 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-medium hover:bg-black cursor-pointer"
+					className="px-4 py-1 rounded-[10px] primary-action text-xs font-medium cursor-pointer"
 				>
 					view more
 				</button>
