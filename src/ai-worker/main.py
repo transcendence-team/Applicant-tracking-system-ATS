@@ -6,14 +6,16 @@ import os
 from pathlib import Path
 import time
 import traceback
+from typing import Any
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
 from openai import RateLimitError
 from prometheus_client import Counter, Histogram
 from prometheus_fastapi_instrumentator import Instrumentator
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pdfExtractor import extractPdf
 from aiEvaluation import close_cloud_client, evaluate_candidate, get_cloud_client, get_llm_model
+from jobDraft import extract_job_draft_fields, open_job_description_stream
 from prompts import HR_ASSISTANT_SYSTEM_PROMPT
 
 
@@ -125,6 +127,88 @@ async def generate_stream(data: GenerationRequest):
                         yield "data: " + json.dumps({"token": token}) + "\n\n"
             yield "data: [DONE]\n\n"
         except Exception:
+            yield 'data: {"error":"AI_STREAM_FAILED"}\n\n'
+        finally:
+            stream_semaphore.release()
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+class JobDraftRequest(BaseModel):
+    prompt: str
+    current_job: dict[str, Any] | None = None
+    available_skills: list[str] = Field(default_factory=list)
+
+
+@app.post("/generate/job-draft/stream")
+async def generate_job_draft_stream(data: JobDraftRequest):
+    if not data.prompt.strip() or len(data.prompt) > 4000 or "\x00" in data.prompt:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "INVALID_PROMPT",
+                "message": "Prompt must contain between 1 and 4000 characters without null bytes.",
+            },
+        )
+    try:
+        await asyncio.wait_for(stream_semaphore.acquire(), QUEUE_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        return busy_response()
+    try:
+        extracted = await extract_job_draft_fields(
+            prompt=data.prompt,
+            current_job=data.current_job,
+            available_skills=data.available_skills,
+        )
+    except RateLimitError:
+        stream_semaphore.release()
+        return JSONResponse(
+            status_code=429,
+            content={
+                "error": "RATE_LIMIT_EXCEEDED",
+                "message": "AI provider rate limit exceeded. Try again later.",
+            },
+        )
+    except Exception:
+        stream_semaphore.release()
+        traceback.print_exc()
+        return JSONResponse(
+            status_code=502,
+            content={
+                "error": "AI_UNAVAILABLE",
+                "message": "AI generation is currently unavailable.",
+            },
+        )
+
+    async def events():
+        try:
+            fields_event = {
+                "type": "fields",
+                "fields": extracted.to_frontend_fields(),
+                "shouldGenerateDescription": extracted.should_generate_description,
+                "note": extracted.note,
+            }
+            yield "data: " + json.dumps(fields_event) + "\n\n"
+
+            if extracted.should_generate_description:
+                stream = await open_job_description_stream(
+                    prompt=data.prompt,
+                    current_job=data.current_job,
+                    extracted=extracted,
+                )
+                async with stream:
+                    async for chunk in stream:
+                        token = chunk.choices[0].delta.content if chunk.choices else None
+                        if token:
+                            yield "data: " + json.dumps({"type": "description_token", "token": token}) + "\n\n"
+            yield "data: [DONE]\n\n"
+        except RateLimitError:
+            yield "data: " + json.dumps({
+                "error": "RATE_LIMIT_EXCEEDED",
+                "message": "AI provider rate limit exceeded. Try again later.",
+            }) + "\n\n"
+        except Exception:
+            traceback.print_exc()
             yield 'data: {"error":"AI_STREAM_FAILED"}\n\n'
         finally:
             stream_semaphore.release()

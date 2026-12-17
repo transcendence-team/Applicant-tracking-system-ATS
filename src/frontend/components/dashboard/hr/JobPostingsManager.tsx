@@ -8,7 +8,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type JobStatus } from "@/hooks/useSocket";
 import { ApiError } from "@/utils/api";
 import Pagination from "@/components/ui/Pagination";
-import AiDescriptionAssistant from "@/components/dashboard/hr/AiDescriptionAssistant";
+import AiJobAssistant, {
+	type JobDraftFieldsPayload,
+	type JobDraftSuggestedSkill,
+} from "@/components/dashboard/hr/AiJobAssistant";
 import { buildCleanSearchParams, sanitizeSalaryInput } from "@/utils/pagination";
 import {
 	addJobSkill,
@@ -143,6 +146,9 @@ export default function ManageJobsPage() {
 	const [form, setForm] = useState<JobFormState>(EMPTY_FORM);
 	const [formError, setFormError] = useState("");
 	const [saving, setSaving] = useState(false);
+	const [aiPromptOpen, setAiPromptOpen] = useState(false);
+	const [aiBusy, setAiBusy] = useState(false);
+	const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
 
 	const [skillCatalog, setSkillCatalog] = useState<Skill[]>([]);
 	const [jobSkills, setJobSkills] = useState<JobSkill[]>([]);
@@ -252,11 +258,11 @@ export default function ManageJobsPage() {
 	useEffect(() => {
 		if (!modalOpen) return;
 		function onKeyDown(e: KeyboardEvent) {
-			if (e.key === "Escape" && !saving) setModalOpen(false);
+			if (e.key === "Escape" && !saving && !aiPromptOpen) setModalOpen(false);
 		}
 		document.addEventListener("keydown", onKeyDown);
 		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [modalOpen, saving]);
+	}, [modalOpen, saving, aiPromptOpen]);
 
 	async function loadSkillCatalog(): Promise<void> {
 		try {
@@ -271,6 +277,8 @@ export default function ManageJobsPage() {
 		setEditingJob(null);
 		setForm(EMPTY_FORM);
 		setFormError("");
+		setAiPromptOpen(false);
+		setAiBusy(false);
 		setJobSkills([]);
 		setSelectedSkillId("");
 		setSelectedSkillRequired(true);
@@ -284,6 +292,8 @@ export default function ManageJobsPage() {
 		setEditingJob(job);
 		setForm(formFromJob(job));
 		setFormError("");
+		setAiPromptOpen(false);
+		setAiBusy(false);
 		setJobSkills([]);
 		setSelectedSkillId("");
 		setSelectedSkillRequired(true);
@@ -295,6 +305,188 @@ export default function ManageJobsPage() {
 			.then(([, attached]) => setJobSkills(attached))
 			.finally(() => setSkillsLoading(false));
 	}
+
+	async function applyAiSuggestedSkills(suggested: JobDraftSuggestedSkill[]): Promise<number> {
+		let catalog = skillCatalog;
+		if (catalog.length === 0) {
+			try {
+				catalog = await getSkills();
+				setSkillCatalog(catalog);
+			} catch {
+				return 0;
+			}
+		}
+
+		const catalogMap = new Map<string, Skill>();
+		for (const item of catalog) {
+			catalogMap.set(item.name.trim().toLowerCase(), item);
+		}
+
+		const attachedIds = new Set<number>(jobSkills.map((item) => item.skillId));
+		const attachedNames = new Set<string>(
+			jobSkills.map((item) => item.skill.name.trim().toLowerCase()),
+		);
+		let addedCount = 0;
+		let refreshedCatalog = false;
+
+		for (const entry of suggested) {
+			const cleanName = entry.name.trim().slice(0, 100);
+			if (!cleanName) continue;
+			const key = cleanName.toLowerCase();
+			if (attachedNames.has(key)) continue;
+
+			let skill = catalogMap.get(key);
+			if (!skill) {
+				try {
+					const created = await createSkill(cleanName);
+					skill = created;
+					catalogMap.set(created.name.trim().toLowerCase(), created);
+					setSkillCatalog((prev) =>
+						prev.some((s) => s.id === created.id)
+							? prev
+							: [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+					);
+				} catch (err) {
+					if (err instanceof ApiError && err.code === "SKILL_EXISTS" && !refreshedCatalog) {
+						refreshedCatalog = true;
+						try {
+							const latest = await getSkills();
+							setSkillCatalog(latest);
+							for (const s of latest) catalogMap.set(s.name.trim().toLowerCase(), s);
+							skill = catalogMap.get(key);
+						} catch {
+							skill = undefined;
+						}
+					}
+				}
+			}
+
+			if (!skill || attachedIds.has(skill.id)) continue;
+
+			if (editingJob) {
+				try {
+					const added = await addJobSkill(editingJob.id, {
+						skillId: skill.id,
+						isRequired: Boolean(entry.isRequired),
+					});
+					attachedIds.add(skill.id);
+					attachedNames.add(key);
+					setJobSkills((prev) =>
+						prev.some((item) => item.skillId === added.skillId) ? prev : [...prev, added],
+					);
+					addedCount += 1;
+				} catch {
+					// Best-effort: skip skill if attachment fails
+				}
+			} else {
+				const resolvedSkill = skill;
+				attachedIds.add(resolvedSkill.id);
+				attachedNames.add(key);
+				setJobSkills((prev) =>
+					prev.some((item) => item.skillId === resolvedSkill.id)
+						? prev
+						: [
+								...prev,
+								{
+									jobId: 0,
+									skillId: resolvedSkill.id,
+									isRequired: Boolean(entry.isRequired),
+									importance: null,
+									skill: resolvedSkill,
+								},
+							],
+				);
+				addedCount += 1;
+			}
+		}
+
+		return addedCount;
+	}
+
+	async function handleApplyAiFields(fields: JobDraftFieldsPayload): Promise<string[]> {
+		const applied: string[] = [];
+		const patch: Partial<JobFormState> = {};
+
+		if (typeof fields.title === "string" && fields.title.trim()) {
+			patch.title = fields.title.trim().slice(0, 250);
+			applied.push("Title");
+		}
+		if (typeof fields.location === "string" && fields.location.trim()) {
+			patch.location = fields.location.trim().slice(0, 250);
+			applied.push("Location");
+		}
+		if (fields.employmentType && EMPLOYMENT_TYPES.includes(fields.employmentType)) {
+			patch.employmentType = fields.employmentType;
+			applied.push("Employment type");
+		}
+		if (
+			fields.workArrangement === "ON_SITE" ||
+			fields.workArrangement === "HYBRID" ||
+			fields.workArrangement === "REMOTE"
+		) {
+			patch.workArrangement = fields.workArrangement;
+			applied.push("Work arrangement");
+		}
+
+		const validSalaryMin =
+			typeof fields.salaryMin === "number" &&
+			Number.isInteger(fields.salaryMin) &&
+			fields.salaryMin >= 0 &&
+			fields.salaryMin <= MAX_SALARY_INT
+				? fields.salaryMin
+				: null;
+		const validSalaryMax =
+			typeof fields.salaryMax === "number" &&
+			Number.isInteger(fields.salaryMax) &&
+			fields.salaryMax >= 0 &&
+			fields.salaryMax <= MAX_SALARY_INT
+				? fields.salaryMax
+				: null;
+
+		if (validSalaryMin !== null || validSalaryMax !== null) {
+			if (validSalaryMin === null || validSalaryMax === null || validSalaryMin <= validSalaryMax) {
+				if (validSalaryMin !== null) patch.salaryMin = String(validSalaryMin);
+				if (validSalaryMax !== null) patch.salaryMax = String(validSalaryMax);
+				applied.push("Salary");
+			}
+		}
+
+		if (typeof fields.deadline === "string" && fields.deadline.trim()) {
+			const rawDeadline = fields.deadline.trim();
+			const formatted = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(rawDeadline)
+				? rawDeadline
+				: isoToDatetimeLocal(rawDeadline);
+			if (formatted) {
+				patch.deadline = formatted;
+				applied.push("Deadline");
+			}
+		}
+
+		if (Object.keys(patch).length > 0) {
+			setForm((prev) => ({ ...prev, ...patch }));
+		}
+
+		if (Array.isArray(fields.skills) && fields.skills.length > 0) {
+			const addedSkills = await applyAiSuggestedSkills(fields.skills);
+			if (addedSkills > 0) {
+				applied.push(`${addedSkills} skill${addedSkills === 1 ? "" : "s"}`);
+			}
+		}
+
+		return applied;
+	}
+
+	const handleAiDescriptionChunk = useCallback((token: string, isFirst: boolean) => {
+		setForm((prev) => ({
+			...prev,
+			description: isFirst ? token : prev.description + token,
+		}));
+		requestAnimationFrame(() => {
+			if (descriptionRef.current) {
+				descriptionRef.current.scrollTop = descriptionRef.current.scrollHeight;
+			}
+		});
+	}, []);
 
 	async function handleAttachSelectedSkill() {
 		const skillId = Number(selectedSkillId);
@@ -1103,8 +1295,10 @@ export default function ManageJobsPage() {
 										Description
 									</label>
 									<textarea
+										ref={descriptionRef}
 										rows={5}
 										value={form.description}
+										readOnly={aiBusy}
 										onChange={(e) =>
 											setForm((prev) => ({
 												...prev,
@@ -1112,18 +1306,26 @@ export default function ManageJobsPage() {
 											}))
 										}
 										placeholder="Role responsibilities, requirements, and perks..."
-										className="w-full rounded-[12px] border border-[#DEDEDE] p-3.5 text-sm outline-none focus:border-[#1A1A1A]"
+										className="w-full rounded-[12px] border border-[#DEDEDE] p-3.5 text-sm outline-none focus:border-[#1A1A1A] read-only:bg-[#FAFAFA]"
 									/>
-									<AiDescriptionAssistant
-										title={form.title}
-										location={form.location}
-										employmentType={
-											form.employmentType ? formatEmploymentType(form.employmentType) : ""
-										}
-										workArrangement={workArrangementLabels[form.workArrangement]}
-										onUse={(description) =>
-											setForm((prev) => ({ ...prev, description }))
-										}
+									<AiJobAssistant
+										currentJob={{
+											title: form.title,
+											description: form.description,
+											location: form.location,
+											employmentType: form.employmentType,
+											workArrangement: form.workArrangement,
+											salaryMin: form.salaryMin,
+											salaryMax: form.salaryMax,
+											deadline: form.deadline,
+											skills: jobSkills.map((item) => item.skill.name),
+										}}
+										availableSkills={skillCatalog.map((skill) => skill.name)}
+										disabled={saving}
+										onApplyFields={handleApplyAiFields}
+										onDescriptionChunk={handleAiDescriptionChunk}
+										onPromptWindowChange={setAiPromptOpen}
+										onBusyChange={setAiBusy}
 									/>
 								</div>
 
@@ -1237,7 +1439,7 @@ export default function ManageJobsPage() {
 									</button>
 									<button
 										type="submit"
-										disabled={saving}
+										disabled={saving || aiBusy}
 										className="px-6 py-2.5 rounded-[12px] bg-[#1A1A1A] hover:bg-black text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
 									>
 										{saving
