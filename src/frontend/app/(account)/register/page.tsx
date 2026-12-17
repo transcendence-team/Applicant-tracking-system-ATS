@@ -1,5 +1,5 @@
 "use client";
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import LegalLinks from "@/components/legal/LegalLinks";
@@ -38,13 +38,23 @@ export default function Register() {
 		}
 	}
 
+	useEffect(() => {
+		function handlePageShow(event: PageTransitionEvent) {
+			if (event.persisted) {
+				setLoading(false);
+			}
+		}
+		window.addEventListener("pageshow", handlePageShow);
+		return () => window.removeEventListener("pageshow", handlePageShow);
+	}, []);
+
 	async function Handle42Login() {
 		setLoading(true);
 		setError("");
 
 		try {
 			const res = await fetch("/api/auth/oauth/42");
-			const data = await res.json();
+			const data = await res.json().catch(() => null);
 
 			if (!res.ok || !data?.url) {
 				setError(data?.message ?? "Could not start 42 login");
