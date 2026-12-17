@@ -14,12 +14,19 @@ import { errorHandler } from '../src/middleware/errorHandler.js';
 import { prisma } from '../src/prisma.js';
 import { deleteInternalUser } from '../src/routes/internalUsers.js';
 import { closeWebSocket, initWebSocket } from '../src/websocket/index.js';
+import type { ApplicationDeletedPayload } from '../src/websocket/types.js';
+
+function restoreEnv(key: string, previous: string | undefined) {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+}
 
 const app = express();
 app.delete('/internal/users/:userId', deleteInternalUser);
 app.use(errorHandler);
 const server = createServer(app);
 const secret = randomUUID();
+const previousSecret = process.env.INTERNAL_API_SECRET;
 let url: string;
 
 before(async () => {
@@ -31,6 +38,7 @@ before(async () => {
 });
 
 after(async () => {
+    restoreEnv('INTERNAL_API_SECRET', previousSecret);
     await closeWebSocket();
     await prisma.$disconnect();
 });
@@ -68,7 +76,11 @@ test('HR deletion preserves jobs and applicant history, then applicant cleanup c
     const other = randomUUID();
     const skillName = randomUUID();
     const root = await mkdtemp(join(tmpdir(), 'ats-cleanup-'));
-    t.after(() => rm(root, { recursive: true, force: true }));
+    const previousUploadDir = process.env.RESUME_UPLOAD_DIR;
+    t.after(async () => {
+        restoreEnv('RESUME_UPLOAD_DIR', previousUploadDir);
+        await rm(root, { recursive: true, force: true });
+    });
     process.env.RESUME_UPLOAD_DIR = root;
     await mkdir(join(root, 'avatars'));
     await writeFile(join(root, 'avatars', userId), 'avatar');
@@ -118,22 +130,36 @@ test('HR deletion preserves jobs and applicant history, then applicant cleanup c
     assert.equal((await prisma.activityEvent.findUniqueOrThrow({ where: { id: event.id } })).userId, null);
 
     const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const previousPublicKey = process.env.JWT_PUBLIC_KEY;
+    t.after(() => restoreEnv('JWT_PUBLIC_KEY', previousPublicKey));
     process.env.JWT_PUBLIC_KEY = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
     const token = jwt.sign({ sub: userId, role: 'ROLE_APPLICANT', email: 'a@example.org' },
         keys.privateKey, { algorithm: 'RS256', expiresIn: '1h' });
+    const staffToken = jwt.sign({ sub: other, role: 'ROLE_HR', email: 'hr@example.org' },
+        keys.privateKey, { algorithm: 'RS256', expiresIn: '1h' });
     const socket = io(url, { path: '/api/ats/ws', auth: { token }, reconnection: false });
-    t.after(() => { socket.close(); });
-    await new Promise<void>((resolve, reject) => {
-        socket.once('connect', resolve);
-        socket.once('connect_error', reject);
+    const staffSocket = io(url, { path: '/api/ats/ws', auth: { token: staffToken }, reconnection: false });
+    t.after(() => {
+        socket.close();
+        staffSocket.close();
     });
+    await Promise.all([socket, staffSocket].map(client => new Promise<void>((resolve, reject) => {
+        client.once('connect', resolve);
+        client.once('connect_error', reject);
+    })));
     const disconnected = new Promise<string>(resolve => socket.once('disconnect', resolve));
+    const appDeleted = new Promise<ApplicationDeletedPayload>(resolve => staffSocket.once('application:deleted', resolve));
     const first = await remove(userId.toUpperCase(), secret);
     assert.equal(first.status, 200);
     assert.deepEqual(first.body.deleted, {
         applications: 1, resumes: 3, notifications: 1, jobRecruiters: 0, gdprRequests: 1,
     });
     assert.equal(await disconnected, 'io server disconnect');
+    const deletedEvent = await appDeleted;
+    assert.equal(deletedEvent.applicationId, application.id);
+    assert.equal(deletedEvent.jobId, job.id);
+    assert.equal(deletedEvent.userId, userId.toLowerCase());
+    assert.equal(typeof deletedEvent.deletedAt, 'string');
     assert.deepEqual(await readdir(root), ['avatars']);
     assert.deepEqual(await readdir(join(root, 'avatars')), []);
     assert.equal(await prisma.applicationStatusHistory.count({ where }), 0);
