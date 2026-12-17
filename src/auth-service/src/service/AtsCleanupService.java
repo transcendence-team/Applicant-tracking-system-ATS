@@ -35,9 +35,10 @@ public class AtsCleanupService {
             );
         }
 
+        String baseUrl = atsApiUrl.replaceAll("/+$", "");
         try {
             restClient.delete()
-                    .uri(atsApiUrl + "/internal/users/{userId}", userId)
+                    .uri(baseUrl + "/internal/users/{userId}", userId)
                     .header(INTERNAL_SECRET_HEADER, internalApiSecret)
                     .retrieve()
                     .toBodilessEntity();
