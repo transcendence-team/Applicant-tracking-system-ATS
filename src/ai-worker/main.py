@@ -1,5 +1,6 @@
 import asyncio
 import json
+import math
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ from prometheus_client import Counter, Histogram
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel
 from pdfExtractor import extractPdf
-from aiEvaluation import close_cloud_client, evaluate_candidate, get_cloud_client
+from aiEvaluation import close_cloud_client, evaluate_candidate, get_cloud_client, get_llm_model
 from prompts import HR_ASSISTANT_SYSTEM_PROMPT
 
 
@@ -36,7 +37,7 @@ AI_EVALUATIONS_TOTAL = Counter(
     "Total candidate resume evaluations processed by outcome",
     ["status"],
 )
-for _eval_status in ("completed", "failed", "invalid_path", "empty_resume", "not_found"):
+for _eval_status in ("completed", "failed", "invalid_path", "empty_resume", "not_found", "busy"):
     AI_EVALUATIONS_TOTAL.labels(status=_eval_status)
 AI_EVALUATION_DURATION = Histogram(
     "ai_evaluation_duration_seconds",
@@ -48,6 +49,19 @@ MAX_CONCURRENT_EVALUATIONS = int(os.getenv("MAX_CONCURRENT_EVALUATIONS", "10"))
 evaluation_semaphore = asyncio.Semaphore(MAX_CONCURRENT_EVALUATIONS)
 MAX_CONCURRENT_STREAMS = int(os.getenv("MAX_CONCURRENT_STREAMS", "10"))
 stream_semaphore = asyncio.Semaphore(MAX_CONCURRENT_STREAMS)
+# Max seconds a request may wait for a free slot before being rejected with 429.
+QUEUE_TIMEOUT_SECONDS = float(os.getenv("QUEUE_TIMEOUT_SECONDS", "15"))
+
+
+def busy_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        headers={"Retry-After": str(max(1, math.ceil(QUEUE_TIMEOUT_SECONDS)))},
+        content={
+            "error": "AI_WORKER_BUSY",
+            "message": "AI worker is at capacity. Try again shortly.",
+        },
+    )
 
 
 @app.get("/health")
@@ -69,10 +83,13 @@ async def generate_stream(data: GenerationRequest):
                 "message": "Prompt must contain between 1 and 4000 characters without null bytes.",
             },
         )
-    await stream_semaphore.acquire()
+    try:
+        await asyncio.wait_for(stream_semaphore.acquire(), QUEUE_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        return busy_response()
     try:
         stream = await get_cloud_client().chat.completions.create(
-            model=os.getenv("LLM_MODEL", "qwen/qwen3.8-27b"),
+            model=get_llm_model(),
             messages=[
                 {"role": "system", "content": HR_ASSISTANT_SYSTEM_PROMPT},
                 {"role": "user", "content": data.prompt},
@@ -149,7 +166,12 @@ async def parse_resume(data: ParseRequest):
                 },
             )
 
-        async with evaluation_semaphore:
+        try:
+            await asyncio.wait_for(evaluation_semaphore.acquire(), QUEUE_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            AI_EVALUATIONS_TOTAL.labels(status="busy").inc()
+            return busy_response()
+        try:
             start = time.perf_counter()
             evaluation = await evaluate_candidate(
                 resume_text=extracted_text,
@@ -158,6 +180,8 @@ async def parse_resume(data: ParseRequest):
                 required_skills=data.required_skills,
             )
             AI_EVALUATION_DURATION.observe(time.perf_counter() - start)
+        finally:
+            evaluation_semaphore.release()
 
         AI_EVALUATIONS_TOTAL.labels(status="completed").inc()
         return {

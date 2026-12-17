@@ -13,13 +13,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Dashboard() {
 	const { role } = await getServerSession();
 
-	if (role === "ROLE_ADMIN") {
-		return <HrDashboard isAdmin />;
-	}
+	if (role === "ROLE_ADMIN") return <HrDashboard isAdmin />;
 
-	if (role === "ROLE_HR") {
-		return <HrDashboard />;
-	}
+	if (role === "ROLE_HR") return <HrDashboard />;
 
 	return <ApplicantDashboard />;
 }
