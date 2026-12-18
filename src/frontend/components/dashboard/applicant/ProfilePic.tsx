@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import Avatar from "@/components/ui/Avatar";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import FileUploadButton from "@/components/ui/FileUploadButton";
 import ProgressBar from "@/components/ui/ProgressBar";
@@ -15,6 +16,8 @@ export default function ProfilePic() {
 	const [operation, setOperation] = useState<"upload" | "delete" | null>(null);
 	const [progress, setProgress] = useState(0);
 	const [error, setError] = useState("");
+	const [deleteOpen, setDeleteOpen] = useState(false);
+	const [deleteError, setDeleteError] = useState("");
 	const busy = operation !== null;
 	const { avatarUrl, hasAvatar, refresh, clear } = useAvatar();
 
@@ -33,13 +36,14 @@ export default function ProfilePic() {
 	}
 
 	async function handleDelete() {
-		setError("");
+		setDeleteError("");
 		setOperation("delete");
 		try {
 			await deleteAvatar();
 			clear();
+			setDeleteOpen(false);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not delete image.");
+			setDeleteError(err instanceof Error ? err.message : "Could not delete image.");
 		} finally {
 			setOperation(null);
 		}
@@ -58,8 +62,17 @@ export default function ProfilePic() {
 					>
 						Upload
 					</FileUploadButton>
-					<Button type="button" variant="dangerLink" onClick={handleDelete} disabled={busy || !hasAvatar}>
-						{operation === "delete" ? "Deleting..." : "Delete"}
+					<Button
+						type="button"
+						variant="dangerLink"
+						disabled={busy || !hasAvatar}
+						onClick={() => {
+							setError("");
+							setDeleteError("");
+							setDeleteOpen(true);
+						}}
+					>
+						Delete
 					</Button>
 					{operation === "upload" && (
 						<ProgressBar compact className="w-36" label="Uploading profile photo" value={progress} />
@@ -67,6 +80,18 @@ export default function ProfilePic() {
 				</div>
 			</div>
 			<FeedbackMessage className="mt-3">{error}</FeedbackMessage>
+			{deleteOpen && (
+				<ConfirmDialog
+					title="Delete profile photo?"
+					description="Your initials will appear in place of your photo. This action cannot be undone."
+					confirmLabel="Delete photo"
+					busyLabel="Deleting..."
+					busy={operation === "delete"}
+					error={deleteError}
+					onConfirm={handleDelete}
+					onClose={() => setDeleteOpen(false)}
+				/>
+			)}
 		</SectionCard>
 	);
 }
