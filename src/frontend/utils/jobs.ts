@@ -76,31 +76,11 @@ export async function getJobsPage(
 	options?: { auth?: boolean },
 ): Promise<JobsPageResponse> {
 	const query = new URLSearchParams(params);
+	if (!query.has("page")) query.set("page", "1");
 	if (!query.has("limit")) query.set("limit", "12");
 	if (!query.has("sortBy")) query.set("sortBy", "createdAt");
 	if (!query.has("order")) query.set("order", "desc");
-	const from = query.get("dateFrom");
-	const to = query.get("dateTo");
-	if (!from && !to) {
-		return apiFetch<JobsPageResponse>(`/api/ats/jobs?${query}`, { auth: options?.auth ?? false });
-	}
-
-	// The API filters by creation date, not publication date. Filter before slicing the requested page.
-	query.delete("dateFrom");
-	query.delete("dateTo");
-	const page = Math.max(1, Number(query.get("page")) || 1);
-	const limit = Number(query.get("limit"));
-	const start = from ? Date.parse(from) : -Infinity;
-	const end = to ? Date.parse(to) + (to.length === 10 ? 86_400_000 - 1 : 0) : Infinity;
-	const jobs = await getJobs(options, query);
-	const matches = jobs.filter((job) => {
-		const posted = Date.parse(job.publishedAt ?? job.createdAt);
-		return posted >= start && posted <= end;
-	});
-	return {
-		items: matches.slice((page - 1) * limit, page * limit),
-		total: matches.length, page, limit, totalPages: Math.ceil(matches.length / limit),
-	};
+	return apiFetch<JobsPageResponse>(`/api/ats/jobs?${query}`, { auth: options?.auth ?? false });
 }
 
 export async function getJobs(options?: { auth?: boolean }, params?: URLSearchParams): Promise<Job[]> {

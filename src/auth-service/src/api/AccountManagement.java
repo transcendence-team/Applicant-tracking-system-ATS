@@ -5,6 +5,7 @@ import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.AtsCleanupService;
 import com.ats.auth.service.AuthHelper;
+import com.ats.auth.service.EmailService;
 import com.ats.auth.service.TokenService;
 import io.jsonwebtoken.Claims;
 import jakarta.validation.Valid;
@@ -24,6 +25,7 @@ public class AccountManagement {
     private final AuthHelper authHelper;
     private final TokenService tokenService;
     private final AtsCleanupService atsCleanupService;
+    private final EmailService emailService;
 
     public record AdminUpdateUserRequest(
             @Pattern(
@@ -88,6 +90,7 @@ public class AccountManagement {
         atsCleanupService.purgeUserData(user.getId());
         tokenService.revokeAllTokens(user.getId());
         userRepository.delete(user);
+        emailService.sendAccountDeletedEmail(user.getEmail(), user.getFirstName());
         return "User deleted successfully";
     }
 }

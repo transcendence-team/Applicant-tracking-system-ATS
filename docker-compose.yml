@@ -5,7 +5,7 @@ services:
     restart: always
     container_name: nginx
     ports:
-      - "8443:443"
+      - "443:443"
     networks:
       - frontend_net
     depends_on:
@@ -23,6 +23,11 @@ services:
       AUTH_API_URL: ${AUTH_API_URL:-http://auth-api:8080}
       ATS_API_URL: ${ATS_API_URL:-http://ats-api:3000}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY}
+    volumes:
+      - ./src/frontend/app:/app/app:ro
+      - ./src/frontend/components:/app/components:ro
+      - ./src/frontend/hooks:/app/hooks:ro
+      - ./src/frontend/utils:/app/utils:ro
     networks:
       - frontend_net
     depends_on:
