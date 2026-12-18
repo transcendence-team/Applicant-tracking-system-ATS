@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
+import Button, { buttonStyles } from "@/components/ui/Button";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
+import Pagination from "@/components/ui/Pagination";
+import Tag from "@/components/ui/Tag";
 import FilterTabs from "@/components/ui/FilterTabs";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type NotificationType } from "@/hooks/useSocket";
@@ -198,9 +203,6 @@ export default function NotificationsCenter() {
 
 	const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
 	const isLoading = loading || authLoading;
-	const buttonClass = "px-3.5 py-2 rounded-[10px] text-xs font-semibold cursor-pointer";
-	const outlinedButton = `${buttonClass} border border-primary/20 disabled:opacity-50 disabled:cursor-not-allowed`;
-	const neutralButton = `${outlinedButton} bg-white text-primary enabled:hover:bg-primary-light`;
 	const bulkSize = "min-h-9 @max-xl:px-1.5 @max-xl:py-1 @xl:min-h-10";
 
 	return (
@@ -234,43 +236,41 @@ export default function NotificationsCenter() {
 					aria-label="Notification actions"
 					className="flex flex-wrap gap-1.5 @xl:grid @xl:w-68 @xl:grid-cols-2 @xl:gap-2"
 				>
-					<button
+					<Button
 						type="button"
+						size="xs"
 						onClick={() => void handleMarkAllRead()}
 						disabled={busyAction !== null || unreadCount === 0}
-						className={`${buttonClass} ${bulkSize} primary-action`}
+						className={bulkSize}
 					>
 						{busyAction === "read-all" ? "Marking..." : "Mark all as read"}
-					</button>
-					<button
+					</Button>
+					<Button
 						type="button"
+						size="xs"
+						variant="outline"
 						onClick={() => void handleClearRead()}
 						disabled={busyAction !== null || readCount === 0}
-						className={`${neutralButton} ${bulkSize}`}
+						className={bulkSize}
 					>
 						{busyAction === "clear-read" ? "Clearing..." : "Clear read"}
-					</button>
+					</Button>
 				</div>
 			</div>
 
-			{error && (
-				<div role="alert" className="mb-4 px-4 py-3 rounded-[14px] bg-red-50 text-red-700 border border-red-200 text-sm">
-					{error}
-				</div>
-			)}
+			<FeedbackMessage className="mb-4 rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 font-medium">
+				{error}
+			</FeedbackMessage>
 
 			<div className="flex-1 min-h-0 overflow-y-auto pr-1">
 				{isLoading ? (
-					<p className="text-sm text-primary-dark/70">Loading notifications...</p>
+					<FeedbackMessage kind="info">Loading notifications...</FeedbackMessage>
 				) : items.length === 0 ? (
-					<div className="bg-white rounded-[24px] p-10 text-center border border-primary/15">
-						<h2 className="text-lg font-semibold text-primary-dark">
-							{emptyTitles[filter]}
-						</h2>
-						<p className="text-sm text-primary-dark/70 mt-1">
-							Updates about jobs, applications, resumes, and AI evaluations will appear here.
-						</p>
-					</div>
+					<EmptyState
+						bordered
+						title={emptyTitles[filter]}
+						description="Updates about jobs, applications, resumes, and AI evaluations will appear here."
+					/>
 				) : (
 					<div className="space-y-3">
 						{items.map((notification) => {
@@ -292,9 +292,7 @@ export default function NotificationsCenter() {
 											{!notification.isRead && (
 												<span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" aria-label="Unread" />
 											)}
-											<span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}>
-												{meta.label}
-											</span>
+											<Tag variant="badge" className={meta.badgeClass}>{meta.label}</Tag>
 											<time className="text-xs text-primary-dark/70" dateTime={notification.createdAt}>
 												{new Date(notification.createdAt).toLocaleString()}
 											</time>
@@ -307,28 +305,29 @@ export default function NotificationsCenter() {
 
 									<div className="flex flex-wrap items-center gap-2 shrink-0">
 										{href && (
-											<Link href={href} className={`${buttonClass} secondary-action`}>
+											<Link href={href} className={buttonStyles("secondary", "xs")}>
 												View →
 											</Link>
 										)}
 										{!notification.isRead && (
-											<button
+											<Button
 												type="button"
 												onClick={() => void handleMarkRead(notification.id)}
 												disabled={busy}
-												className={`${buttonClass} primary-action`}
+												size="xs"
 											>
 												{busyId === notification.id ? "Saving..." : "Mark read"}
-											</button>
+											</Button>
 										)}
-										<button
+										<Button
 											type="button"
 											onClick={() => void handleDelete(notification.id)}
 											disabled={busy}
-											className={`${outlinedButton} text-primary-dark enabled:hover:bg-red-50 enabled:hover:text-red-700`}
+											variant="dangerOutline"
+											size="xs"
 										>
 											Delete
-										</button>
+										</Button>
 									</div>
 								</article>
 							);
@@ -337,29 +336,14 @@ export default function NotificationsCenter() {
 				)}
 			</div>
 
-			{totalPages > 1 && (
-				<nav aria-label="Notification pages" className="flex shrink-0 items-center justify-center gap-2 border-t border-primary/15 pt-3 text-xs">
-					<button
-						type="button"
-						disabled={page <= 1 || isLoading}
-						onClick={() => setPage((current) => Math.max(1, current - 1))}
-						className={neutralButton}
-					>
-						← Previous
-					</button>
-					<span className="text-primary-dark/70 font-medium">
-						Page {page} of {totalPages}
-					</span>
-					<button
-						type="button"
-						disabled={page >= totalPages || isLoading}
-						onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-						className={neutralButton}
-					>
-						Next →
-					</button>
-				</nav>
-			)}
+			<Pagination
+				compact
+				ariaLabel="Notification pages"
+				page={page}
+				totalPages={totalPages}
+				loading={isLoading}
+				onPageChange={setPage}
+			/>
 		</div>
 	);
 }

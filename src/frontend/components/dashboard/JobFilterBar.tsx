@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { EMPLOYMENT_TYPES, POSTED_DATE_PRESETS, formatEmploymentType, workArrangementLabels } from "@/utils/jobs";
 import { sanitizeSalaryInput } from "@/utils/pagination";
+import Select from "@/components/ui/Select";
 import FilterBar, { FilterField, filterControl } from "@/components/ui/FilterBar";
 
 type JobFilterBarProps = {
@@ -11,6 +12,13 @@ type JobFilterBarProps = {
 	children?: ReactNode;
 	actions?: ReactNode;
 };
+
+const employmentOptions = EMPLOYMENT_TYPES.map((value) => ({ value, label: formatEmploymentType(value) }));
+const arrangementOptions = Object.entries(workArrangementLabels).map(([value, label]) => ({ value, label }));
+const orderOptions = [
+	{ value: "desc", label: "Descending" },
+	{ value: "asc", label: "Ascending" },
+];
 
 const jobSort = [
 	{ value: "createdAt", label: "Newest" },
@@ -102,31 +110,16 @@ export default function JobFilterBar({ view, children, actions }: JobFilterBarPr
 				<input type="search" maxLength={250} placeholder="Any location" {...field("location")} />
 			</FilterField>
 			<FilterField label="Employment type">
-				<select {...field("employmentType")}>
-					<option value="">All types</option>
-					{EMPLOYMENT_TYPES.map((type) => (
-						<option key={type} value={type}>{formatEmploymentType(type)}</option>
-					))}
-				</select>
+				<Select options={employmentOptions} placeholder="All types" {...field("employmentType")} />
 			</FilterField>
 			<FilterField label="Work arrangement">
-				<select {...field("workArrangement")}>
-					<option value="">All arrangements</option>
-					{Object.entries(workArrangementLabels).map(([value, label]) => (
-						<option key={value} value={value}>{label}</option>
-					))}
-				</select>
+				<Select options={arrangementOptions} placeholder="All arrangements" {...field("workArrangement")} />
 			</FilterField>
 			<SalaryField name="salaryMin" value={params.get("salaryMin") ?? ""} />
 			<SalaryField name="salaryMax" value={params.get("salaryMax") ?? ""} />
 			{view === "browse" ? (
 				<FilterField label="Posted date">
-					<select {...field("posted")}>
-						<option value="">Posted any time</option>
-						{POSTED_DATE_PRESETS.map(({ value, label }) => (
-							<option key={value} value={value}>{label}</option>
-						))}
-					</select>
+					<Select options={POSTED_DATE_PRESETS} placeholder="Posted any time" {...field("posted")} />
 				</FilterField>
 			) : (
 				<>
@@ -139,15 +132,10 @@ export default function JobFilterBar({ view, children, actions }: JobFilterBarPr
 				</>
 			)}
 			<FilterField label="Sort by">
-				<select {...field("sortBy", sorts[0].value)}>
-					{sorts.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-				</select>
+				<Select options={sorts} {...field("sortBy", sorts[0].value)} />
 			</FilterField>
 			<FilterField label="Sort order">
-				<select {...field("order", "desc")}>
-					<option value="desc">Descending</option>
-					<option value="asc">Ascending</option>
-				</select>
+				<Select options={orderOptions} {...field("order", "desc")} />
 			</FilterField>
 		</FilterBar>
 	);
