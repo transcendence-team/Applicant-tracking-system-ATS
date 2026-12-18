@@ -1,5 +1,4 @@
-# Shared source and dependencies for development and production builds
-FROM node:20-alpine AS development
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
@@ -10,9 +9,6 @@ COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY . .
-CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
-
-FROM development AS builder
 RUN npm run build
 
 # Minimal production runner (shares node:20-alpine base with ats-api)
@@ -28,7 +24,7 @@ ENV NODE_ENV=production \
 RUN addgroup -S nodejs \
     && adduser -S -G nodejs -H nextjs
 
-# Copy traced standalone server, static chunks, and public assets with non-root ownership
+# Copy the standalone server and static chunks with non-root ownership
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
