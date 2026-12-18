@@ -5,7 +5,7 @@
   --color-primary-hover: #1D4ED8;
   --color-primary-light: #EFF6FF;
   --color-primary-dark: #172554;
-  --color-background: #F7F7F7;
+  --color-background: #FFFFFF;
   --color-foreground: var(--color-primary-dark);
 
   --animate-fade-in: fade-in 0.6s ease-out;

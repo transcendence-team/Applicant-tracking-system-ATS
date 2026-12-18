@@ -9,7 +9,8 @@ import { useSocket, type JobStatus } from "@/hooks/useSocket";
 import { ApiError } from "@/utils/api";
 import Pagination from "@/components/ui/Pagination";
 import AiJobAssistant, { type JobDraftFieldsPayload } from "@/components/dashboard/hr/AiJobAssistant";
-import { buildCleanSearchParams, sanitizeSalaryInput } from "@/utils/pagination";
+import JobFilterBar, { setJobFilter } from "@/components/dashboard/JobFilterBar";
+import { buildCleanSearchParams } from "@/utils/pagination";
 import {
 	addJobSkill,
 	createJob,
@@ -117,16 +118,6 @@ export default function ManageJobsPage() {
 	const queryString = searchParams.toString();
 	const page = Math.max(1, Number(searchParams.get("page")) || 1);
 	const hasTextSearch = Boolean(searchParams.get("q") || searchParams.get("location"));
-	const urlMin = searchParams.get("salaryMin") ?? "";
-	const urlMax = searchParams.get("salaryMax") ?? "";
-	const [minInput, setMinInput] = useState(urlMin);
-	const [maxInput, setMaxInput] = useState(urlMax);
-	const [syncedSalaryUrl, setSyncedSalaryUrl] = useState({ min: urlMin, max: urlMax });
-	if (syncedSalaryUrl.min !== urlMin || syncedSalaryUrl.max !== urlMax) {
-		setSyncedSalaryUrl({ min: urlMin, max: urlMax });
-		setMinInput(urlMin);
-		setMaxInput(urlMax);
-	}
 	const rawStatus = searchParams.get("status");
 	const statusFilter: StatusFilter = rawStatus && JOB_STATUSES.includes(rawStatus as JobStatus)
 		? rawStatus as JobStatus
@@ -224,33 +215,6 @@ export default function ManageJobsPage() {
 			offDeleted();
 		};
 	}, [isStaff, onSocketEvent, refreshJobs]);
-
-	function setListParam(key: string, value: string) {
-		const params = new URLSearchParams(queryString);
-		if (value) params.set(key, value);
-		else params.delete(key);
-		if (key === "page") {
-			if (value && Number(value) > 1) params.set("page", value);
-			else params.delete("page");
-		} else {
-			params.delete("page");
-		}
-		const qs = params.toString();
-		router.replace(qs ? `${pathname}?${qs}` : pathname);
-	}
-
-	function commitSalary(key: "salaryMin" | "salaryMax", raw: string) {
-		const clean = sanitizeSalaryInput(raw);
-		if (key === "salaryMin") setMinInput(clean);
-		else setMaxInput(clean);
-		setListParam(key, clean);
-	}
-
-	function handleResetFilters() {
-		setMinInput("");
-		setMaxInput("");
-		router.replace(pathname);
-	}
 
 	useEffect(() => {
 		if (!modalOpen) return;
@@ -678,136 +642,23 @@ export default function ManageJobsPage() {
 				}
 			/>
 
-			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-				<div className="flex flex-wrap gap-1.5 rounded-[14px] bg-white p-1 border border-primary/20">
-					{(["ALL", ...JOB_STATUSES] as StatusFilter[]).map((status) => (
-						<button
-							key={status}
-							type="button"
-							onClick={() => setListParam("status", status === "ALL" ? "" : status)}
-							className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
-								statusFilter === status
-									? "bg-primary text-white"
-									: "text-primary-dark/75 hover:bg-primary-light hover:text-primary"
-							}`}
-						>
-							{status === "ALL" ? "All" : status}
-						</button>
-					))}
-				</div>
-
-				<div className="flex flex-1 flex-wrap justify-end gap-2">
-					<input
-						type="search"
-						maxLength={250}
-						value={searchParams.get("q") ?? ""}
-						onChange={(event) => setListParam("q", event.target.value)}
-						placeholder="Search title or description..."
-						aria-label="Search jobs"
-						className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-primary/20 px-3.5 text-sm outline-none focus:border-primary"
-					/>
-					<input
-						type="search"
-						maxLength={250}
-						value={searchParams.get("location") ?? ""}
-						onChange={(event) => setListParam("location", event.target.value)}
-						placeholder="Location"
-						aria-label="Filter by location"
-						className="h-10 w-36 rounded-[12px] bg-white border border-primary/20 px-3.5 text-sm outline-none focus:border-primary"
-					/>
-					<select
-						value={searchParams.get("employmentType") ?? ""}
-						onChange={(event) => setListParam("employmentType", event.target.value)}
-						aria-label="Filter by employment type"
-						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-					>
-						<option value="">All employment types</option>
-						{EMPLOYMENT_TYPES.map((type) => (
-							<option key={type} value={type}>{formatEmploymentType(type)}</option>
-						))}
-					</select>
-					<select
-						value={searchParams.get("workArrangement") ?? ""}
-						onChange={(event) => setListParam("workArrangement", event.target.value)}
-						aria-label="Filter by work arrangement"
-						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-					>
-						<option value="">All arrangements</option>
-						{Object.entries(workArrangementLabels).map(([value, label]) => (
-							<option key={value} value={value}>{label}</option>
-						))}
-					</select>
-					<input
-						type="number"
-						min={0}
-						step={1}
-						value={minInput}
-						onChange={(event) => setMinInput(event.target.value)}
-						onBlur={(event) => commitSalary("salaryMin", event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key === "Enter") commitSalary("salaryMin", event.currentTarget.value);
-						}}
-						placeholder="Min salary"
-						aria-label="Minimum salary"
-						className="h-10 w-28 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
-					/>
-					<input
-						type="number"
-						min={0}
-						step={1}
-						value={maxInput}
-						onChange={(event) => setMaxInput(event.target.value)}
-						onBlur={(event) => commitSalary("salaryMax", event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key === "Enter") commitSalary("salaryMax", event.currentTarget.value);
-						}}
-						placeholder="Max salary"
-						aria-label="Maximum salary"
-						className="h-10 w-28 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
-					/>
-					<input
-						type="date"
-						value={searchParams.get("dateFrom") ?? ""}
-						onChange={(event) => setListParam("dateFrom", event.target.value)}
-						aria-label="Posted from date"
-						className="h-10 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
-					/>
-					<input
-						type="date"
-						value={searchParams.get("dateTo") ?? ""}
-						onChange={(event) => setListParam("dateTo", event.target.value)}
-						aria-label="Posted through date"
-						className="h-10 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
-					/>
-					<select
-						value={searchParams.get("sortBy") ?? "createdAt"}
-						onChange={(event) => setListParam("sortBy", event.target.value)}
-						aria-label="Sort job postings by"
-						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-					>
-						<option value="createdAt">Newest</option>
-						<option value="title">Title</option>
-						<option value="salaryMin">Minimum salary</option>
-						<option value="deadline">Deadline</option>
-					</select>
-					<select
-						value={searchParams.get("order") ?? "desc"}
-						onChange={(event) => setListParam("order", event.target.value)}
-						aria-label="Sort direction"
-						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-					>
-						<option value="desc">Descending</option>
-						<option value="asc">Ascending</option>
-					</select>
+			<div className="mb-3 flex w-fit flex-wrap gap-1.5 rounded-[14px] bg-white p-1 border border-primary/20">
+				{(["ALL", ...JOB_STATUSES] as StatusFilter[]).map((status) => (
 					<button
+						key={status}
 						type="button"
-						onClick={handleResetFilters}
-						className="h-10 cursor-pointer rounded-[12px] secondary-action px-3.5 text-xs font-semibold"
+						onClick={() => setJobFilter("status", status === "ALL" ? "" : status)}
+						className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
+							statusFilter === status
+								? "bg-primary text-white"
+								: "text-primary-dark/75 hover:bg-primary-light hover:text-primary"
+						}`}
 					>
-						Reset
+						{status === "ALL" ? "All" : status}
 					</button>
-				</div>
+				))}
 			</div>
+			<JobFilterBar view="postings" />
 
 			{feedback && (
 				<div
@@ -1006,7 +857,7 @@ export default function ManageJobsPage() {
 				total={total}
 				loading={loading}
 				ariaLabel="Job posting pages"
-				onPageChange={(nextPage) => setListParam("page", nextPage <= 1 ? "" : String(nextPage))}
+				onPageChange={(nextPage) => setJobFilter("page", nextPage <= 1 ? "" : String(nextPage))}
 			/>
 
 			{modalOpen &&

@@ -6,7 +6,7 @@ import { getJobsPage, getPostedDateFrom, type Job } from "@/utils/jobs";
 import { buildCleanSearchParams } from "@/utils/pagination";
 import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
-import FilterBar from "@/components/dashboard/applicant/Filterbar";
+import JobFilterBar from "@/components/dashboard/JobFilterBar";
 import JobGrid from "@/components/dashboard/applicant/JobGrid";
 import Pagination from "@/components/ui/Pagination";
 
@@ -135,9 +135,7 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 				title="Browse jobs"
 				subtitle={error ? "" : `${total} available`}
 			/>
-			<div className="mb-6">
-				<FilterBar />
-			</div>
+			<JobFilterBar view="browse" />
 			<div className="flex-1 min-h-0 overflow-y-auto">
 				{loading ? (
 					<p className="text-primary-dark/75">Loading jobs...</p>

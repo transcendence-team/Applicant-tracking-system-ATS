@@ -40,15 +40,11 @@ import {
 	type ApplicationItem,
 	type ApplicationStatusItem,
 } from "@/utils/applicationPipeline";
-import {
-	EMPLOYMENT_TYPES,
-	formatEmploymentType,
-	getJobs,
-	workArrangementLabels,
-	type Job,
-} from "@/utils/jobs";
+import { getJobs, type Job } from "@/utils/jobs";
+import { FilterField, filterControl } from "@/components/ui/FilterBar";
 import Pagination from "@/components/ui/Pagination";
-import { buildCleanSearchParams, sanitizeSalaryInput } from "@/utils/pagination";
+import JobFilterBar, { setJobFilter } from "@/components/dashboard/JobFilterBar";
+import { buildCleanSearchParams } from "@/utils/pagination";
 
 const BOARD_QUERY_KEYS = [
 	"page",
@@ -156,16 +152,6 @@ function KanbanPipelineContent() {
 	const { loading: authLoading, isStaff } = useAuth();
 	const { connected, onSocketEvent, subscribeJob, unsubscribeJob } = useSocket();
 	const hasTextSearch = Boolean(searchParams.get("q") || searchParams.get("location"));
-	const urlMin = searchParams.get("salaryMin") ?? "";
-	const urlMax = searchParams.get("salaryMax") ?? "";
-	const [minInput, setMinInput] = useState(urlMin);
-	const [maxInput, setMaxInput] = useState(urlMax);
-	const [syncedSalaryUrl, setSyncedSalaryUrl] = useState({ min: urlMin, max: urlMax });
-	if (syncedSalaryUrl.min !== urlMin || syncedSalaryUrl.max !== urlMax) {
-		setSyncedSalaryUrl({ min: urlMin, max: urlMax });
-		setMinInput(urlMin);
-		setMaxInput(urlMax);
-	}
 	const queryString = searchParams.toString();
 	const queryStringRef = useRef(queryString);
 	useEffect(() => {
@@ -577,37 +563,6 @@ function KanbanPipelineContent() {
 		}
 	}
 
-	function setBoardParam(key: string, value: string) {
-		const params = new URLSearchParams(queryString);
-		if (value) params.set(key, value);
-		else params.delete(key);
-		if (key === "page") {
-			if (value && Number(value) > 1) params.set("page", value);
-			else params.delete("page");
-		} else {
-			params.delete("page");
-		}
-		const qs = params.toString();
-		router.replace(qs ? `${pathname}?${qs}` : pathname);
-	}
-
-	function commitSalary(key: "salaryMin" | "salaryMax", raw: string) {
-		const clean = sanitizeSalaryInput(raw);
-		if (key === "salaryMin") setMinInput(clean);
-		else setMaxInput(clean);
-		setBoardParam(key, clean);
-	}
-
-	function handleResetFilters() {
-		setMinInput("");
-		setMaxInput("");
-		router.replace(pathname);
-	}
-
-	function handleSelectJobFilter(nextJobId: string) {
-		setBoardParam("jobId", nextJobId);
-	}
-
 	async function handleDrawerMoveSubmit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		if (!drawerDetail || drawerTargetStatusId === "") return;
@@ -662,183 +617,68 @@ function KanbanPipelineContent() {
 						? "Loading..."
 						: `${total} matching application${total === 1 ? "" : "s"} · ${connected ? "Live updates active" : "Reconnecting..."}`
 				}
-				action={
-					<>
-						<select
-							aria-label="Filter by job posting"
-							value={selectedJobId !== null ? String(selectedJobId) : ""}
-							onChange={(e) => handleSelectJobFilter(e.target.value)}
-							className="h-10 max-w-xs rounded-[12px] bg-white border border-primary/20 px-3 text-xs font-semibold text-primary-dark outline-none focus:border-primary"
-						>
-							<option value="">All job postings</option>
-							{jobs.map((job) => (
-								<option key={job.id} value={job.id}>
-									{job.title}
-								</option>
-							))}
-						</select>
-
-						<select
-							aria-label="Filter by AI recommendation"
-							value={recFilter}
-							onChange={(e) =>
-								setBoardParam("recommendation", e.target.value === "ALL" ? "" : e.target.value)
-							}
-							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs font-semibold text-primary-dark outline-none focus:border-primary"
-						>
-							<option value="ALL">All AI ratings</option>
-							<option value="STRONG_MATCH">Strong match</option>
-							<option value="MATCH">Match</option>
-							<option value="PARTIAL_MATCH">Partial match</option>
-							<option value="NO_MATCH">No match</option>
-							<option value="NOT_ANALYZED">Not analyzed</option>
-						</select>
-
-						<select
-							aria-label="Filter by application status"
-							value={searchParams.get("statusId") ?? ""}
-							onChange={(e) => setBoardParam("statusId", e.target.value)}
-							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs font-semibold text-primary-dark outline-none focus:border-primary"
-						>
-							<option value="">All statuses</option>
-							{statuses
-								.filter((status) => status.name !== "Withdrawn")
-								.map((status) => (
-									<option key={status.id} value={status.id}>{status.name}</option>
-								))}
-						</select>
-
-						<input
-							type="search"
-							maxLength={250}
-							value={searchParams.get("q") ?? ""}
-							onChange={(e) => setBoardParam("q", e.target.value)}
-							placeholder="Search job title or description..."
-							aria-label="Search applications by job"
-							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-primary/20 px-3.5 text-xs outline-none focus:border-primary"
-						/>
-
-						<input
-							type="search"
-							maxLength={250}
-							value={searchParams.get("location") ?? ""}
-							onChange={(e) => setBoardParam("location", e.target.value)}
-							placeholder="Job location"
-							aria-label="Filter by job location"
-							className="h-10 w-36 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-						/>
-						<select
-							value={searchParams.get("employmentType") ?? ""}
-							onChange={(e) => setBoardParam("employmentType", e.target.value)}
-							aria-label="Filter by employment type"
-							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-						>
-							<option value="">All employment types</option>
-							{EMPLOYMENT_TYPES.map((type) => (
-								<option key={type} value={type}>{formatEmploymentType(type)}</option>
-							))}
-						</select>
-						<select
-							value={searchParams.get("workArrangement") ?? ""}
-							onChange={(e) => setBoardParam("workArrangement", e.target.value)}
-							aria-label="Filter by work arrangement"
-							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-						>
-							<option value="">All arrangements</option>
-							{Object.entries(workArrangementLabels).map(([value, label]) => (
-								<option key={value} value={value}>{label}</option>
-							))}
-						</select>
-						<input
-							type="number"
-							min={0}
-							step={1}
-							value={minInput}
-							onChange={(e) => setMinInput(e.target.value)}
-							onBlur={(e) => commitSalary("salaryMin", e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === "Enter") commitSalary("salaryMin", e.currentTarget.value);
-							}}
-							placeholder="Min salary"
-							aria-label="Minimum job salary"
-							className="h-10 w-28 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
-						/>
-						<input
-							type="number"
-							min={0}
-							step={1}
-							value={maxInput}
-							onChange={(e) => setMaxInput(e.target.value)}
-							onBlur={(e) => commitSalary("salaryMax", e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === "Enter") commitSalary("salaryMax", e.currentTarget.value);
-							}}
-							placeholder="Max salary"
-							aria-label="Maximum job salary"
-							className="h-10 w-28 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
-						/>
-
-						<input
-							type="search"
-							value={searchParams.get("candidate") ?? ""}
-							onChange={(e) => setBoardParam("candidate", e.target.value)}
-							placeholder="Filter applicants on this page..."
-							aria-label="Filter applicants on the current page"
-							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-primary/20 px-3.5 text-xs outline-none focus:border-primary"
-						/>
-
-						<input
-							type="date"
-							value={searchParams.get("dateFrom") ?? ""}
-							onChange={(e) => setBoardParam("dateFrom", e.target.value)}
-							aria-label="Applications from date"
-							className="h-10 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
-						/>
-						<input
-							type="date"
-							value={searchParams.get("dateTo") ?? ""}
-							onChange={(e) => setBoardParam("dateTo", e.target.value)}
-							aria-label="Applications through date"
-							className="h-10 rounded-[12px] bg-white border border-primary/20 px-2 text-xs"
-						/>
-
-						<select
-							value={searchParams.get("sortBy") ?? "appliedAt"}
-							onChange={(e) => setBoardParam("sortBy", e.target.value)}
-							aria-label="Sort applications by"
-							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-						>
-							<option value="appliedAt">Application date</option>
-							<option value="updatedAt">Last updated</option>
-						</select>
-						<select
-							value={searchParams.get("order") ?? "desc"}
-							onChange={(e) => setBoardParam("order", e.target.value)}
-							aria-label="Sort direction"
-							className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs"
-						>
-							<option value="desc">Descending</option>
-							<option value="asc">Ascending</option>
-						</select>
-
-						<button
-							type="button"
-							onClick={handleResetFilters}
-							className="h-10 px-4 rounded-[12px] secondary-action text-xs font-semibold cursor-pointer"
-						>
-							Reset
-						</button>
-						<button
-							type="button"
-							disabled={loading}
-							onClick={() => void loadBoard()}
-							className="h-10 px-4 rounded-[12px] secondary-action text-xs font-semibold cursor-pointer"
-						>
-							Refresh
-						</button>
-					</>
-				}
 			/>
+			<JobFilterBar
+				view="kanban"
+				actions={
+					<button
+						type="button"
+						disabled={loading}
+						onClick={() => void loadBoard()}
+						className="secondary-action h-10 cursor-pointer rounded-xl px-2 text-sm font-medium"
+					>
+						Refresh
+					</button>
+				}
+			>
+				<FilterField label="Job posting">
+					<select
+						value={selectedJobId ?? ""}
+						onChange={(e) => setJobFilter("jobId", e.target.value)}
+						className={filterControl}
+					>
+						<option value="">All job postings</option>
+						{jobs.map((job) => (
+							<option key={job.id} value={job.id}>{job.title}</option>
+						))}
+					</select>
+				</FilterField>
+				<FilterField label="AI recommendation">
+					<select
+						value={recFilter}
+						onChange={(e) => setJobFilter("recommendation", e.target.value === "ALL" ? "" : e.target.value)}
+						className={filterControl}
+					>
+						<option value="ALL">All AI ratings</option>
+						<option value="STRONG_MATCH">Strong match</option>
+						<option value="MATCH">Match</option>
+						<option value="PARTIAL_MATCH">Partial match</option>
+						<option value="NO_MATCH">No match</option>
+						<option value="NOT_ANALYZED">Not analyzed</option>
+					</select>
+				</FilterField>
+				<FilterField label="Application status">
+					<select
+						value={searchParams.get("statusId") ?? ""}
+						onChange={(e) => setJobFilter("statusId", e.target.value)}
+						className={filterControl}
+					>
+						<option value="">All statuses</option>
+						{boardColumns.map((status) => (
+							<option key={status.id} value={status.id}>{status.name}</option>
+						))}
+					</select>
+				</FilterField>
+				<FilterField label="Applicants on this page">
+					<input
+						type="search"
+						value={searchParams.get("candidate") ?? ""}
+						onChange={(e) => setJobFilter("candidate", e.target.value)}
+						placeholder="Name, email, job or ID"
+						className={filterControl}
+					/>
+				</FilterField>
+			</JobFilterBar>
 
 			{feedback && (
 				<div
@@ -1044,7 +884,7 @@ function KanbanPipelineContent() {
 				total={total}
 				loading={loading}
 				ariaLabel="Application pages"
-				onPageChange={(nextPage) => setBoardParam("page", nextPage <= 1 ? "" : String(nextPage))}
+				onPageChange={(nextPage) => setJobFilter("page", nextPage <= 1 ? "" : String(nextPage))}
 			/>
 
 			{drawerDetail &&
