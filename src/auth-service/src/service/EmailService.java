@@ -71,6 +71,33 @@ public class EmailService {
         sendAsync(toEmail, subject, body);
     }
 
+    public void sendAccountDeletedEmail(String toEmail, String firstName) {
+        String greetingName = (firstName == null || firstName.isBlank()) ? "there" : firstName;
+        String subject = "Your ATS Account Has Been Deleted";
+        String body = "Hi " + greetingName + ",\n\n"
+                + "This email confirms that your ATS account and personal data have been permanently erased "
+                + "in accordance with GDPR.\n\n"
+                + "The following data has been removed:\n"
+                + "- Your account profile and login credentials\n"
+                + "- Your uploaded resumes and profile avatar\n"
+                + "- Your job applications and notifications\n\n"
+                + "System audit logs referencing your account have been anonymized for compliance purposes.\n\n"
+                + "If you did not request this deletion, please contact our support team immediately.";
+
+        sendAsync(toEmail, subject, body);
+    }
+
+    public void sendDataExportConfirmationEmail(String toEmail, String firstName) {
+        String greetingName = (firstName == null || firstName.isBlank()) ? "there" : firstName;
+        String subject = "Your ATS Account Data Export Confirmation";
+        String body = "Hi " + greetingName + ",\n\n"
+                + "This email confirms that a copy of your personal ATS account data was recently exported.\n\n"
+                + "If you initiated this request, no further action is needed.\n"
+                + "If you did not request this export, please change your password immediately and contact support.";
+
+        sendAsync(toEmail, subject, body);
+    }
+
     private void sendAsync(String toEmail, String subject, String body) {
         if (mailUsername == null || mailUsername.isBlank()) {
             log.warn("MAIL_USERNAME not configured; skipping email '{}' for {}", subject, toEmail);

@@ -5,6 +5,7 @@ import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.AtsCleanupService;
 import com.ats.auth.service.AuthHelper;
+import com.ats.auth.service.EmailService;
 import com.ats.auth.service.TokenService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -18,7 +19,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
@@ -29,6 +33,7 @@ public class Me {
     private final AuthHelper authHelper;
     private final TokenService tokenService;
     private final AtsCleanupService atsCleanupService;
+    private final EmailService emailService;
 
     public record UpdateAccountRequest(
             String password,
@@ -71,10 +76,67 @@ public class Me {
             String password
     ) {}
 
+    public record AccountExportResponse(
+            Instant exportedAt,
+            UUID id,
+            String email,
+            String role,
+            String firstName,
+            String lastName,
+            boolean emailVerified,
+            String phone,
+            String location,
+            String linkedinUrl,
+            String githubUrl,
+            String portfolioUrl,
+            String bio,
+            String department,
+            String jobTitle,
+            boolean active,
+            LocalDateTime lastLoginAt,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
+        static AccountExportResponse from(User user) {
+            return new AccountExportResponse(
+                    Instant.now(),
+                    user.getId(),
+                    user.getEmail(),
+                    user.getRole(),
+                    user.getFirstName(),
+                    user.getLastName(),
+                    user.isEmailVerified(),
+                    user.getPhone(),
+                    user.getLocation(),
+                    user.getLinkedinUrl(),
+                    user.getGithubUrl(),
+                    user.getPortfolioUrl(),
+                    user.getBio(),
+                    user.getDepartment(),
+                    user.getJobTitle(),
+                    user.isActive(),
+                    user.getLastLoginAt(),
+                    user.getCreatedAt(),
+                    user.getUpdatedAt()
+            );
+        }
+    }
+
     @GetMapping("/api/auth/me")
     public User getCurrentUser(
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         return authHelper.requireAuthenticatedUser(authHeader);
+    }
+
+    @GetMapping("/api/auth/me/export")
+    public ResponseEntity<AccountExportResponse> exportCurrentUser(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        User user = authHelper.requireAuthenticatedUser(authHeader);
+        AccountExportResponse snapshot = AccountExportResponse.from(user);
+        emailService.sendDataExportConfirmationEmail(user.getEmail(), user.getFirstName());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(snapshot);
     }
 
     @PatchMapping("/api/auth/me")
@@ -133,6 +195,7 @@ public class Me {
         atsCleanupService.purgeUserData(user.getId());
         tokenService.revokeAllTokens(user.getId());
         userRepository.delete(user);
+        emailService.sendAccountDeletedEmail(user.getEmail(), user.getFirstName());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, tokenService.clearRefreshCookie().toString())
                 .body("User deleted successfully");
