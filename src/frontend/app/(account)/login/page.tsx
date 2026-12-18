@@ -205,37 +205,37 @@ export default function Login() {
 			<form className="flex flex-col gap-6" onSubmit={HandleSubmit}>
 				<h1 className="text-4xl text-center font-bold">Welcome Back!</h1>
 				<input
-					className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+					className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="Email"
 					type="email"
 					value={email}
 					onChange={(e) => setEmail(e.target.value)}
 				/>
 				<input
-					className="w-full h-14 rounded-[20px] bg-[#EEEEEE] px-6"
+					className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="Password"
 					type="password"
 					value={password}
 					onChange={(e) => setPassword(e.target.value)}
 				/>
-				<Link className="text-right text-sm" href="/forgot-password">
+				<Link className="text-primary hover:underline text-right text-sm" href="/forgot-password">
 					Forget Password?
 				</Link>
 				<button
-					className="w-full h-14 rounded-[20px] bg-[#1A1A1A] text-white font-semibold text-xl cursor-pointer hover:bg-black disabled:opacity-50"
+					className="w-full h-14 rounded-[20px] primary-action font-semibold text-xl cursor-pointer"
 					type="submit"
 					disabled={loading}
 				>
 					{loading ? "Signing in..." : "Login"}
 				</button>
-				{message && <p className="text-green-600 text-center">{message}</p>}
+				{message && <p className="text-emerald-700 text-center">{message}</p>}
 				{error && <p className="text-red-600 text-center">{error}</p>}
 				{unverified && (
 					<button
 						type="button"
 						onClick={HandleResendVerification}
 						disabled={resending}
-						className="text-sm font-semibold underline text-center cursor-pointer disabled:opacity-50"
+						className="text-sm font-semibold underline text-primary text-center cursor-pointer disabled:opacity-50"
 					>
 						{resending ? "Sending..." : "Resend verification email"}
 					</button>
@@ -243,16 +243,16 @@ export default function Login() {
 			</form>
 
 			<div className="flex items-center gap-4 my-5">
-				<div className="flex-1 h-px bg-gray-300" />
-				<span className="text-sm text-gray-500">or</span>
-				<div className="flex-1 h-px bg-gray-300" />
+				<div className="flex-1 h-px bg-primary/20" />
+				<span className="text-sm text-primary-dark/75">or</span>
+				<div className="flex-1 h-px bg-primary/20" />
 			</div>
 
 			<button
 				type="button"
 				onClick={Handle42Login}
 				disabled={loading}
-				className="w-full h-14 rounded-[20px] border-2 border-[#1A1A1A] bg-white text-[#1A1A1A] font-semibold text-xl cursor-pointer hover:bg-[#F5F5F5] disabled:opacity-50 flex items-center justify-center gap-3"
+				className="w-full h-14 rounded-[20px] border-2 border-primary bg-white text-primary font-semibold text-xl cursor-pointer hover:bg-primary-light disabled:opacity-50 flex items-center justify-center gap-3"
 			>
 				<span>Continue with</span>
 				<span className="font-black tracking-tight">42</span>
@@ -260,7 +260,7 @@ export default function Login() {
 
 			<p className="text-center mt-6">
 				You don&apos;t have an account yet?{" "}
-				<Link href="/register" className="font-bold">
+				<Link href="/register" className="text-primary hover:underline font-bold">
 					Register
 				</Link>
 			</p>

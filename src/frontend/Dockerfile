@@ -1,4 +1,3 @@
-# Stage 1: Install dependencies and build standalone Next.js production bundle
 FROM node:20-alpine AS builder
 
 WORKDIR /app
@@ -12,7 +11,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
 RUN npm run build
 
-# Stage 2: Minimal production runner (shares node:20-alpine base with ats-api)
+# Minimal production runner (shares node:20-alpine base with ats-api)
 FROM node:20-alpine AS runner
 
 WORKDIR /app
@@ -25,7 +24,7 @@ ENV NODE_ENV=production \
 RUN addgroup -S nodejs \
     && adduser -S -G nodejs -H nextjs
 
-# Copy traced standalone server, static chunks, and public assets with non-root ownership
+# Copy the standalone server and static chunks with non-root ownership
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 

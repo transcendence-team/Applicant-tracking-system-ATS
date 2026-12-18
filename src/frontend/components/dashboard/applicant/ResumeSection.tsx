@@ -1,13 +1,20 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Button, { buttonStyles } from "@/components/ui/Button";
+import { formatDate } from "@/utils/formatDate";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
+import FileUploadButton from "@/components/ui/FileUploadButton";
+import Modal from "@/components/ui/Modal";
+import ProgressBar from "@/components/ui/ProgressBar";
+import SectionCard from "@/components/ui/SectionCard";
 import {
 	deleteResume,
 	downloadResume,
 	fetchResumePdf,
 	getResumes,
 	uploadResume,
-	validateResumeFile,
 	type Resume,
 } from "@/utils/resume";
 
@@ -21,10 +28,9 @@ export default function ResumeSection({
 	initialError = "",
 }: ResumeSectionProps) {
 	const router = useRouter();
-	const inputRef = useRef<HTMLInputElement>(null);
 	const [resume, setResume] = useState<Resume | null>(initialResume);
-	const [busy, setBusy] = useState(false);
 	const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+	const busy = uploadProgress !== null;
 	const [error, setError] = useState(initialError);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [deleteBusy, setDeleteBusy] = useState(false);
@@ -73,36 +79,7 @@ export default function ResumeSection({
 		previewRequestId.current += 1;
 	}, []);
 
-	useEffect(() => {
-		if (!deleteOpen) return;
-		function handleKeyDown(event: KeyboardEvent) {
-			if (event.key === "Escape" && !deleteBusy) closeDeleteModal();
-		}
-		document.addEventListener("keydown", handleKeyDown);
-		return () => document.removeEventListener("keydown", handleKeyDown);
-	}, [closeDeleteModal, deleteBusy, deleteOpen]);
-
-	useEffect(() => {
-		if (!previewOpen) return;
-		function handleKeyDown(event: KeyboardEvent) {
-			if (event.key === "Escape") closePreview();
-		}
-		document.addEventListener("keydown", handleKeyDown);
-		return () => document.removeEventListener("keydown", handleKeyDown);
-	}, [closePreview, previewOpen]);
-
-	async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-		const file = e.target.files?.[0];
-		e.target.value = "";
-		if (!file) return;
-
-		const validationError = validateResumeFile(file);
-		if (validationError) {
-			setError(validationError);
-			return;
-		}
-
-		setBusy(true);
+	async function onFile(file: File) {
 		setUploadProgress(0);
 		setError("");
 		try {
@@ -112,7 +89,6 @@ export default function ResumeSection({
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Upload failed.");
 		} finally {
-			setBusy(false);
 			setUploadProgress(null);
 		}
 	}
@@ -168,195 +144,87 @@ export default function ResumeSection({
 		}
 	}
 
-	const uploadedDate = resume
-		? new Date(resume.uploadedAt).toLocaleDateString("en-GB", {
-			day: "2-digit",
-			month: "short",
-			year: "numeric",
-			timeZone: "UTC",
-		})
-		: "";
-
 	return (
-		<section className="p-6 rounded-[20px] border border-[#D9D9D9]">
-			<div className="flex items-center justify-between mb-4">
-				<h2 className="text-xl font-semibold">Resume</h2>
-				<button
-					type="button"
-					onClick={() => inputRef.current?.click()}
-					disabled={busy || deleteBusy}
-					className="h-6 px-4 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-				>
-					{busy ? "Uploading..." : resume ? "Replace" : "Upload"}
-				</button>
-				<input ref={inputRef} type="file" accept="application/pdf" onChange={onFile} disabled={busy || deleteBusy} className="hidden" />
-			</div>
-
+		<SectionCard
+			title="Resume"
+			action={
+				<FileUploadButton accept="application/pdf" disabled={deleteBusy} uploading={busy} onFile={onFile}>
+					{resume ? "Replace" : "Upload"}
+				</FileUploadButton>
+			}
+		>
 			{resume ? (
 				<div className="flex flex-col items-start gap-2">
-					<p className="max-w-full truncate font-semibold text-[#1A1A1A]">
-						{resume.originalFilename}
-					</p>
-					<p className="text-sm text-[#1A1A1A]/60">
-						Uploaded {uploadedDate}
-					</p>
+					<p className="max-w-full truncate font-semibold text-primary-dark">{resume.originalFilename}</p>
+					<p className="text-sm text-primary-dark/70">Uploaded <time dateTime={resume.uploadedAt}>{formatDate(resume.uploadedAt)}</time></p>
 					<div className="flex flex-wrap items-center gap-3">
-						<button
-							type="button"
-							onClick={onViewPdf}
-							disabled={busy || deleteBusy}
-							className="h-9 cursor-pointer rounded-[10px] bg-[#EDEDED] px-4 text-sm font-medium text-[#1A1A1A] hover:bg-[#DEDEDE] disabled:cursor-not-allowed disabled:opacity-50"
-						>
+						<Button type="button" size="sm" variant="secondary" onClick={onViewPdf} disabled={busy || deleteBusy}>
 							View PDF
-						</button>
-						<button
-							type="button"
-							onClick={onDownload}
-							disabled={busy || deleteBusy || downloading}
-							className="h-9 cursor-pointer rounded-[10px] bg-[#1A1A1A] px-4 text-sm font-medium text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
-						>
+						</Button>
+						<Button type="button" size="sm" onClick={onDownload} disabled={busy || deleteBusy || downloading}>
 							{downloading ? "Downloading..." : "Download"}
-						</button>
+						</Button>
 					</div>
-					<button
-						type="button"
-						onClick={openDeleteModal}
-						disabled={busy || deleteBusy}
-						className="text-sm text-red-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-					>
+					<Button type="button" variant="dangerLink" onClick={openDeleteModal} disabled={busy || deleteBusy}>
 						Delete
-					</button>
+					</Button>
 				</div>
 			) : (
-				<p className="text-sm text-[#1A1A1A]/60">No resume yet. Upload a PDF.</p>
+				<p className="text-sm text-primary-dark/70">No resume yet. Upload a PDF.</p>
 			)}
 
-			{busy && uploadProgress !== null && (
-				<div className="mb-3">
-					<div className="flex justify-between text-xs text-[#1A1A1A]/70 mb-1">
-						<span>Uploading PDF...</span>
-						<span>{uploadProgress}%</span>
-					</div>
-					<div className="h-2 w-full rounded-full bg-[#EDEDED] overflow-hidden">
-						<div
-							className="h-full bg-[#1A1A1A] transition-all duration-150"
-							style={{ width: `${uploadProgress}%` }}
-						/>
-					</div>
-				</div>
+			{uploadProgress !== null && (
+				<ProgressBar className="mb-3" label="Uploading PDF..." value={uploadProgress} />
 			)}
-
-			{error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+			<FeedbackMessage className="mt-3">{error}</FeedbackMessage>
 
 			{deleteOpen && (
-				<div
-					role="presentation"
-					onMouseDown={(event) => {
-						if (event.target === event.currentTarget && !deleteBusy) closeDeleteModal();
-					}}
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-				>
-					<section
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="delete-resume-title"
-						className="w-full max-w-md space-y-4 rounded-[24px] bg-white p-6"
-					>
-						<div>
-							<h2 id="delete-resume-title" className="text-xl font-bold text-[#1A1A1A]">
-								Delete resume?
-							</h2>
-							<p className="mt-2 text-sm text-[#1A1A1A]/70">
-								This permanently removes the PDF and removes it from any active applications. This action cannot be undone.
-							</p>
-						</div>
-						{deleteError && <p role="alert" className="text-sm text-red-600">{deleteError}</p>}
-						<div className="flex justify-end gap-3">
-							<button
-								type="button"
-								onClick={closeDeleteModal}
-								disabled={deleteBusy}
-								className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] px-4 text-sm font-medium hover:bg-[#DEDEDE] disabled:opacity-50"
-							>
-								Cancel
-							</button>
-							<button
-								type="button"
-								onClick={onDelete}
-								disabled={deleteBusy}
-								className="h-10 cursor-pointer rounded-[12px] bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-							>
-								{deleteBusy ? "Deleting..." : "Delete resume"}
-							</button>
-						</div>
-					</section>
-				</div>
+				<ConfirmDialog
+					title="Delete resume?"
+					description="This permanently removes the PDF and removes it from any active applications. This action cannot be undone."
+					confirmLabel="Delete resume"
+					busyLabel="Deleting..."
+					busy={deleteBusy}
+					error={deleteError}
+					onConfirm={onDelete}
+					onClose={closeDeleteModal}
+				/>
 			)}
 
 			{previewOpen && (
-				<div
-					role="presentation"
-					onMouseDown={(event) => {
-						if (event.target === event.currentTarget) closePreview();
-					}}
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-				>
-					<section
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="resume-preview-title"
-						className="flex max-h-[90vh] w-full max-w-4xl flex-col gap-4 rounded-[24px] bg-white p-6"
-					>
-						<div className="flex items-center justify-between gap-4">
-							<h2 id="resume-preview-title" className="truncate text-lg font-bold text-[#1A1A1A]">
-								{resume?.originalFilename ?? "Resume preview"}
-							</h2>
-							<div className="flex shrink-0 items-center gap-2">
-								{previewUrl && (
-									<>
-										<a
-											href={previewUrl}
-											target="_blank"
-											rel="noopener noreferrer"
-											className="rounded-[10px] bg-[#EDEDED] px-3 py-2 text-sm font-medium text-[#1A1A1A] hover:bg-[#DEDEDE]"
-										>
-											Open in new tab
-										</a>
-										<a
-											href={previewUrl}
-											download={resume?.originalFilename ?? "resume.pdf"}
-											className="rounded-[10px] bg-[#1A1A1A] px-3 py-2 text-sm font-medium text-white hover:bg-black"
-										>
-											Download
-										</a>
-									</>
-								)}
-								<button
-									type="button"
-									onClick={closePreview}
-									aria-label="Close PDF preview"
-									className="cursor-pointer rounded-[10px] bg-[#EDEDED] px-3 py-2 text-sm font-medium hover:bg-[#DEDEDE]"
+				<Modal variant="wide" title={resume?.originalFilename ?? "Resume preview"} onClose={closePreview}>
+					{previewLoading ? (
+						<FeedbackMessage kind="info" className="py-12 text-center">Loading PDF preview...</FeedbackMessage>
+					) : previewError ? (
+						<FeedbackMessage className="py-12 text-center">{previewError}</FeedbackMessage>
+					) : previewUrl ? (
+						<>
+							<div className="my-4 flex flex-wrap gap-2">
+								<a
+									href={previewUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									className={buttonStyles("secondary", "sm")}
 								>
-									Close
-								</button>
+									Open in new tab
+								</a>
+								<a
+									href={previewUrl}
+									download={resume?.originalFilename ?? "resume.pdf"}
+									className={buttonStyles("primary", "sm")}
+								>
+									Download
+								</a>
 							</div>
-						</div>
-						{previewLoading ? (
-							<p role="status" className="py-12 text-center text-sm text-[#1A1A1A]/60">
-								Loading PDF preview...
-							</p>
-						) : previewError ? (
-							<p role="alert" className="py-12 text-center text-sm text-red-600">{previewError}</p>
-						) : previewUrl ? (
 							<iframe
 								title={`${resume?.originalFilename ?? "Resume"} preview`}
 								src={previewUrl}
-								className="h-[70vh] w-full rounded-[12px] border border-[#E5E5E5]"
+								className="h-[65dvh] w-full rounded-xl border border-primary/20"
 							/>
-						) : null}
-					</section>
-				</div>
+						</>
+					) : null}
+				</Modal>
 			)}
-		</section>
+		</SectionCard>
 	);
 }

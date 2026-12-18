@@ -1,8 +1,7 @@
-import { authFetch, clearToken, getToken, setToken } from "@/utils/auth";
+import { authFetch } from "@/utils/auth";
 import type { UserRole } from "@/utils/roles";
 
 export type { UserRole };
-export { clearToken, getToken, setToken };
 
 export type UserProfile = {
 	id: string;

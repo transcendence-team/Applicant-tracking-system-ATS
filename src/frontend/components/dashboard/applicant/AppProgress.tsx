@@ -11,10 +11,10 @@ const steps = ["Received", "AI analysis", "Interview", "Decision"];
 
 export default function AppProgress({ stage, outcome, statusName }: AppProgressProps) {
 	const decisionStyles: Record<ApplicationOutcome, string> = {
-		pending: "bg-[#D9D9D9] text-[#1A1A1A]/20",
-		rejected: "bg-[#ff0000] text-white",
-		approved: "bg-[#00ff00] text-[#1A1A1A]",
-		withdrawn: "bg-[#737373] text-white",
+		pending: "bg-white text-primary-dark/70 inset-ring inset-ring-primary/20",
+		rejected: "bg-red-100 text-red-800",
+		approved: "bg-emerald-100 text-emerald-800",
+		withdrawn: "bg-primary-dark/75 text-white",
 	};
 
 	return (
@@ -26,8 +26,8 @@ export default function AppProgress({ stage, outcome, statusName }: AppProgressP
 				const stepStyle = isDecision
 					? decisionStyles[outcome]
 					: isReached
-						? "bg-[#1A1A1A] text-white"
-						: "bg-[#D9D9D9] text-[#1A1A1A]/20";
+						? "bg-primary text-white"
+						: "bg-white text-primary-dark/70 inset-ring inset-ring-primary/20";
 				const label = isDecision
 					? outcome === "pending"
 						? "Pending"
@@ -41,7 +41,7 @@ export default function AppProgress({ stage, outcome, statusName }: AppProgressP
 						</div>
 
 						{index !== steps.length - 1 && (
-							<div className={`h-[2px] w-3 shrink-0 sm:w-6 ${index < stage ? "bg-[#1A1A1A]" : "bg-[#D9D9D9]"}`} />
+							<div className={`h-[2px] w-3 shrink-0 sm:w-6 ${index < stage ? "bg-primary" : "bg-primary/20"}`} />
 						)}
 					</div>
 				);

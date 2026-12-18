@@ -11,7 +11,7 @@ export default async function AuditLogsPage() {
 	await requireServerRole(["ROLE_ADMIN"]);
 
 	return (
-		<Suspense fallback={<p className="text-sm text-[#1A1A1A]/60">Loading audit logs...</p>}>
+		<Suspense fallback={<p className="text-sm text-primary-dark/70">Loading audit logs...</p>}>
 			<AuditLogsView />
 		</Suspense>
 	);

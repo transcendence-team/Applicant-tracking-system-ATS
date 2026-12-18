@@ -3,9 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
+import Button, { buttonStyles } from "@/components/ui/Button";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
+import Pagination from "@/components/ui/Pagination";
+import Badge, { CountBadge, type BadgeTone } from "@/components/ui/Badge";
+import FilterTabs from "@/components/ui/FilterTabs";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type NotificationType } from "@/hooks/useSocket";
-import { ApiError, apiFetch } from "@/utils/api";
+import { ApiError, apiFetch, isStaffRole, type UserRole } from "@/utils/api";
 
 type NotificationItem = {
 	id: number;
@@ -30,43 +36,35 @@ type NotificationsResponse = {
 
 type FilterMode = "ALL" | "UNREAD";
 
+const emptyTitles = {
+	ALL: "No notifications yet",
+	UNREAD: "No unread notifications",
+};
+
 const PAGE_LIMIT = 20;
 
-function notificationTypeMeta(type: NotificationType): { label: string; badgeClass: string } {
-	switch (type) {
-		case "APPLICATION_RECEIVED":
-			return { label: "Application received", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" };
-		case "STATUS_CHANGED":
-			return { label: "Status updated", badgeClass: "bg-amber-100 text-amber-800 border-amber-200" };
-		case "NEW_APPLICANT":
-			return { label: "New applicant", badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200" };
-		case "AI_ANALYSIS_READY":
-			return { label: "AI analysis", badgeClass: "bg-purple-100 text-purple-800 border-purple-200" };
-		case "JOB_ASSIGNED":
-			return { label: "Job assigned", badgeClass: "bg-indigo-100 text-indigo-800 border-indigo-200" };
-		case "JOB_CREATED":
-			return { label: "Job created", badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200" };
-		case "JOB_UPDATED":
-			return { label: "Job updated", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" };
-		case "JOB_DELETED":
-			return { label: "Job deleted", badgeClass: "bg-red-100 text-red-800 border-red-200" };
-		case "RESUME_UPLOADED":
-			return { label: "Resume uploaded", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" };
-		case "RESUME_DELETED":
-			return { label: "Resume deleted", badgeClass: "bg-red-100 text-red-800 border-red-200" };
-		case "APPLICATION_WITHDRAWN":
-			return { label: "Application withdrawn", badgeClass: "bg-orange-100 text-orange-800 border-orange-200" };
-	}
-}
+const notificationBadges: Record<NotificationType, { label: string; tone: BadgeTone }> = {
+	APPLICATION_RECEIVED: { label: "Application received", tone: "primary" },
+	STATUS_CHANGED: { label: "Status updated", tone: "primary" },
+	NEW_APPLICANT: { label: "New applicant", tone: "success" },
+	AI_ANALYSIS_READY: { label: "AI analysis", tone: "primary" },
+	JOB_ASSIGNED: { label: "Job assigned", tone: "primary" },
+	JOB_CREATED: { label: "Job created", tone: "success" },
+	JOB_UPDATED: { label: "Job updated", tone: "primary" },
+	JOB_DELETED: { label: "Job deleted", tone: "danger" },
+	RESUME_UPLOADED: { label: "Resume uploaded", tone: "success" },
+	RESUME_DELETED: { label: "Resume deleted", tone: "danger" },
+	APPLICATION_WITHDRAWN: { label: "Application withdrawn", tone: "warning" },
+};
 
-function notificationHref(notification: NotificationItem, isStaff: boolean): string | null {
+function notificationHref(notification: NotificationItem, role?: UserRole): string | null {
 	if (notification.applicationId !== null) {
-		return isStaff
+		return isStaffRole(role)
 			? `/dashboard/applications?applicationId=${notification.applicationId}`
 			: `/dashboard/myapplications?applicationId=${notification.applicationId}`;
 	}
-	if (notification.type.startsWith("JOB_") || notification.type === "JOB_ASSIGNED") {
-		return isStaff ? "/dashboard/jobs" : "/dashboard";
+	if (notification.type.startsWith("JOB_")) {
+		return role === "ROLE_ADMIN" ? "/dashboard/jobs" : "/dashboard";
 	}
 	if (notification.type.startsWith("RESUME_")) {
 		return "/dashboard/profile";
@@ -75,7 +73,7 @@ function notificationHref(notification: NotificationItem, isStaff: boolean): str
 }
 
 export default function NotificationsCenter() {
-	const { user, loading: authLoading, isStaff } = useAuth();
+	const { user, loading: authLoading } = useAuth();
 	const { unreadCount, setUnreadCount, onSocketEvent } = useSocket();
 	const [items, setItems] = useState<NotificationItem[]>([]);
 	const [total, setTotal] = useState(0);
@@ -107,13 +105,8 @@ export default function NotificationsCenter() {
 			setItems(data.items);
 			setTotal(data.total);
 			setUnreadCount(data.unreadCount);
-			setReadCount(
-				typeof data.readCount === "number"
-					? data.readCount
-					: filter === "ALL"
-						? Math.max(0, data.total - data.unreadCount)
-						: 0
-			);
+			if (data.readCount !== undefined) setReadCount(data.readCount);
+			else if (filter === "ALL") setReadCount(Math.max(0, data.total - data.unreadCount));
 			setError("");
 		} catch (err) {
 			if (requestId.current !== currentRequest) return;
@@ -197,110 +190,72 @@ export default function NotificationsCenter() {
 
 	const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
 	const isLoading = loading || authLoading;
-	const buttonClass =
-		"px-3.5 py-2 rounded-[10px] text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer";
+	const bulkSize = "min-h-9 @max-xl:px-1.5 @max-xl:py-1 @xl:min-h-10";
 
 	return (
-		<div className="h-full flex flex-col">
-			<PageHeader
-				title="Notifications"
-				subtitle={
-					unreadCount > 0
-						? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
-						: "All caught up"
-				}
-				action={
-					<div className="flex flex-wrap gap-2">
-						<button
-							type="button"
-							onClick={() => void handleMarkAllRead()}
-							disabled={busyAction !== null || unreadCount === 0}
-							className={`${buttonClass} bg-[#1A1A1A] text-white hover:bg-black`}
-						>
-							{busyAction === "read-all" ? "Marking..." : "Mark all as read"}
-						</button>
-						<button
-							type="button"
-							onClick={() => void handleClearRead()}
-							disabled={busyAction !== null || readCount === 0}
-							className={`${buttonClass} border border-[#E5E5E5] bg-white text-[#1A1A1A] hover:bg-[#F5F5F5]`}
-						>
-							{busyAction === "clear-read" ? "Clearing..." : "Clear read"}
-						</button>
-					</div>
-				}
-			/>
+		<div className="@container flex h-full flex-col">
+			<PageHeader title="Notifications"/>
 
-			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-				<div className="inline-flex rounded-[14px] bg-white p-1 border border-[#E5E5E5]">
-					{(["ALL", "UNREAD"] as const).map((mode) => (
-						<button
-							key={mode}
-							type="button"
-							onClick={() => {
-								setFilter(mode);
-								setPage(1);
-							}}
-							aria-pressed={filter === mode}
-							className={`px-4 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
-								filter === mode
-									? "bg-[#1A1A1A] text-white"
-									: "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
-							}`}
-						>
-							{mode === "ALL" ? "All" : `Unread (${unreadCount})`}
-						</button>
-					))}
+			<div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-1.5 @xl:mb-5">
+				<FilterTabs<FilterMode>
+					label="Notification status"
+					compact
+					options={[
+						{ value: "ALL", label: "All" },
+						{ value: "UNREAD", label: <>Unread <CountBadge count={unreadCount} /></> },
+					]}
+					value={filter}
+					onChange={(mode) => {
+						setFilter(mode);
+						setPage(1);
+					}}
+				/>
+
+				<div
+					role="group"
+					aria-label="Notification actions"
+					className="flex flex-wrap gap-1.5 @xl:grid @xl:w-68 @xl:grid-cols-2 @xl:gap-2"
+				>
+					<Button
+						type="button"
+						size="xs"
+						onClick={() => void handleMarkAllRead()}
+						disabled={busyAction !== null || unreadCount === 0}
+						className={bulkSize}
+					>
+						{busyAction === "read-all" ? "Marking..." : "Mark all as read"}
+					</Button>
+					<Button
+						type="button"
+						size="xs"
+						variant="outline"
+						onClick={() => void handleClearRead()}
+						disabled={busyAction !== null || readCount === 0}
+						className={bulkSize}
+					>
+						{busyAction === "clear-read" ? "Clearing..." : "Clear read"}
+					</Button>
 				</div>
-
-				{totalPages > 1 && (
-					<div className="flex items-center gap-2 text-xs">
-						<button
-							type="button"
-							disabled={page <= 1 || isLoading}
-							onClick={() => setPage((current) => Math.max(1, current - 1))}
-							className={`${buttonClass} border border-[#E5E5E5] bg-white`}
-						>
-							← Previous
-						</button>
-						<span className="text-[#1A1A1A]/70 font-medium">
-							Page {page} of {totalPages}
-						</span>
-						<button
-							type="button"
-							disabled={page >= totalPages || isLoading}
-							onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-							className={`${buttonClass} border border-[#E5E5E5] bg-white`}
-						>
-							Next →
-						</button>
-					</div>
-				)}
 			</div>
 
-			{error && (
-				<div role="alert" className="mb-4 px-4 py-3 rounded-[14px] bg-red-50 text-red-700 border border-red-200 text-sm">
-					{error}
-				</div>
-			)}
+			<FeedbackMessage className="mb-4 rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 font-medium">
+				{error}
+			</FeedbackMessage>
 
 			<div className="flex-1 min-h-0 overflow-y-auto pr-1">
 				{isLoading ? (
-					<p className="text-sm text-[#1A1A1A]/70">Loading notifications...</p>
+					<FeedbackMessage kind="info">Loading notifications...</FeedbackMessage>
 				) : items.length === 0 ? (
-					<div className="bg-white rounded-[24px] p-10 text-center border border-[#EDEDED]">
-						<h2 className="text-lg font-semibold text-[#1A1A1A]">
-							{filter === "UNREAD" ? "No unread notifications" : "No notifications yet"}
-						</h2>
-						<p className="text-sm text-[#1A1A1A]/60 mt-1">
-							Updates about jobs, applications, resumes, and AI evaluations will appear here.
-						</p>
-					</div>
+					<EmptyState
+						bordered
+						title={emptyTitles[filter]}
+						description="Updates about jobs, applications, resumes, and AI evaluations will appear here."
+					/>
 				) : (
 					<div className="space-y-3">
 						{items.map((notification) => {
-							const meta = notificationTypeMeta(notification.type);
-							const href = notificationHref(notification, isStaff);
+							const meta = notificationBadges[notification.type];
+							const href = notificationHref(notification, user?.role);
 							const busy = busyId !== null || busyAction !== null;
 
 							return (
@@ -308,52 +263,51 @@ export default function NotificationsCenter() {
 									key={notification.id}
 									className={`rounded-[20px] p-5 border transition-colors flex flex-wrap items-start justify-between gap-4 ${
 										notification.isRead
-											? "bg-white border-[#EDEDED]"
-											: "bg-white border-[#1A1A1A]/25 shadow-sm"
+											? "bg-white border-primary/15"
+											: "bg-primary-light border-primary/25 shadow-sm"
 									}`}
 								>
 									<div className="min-w-0 flex-1">
 										<div className="flex flex-wrap items-center gap-2">
 											{!notification.isRead && (
-												<span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" aria-label="Unread" />
+												<span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" aria-label="Unread" />
 											)}
-											<span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}>
-												{meta.label}
-											</span>
-											<time className="text-xs text-[#1A1A1A]/50" dateTime={notification.createdAt}>
+											<Badge tone={meta.tone}>{meta.label}</Badge>
+											<time className="text-xs text-primary-dark/70" dateTime={notification.createdAt}>
 												{new Date(notification.createdAt).toLocaleString()}
 											</time>
 										</div>
-										<h2 className="text-sm font-bold text-[#1A1A1A] mt-2">{notification.title}</h2>
+										<h2 className="text-sm font-bold text-primary-dark mt-2">{notification.title}</h2>
 										{notification.message && (
-											<p className="text-sm text-[#1A1A1A]/75 mt-1">{notification.message}</p>
+											<p className="text-sm text-primary-dark/75 mt-1">{notification.message}</p>
 										)}
 									</div>
 
 									<div className="flex flex-wrap items-center gap-2 shrink-0">
 										{href && (
-											<Link href={href} className={`${buttonClass} bg-[#F5F5F5] hover:bg-[#EAEAEA] text-[#1A1A1A]`}>
+											<Link href={href} className={buttonStyles("secondary", "xs")}>
 												View →
 											</Link>
 										)}
 										{!notification.isRead && (
-											<button
+											<Button
 												type="button"
 												onClick={() => void handleMarkRead(notification.id)}
 												disabled={busy}
-												className={`${buttonClass} bg-[#1A1A1A] text-white hover:bg-black`}
+												size="xs"
 											>
 												{busyId === notification.id ? "Saving..." : "Mark read"}
-											</button>
+											</Button>
 										)}
-										<button
+										<Button
 											type="button"
 											onClick={() => void handleDelete(notification.id)}
 											disabled={busy}
-											className={`${buttonClass} border border-[#E5E5E5] text-[#1A1A1A] hover:bg-red-50 hover:text-red-700`}
+											variant="dangerOutline"
+											size="xs"
 										>
 											Delete
-										</button>
+										</Button>
 									</div>
 								</article>
 							);
@@ -362,6 +316,14 @@ export default function NotificationsCenter() {
 				)}
 			</div>
 
+			<Pagination
+				compact
+				ariaLabel="Notification pages"
+				page={page}
+				totalPages={totalPages}
+				loading={isLoading}
+				onPageChange={setPage}
+			/>
 		</div>
 	);
 }

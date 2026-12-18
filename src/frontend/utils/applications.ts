@@ -1,5 +1,3 @@
-
-
 import { authFetch } from "@/utils/auth";
 import type { Job } from "@/utils/jobs";
 
@@ -22,7 +20,7 @@ export type Application = {
 	outcome: ApplicationOutcome;
 };
 
-export type ApiApplication = {
+type ApiApplication = {
 	id: number;
 	jobId: number;
 	resumeId: number | null;
@@ -43,6 +41,11 @@ export type ApiApplication = {
 		workArrangement: Job["workArrangement"];
 		status: string;
 	};
+	history?: Array<{
+		toStatus?: {
+			name: string;
+		};
+	}>;
 };
 
 export type ApplicationsResponse = {
@@ -52,10 +55,25 @@ export type ApplicationsResponse = {
 	limit: number;
 };
 
-function mapStatus(status: ApiApplication["status"]): { stage: 0 | 1 | 2; outcome: ApplicationOutcome } {
+function reachedStageFromHistory(history?: ApiApplication["history"]): 0 | 1 | 2 {
+	if (!history?.length) return 0;
+	const reached = new Set(
+		history
+			.map((entry) => entry.toStatus?.name.trim().toLowerCase())
+			.filter((name): name is string => Boolean(name)),
+	);
+	if (reached.has("interview") || reached.has("offer") || reached.has("hired")) return 2;
+	if (reached.has("screening")) return 1;
+	return 0;
+}
+
+function mapStatus(
+	status: ApiApplication["status"],
+	history?: ApiApplication["history"],
+): { stage: 0 | 1 | 2; outcome: ApplicationOutcome } {
 	const name = status.name.trim().toLowerCase();
 	if (name === "hired" || name === "offer") return { stage: 2, outcome: "approved" };
-	if (name === "rejected") return { stage: 2, outcome: "rejected" };
+	if (name === "rejected") return { stage: reachedStageFromHistory(history), outcome: "rejected" };
 	if (name === "withdrawn") return { stage: 0, outcome: "withdrawn" };
 	if (name === "interview") return { stage: 2, outcome: "pending" };
 	if (name === "screening") return { stage: 1, outcome: "pending" };
@@ -63,7 +81,7 @@ function mapStatus(status: ApiApplication["status"]): { stage: 0 | 1 | 2; outcom
 }
 
 export function toApplication(item: ApiApplication): Application {
-	const { stage, outcome } = mapStatus(item.status);
+	const { stage, outcome } = mapStatus(item.status, item.history);
 	return {
 		id: item.id,
 		jobId: item.jobId,

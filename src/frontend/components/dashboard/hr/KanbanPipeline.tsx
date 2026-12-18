@@ -8,11 +8,17 @@ import {
 	type DragEvent,
 	type FormEvent,
 } from "react";
-import { createPortal } from "react-dom";
+import Button, { buttonStyles } from "@/components/ui/Button";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage";
+import Modal from "@/components/ui/Modal";
+import ProgressBar from "@/components/ui/ProgressBar";
+import Select from "@/components/ui/Select";
+import Textarea from "@/components/ui/Textarea";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/dashboard/PageHeader";
-import Tag from "@/components/ui/Tag";
+import Badge, { CountBadge, type BadgeTone } from "@/components/ui/Badge";
 import { useAuth } from "@/hooks/useAuth";
 import {
 	useSocket,
@@ -34,21 +40,16 @@ import {
 	moveApplicationStatus,
 	openOrDownloadResume,
 	reanalyzeApplication,
-	statusBadgeStyle,
 	type AiAnalysisItem,
 	type ApplicationDetail,
 	type ApplicationItem,
 	type ApplicationStatusItem,
 } from "@/utils/applicationPipeline";
-import {
-	EMPLOYMENT_TYPES,
-	formatEmploymentType,
-	getJobs,
-	workArrangementLabels,
-	type Job,
-} from "@/utils/jobs";
+import { getJobs, type Job } from "@/utils/jobs";
+import { FilterField, filterControl } from "@/components/ui/FilterBar";
 import Pagination from "@/components/ui/Pagination";
-import { buildCleanSearchParams, sanitizeSalaryInput } from "@/utils/pagination";
+import JobFilterBar, { setJobFilter } from "@/components/dashboard/JobFilterBar";
+import { buildCleanSearchParams } from "@/utils/pagination";
 
 const BOARD_QUERY_KEYS = [
 	"page",
@@ -67,7 +68,32 @@ const BOARD_QUERY_KEYS = [
 	"order",
 ] as const;
 
-type RecommendationFilter = "ALL" | Recommendation | "NOT_ANALYZED";
+const stageTones: Record<string, BadgeTone> = {
+	Applied: "outline",
+	Screening: "primary",
+	Interview: "warning",
+	Offer: "success",
+	Hired: "success",
+	Rejected: "danger",
+	Withdrawn: "neutral",
+};
+
+function StageBadge({ name }: { name: string }) {
+	return <Badge tone={stageTones[name] ?? "neutral"}>{name}</Badge>;
+}
+
+const ratings: Record<Recommendation, { label: string; tone: BadgeTone }> = {
+	STRONG_MATCH: { label: "Strong match", tone: "success" },
+	MATCH: { label: "Match", tone: "primary" },
+	PARTIAL_MATCH: { label: "Partial match", tone: "warning" },
+	NO_MATCH: { label: "No match", tone: "danger" },
+};
+
+const recommendationOptions = [
+	{ value: "ALL", label: "All AI ratings" },
+	...Object.entries(ratings).map(([value, { label }]) => ({ value, label })),
+	{ value: "NOT_ANALYZED", label: "Not analyzed" },
+];
 
 function safeExternalUrl(raw?: string | null): string | null {
 	if (!raw) return null;
@@ -84,46 +110,11 @@ function safeExternalUrl(raw?: string | null): string | null {
 	}
 }
 
-function recommendationBadge(rec: Recommendation | null): {
-	label: string;
-	className: string;
-} | null {
-	switch (rec) {
-		case "STRONG_MATCH":
-			return {
-				label: "Strong match",
-				className: "bg-emerald-100 text-emerald-800 border-emerald-200",
-			};
-		case "MATCH":
-			return {
-				label: "Match",
-				className: "bg-blue-100 text-blue-800 border-blue-200",
-			};
-		case "PARTIAL_MATCH":
-			return {
-				label: "Partial match",
-				className: "bg-amber-100 text-amber-800 border-amber-200",
-			};
-		case "NO_MATCH":
-			return {
-				label: "No match",
-				className: "bg-red-100 text-red-800 border-red-200",
-			};
-		default:
-			return null;
-	}
-}
-
-function skillMatchClass(matchType: SkillMatchType): string {
-	switch (matchType) {
-		case "EXACT":
-			return "bg-emerald-100 text-emerald-800 border-emerald-200";
-		case "RELATED":
-			return "bg-amber-100 text-amber-800 border-amber-200";
-		case "MISSING":
-			return "bg-red-100 text-red-700 border-red-200";
-	}
-}
+const skillTones: Record<SkillMatchType, BadgeTone> = {
+	EXACT: "success",
+	RELATED: "warning",
+	MISSING: "danger",
+};
 
 function numericScore(score: number | string | null | undefined): number | null {
 	if (score === null || score === undefined) return null;
@@ -156,16 +147,6 @@ function KanbanPipelineContent() {
 	const { loading: authLoading, isStaff } = useAuth();
 	const { connected, onSocketEvent, subscribeJob, unsubscribeJob } = useSocket();
 	const hasTextSearch = Boolean(searchParams.get("q") || searchParams.get("location"));
-	const urlMin = searchParams.get("salaryMin") ?? "";
-	const urlMax = searchParams.get("salaryMax") ?? "";
-	const [minInput, setMinInput] = useState(urlMin);
-	const [maxInput, setMaxInput] = useState(urlMax);
-	const [syncedSalaryUrl, setSyncedSalaryUrl] = useState({ min: urlMin, max: urlMax });
-	if (syncedSalaryUrl.min !== urlMin || syncedSalaryUrl.max !== urlMax) {
-		setSyncedSalaryUrl({ min: urlMin, max: urlMax });
-		setMinInput(urlMin);
-		setMaxInput(urlMax);
-	}
 	const queryString = searchParams.toString();
 	const queryStringRef = useRef(queryString);
 	useEffect(() => {
@@ -183,16 +164,7 @@ function KanbanPipelineContent() {
 		jobIdParam && /^\d+$/.test(jobIdParam) ? Number(jobIdParam) : null;
 	const page = Math.max(1, Number(searchParams.get("page")) || 1);
 	const recommendationParam = searchParams.get("recommendation");
-	const recommendationValues: RecommendationFilter[] = [
-		"STRONG_MATCH",
-		"MATCH",
-		"PARTIAL_MATCH",
-		"NO_MATCH",
-		"NOT_ANALYZED",
-	];
-	const recFilter = recommendationValues.includes(recommendationParam as RecommendationFilter)
-		? recommendationParam as RecommendationFilter
-		: "ALL";
+	const recFilter = recommendationOptions.find(({ value }) => value === recommendationParam)?.value ?? "ALL";
 
 	const [jobs, setJobs] = useState<Job[]>([]);
 	const [statuses, setStatuses] = useState<ApplicationStatusItem[]>([]);
@@ -205,10 +177,7 @@ function KanbanPipelineContent() {
 
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
-	const [feedback, setFeedback] = useState<{
-		type: "success" | "error";
-		text: string;
-	} | null>(null);
+	const [feedback, setFeedback] = useState<Feedback | null>(null);
 
 	const [draggingId, setDraggingId] = useState<number | null>(null);
 	const [dragOverStatusId, setDragOverStatusId] = useState<number | null>(null);
@@ -221,10 +190,16 @@ function KanbanPipelineContent() {
 	const [analyzingId, setAnalyzingId] = useState<number | null>(null);
 	const deepLinkHandledRef = useRef(false);
 	const drawerIdRef = useRef<number | null>(null);
+	const drawerRequest = useRef(0);
 
-	useEffect(() => {
-		drawerIdRef.current = drawerDetail?.id ?? null;
-	}, [drawerDetail]);
+	const closeDrawer = useCallback(() => {
+		drawerIdRef.current = null;
+		drawerRequest.current++;
+		setDrawerDetail(null);
+		setDrawerLoading(false);
+		setDrawerComment("");
+		setDrawerTargetStatusId("");
+	}, []);
 
 	const ensureProfiles = useCallback((userIds: string[]) => {
 		const missing = [...new Set(userIds)].filter(
@@ -329,14 +304,21 @@ function KanbanPipelineContent() {
 		};
 	}, [authLoading, hasTextSearch, isStaff, loadBoard]);
 
-	const openDrawer = useCallback(
-		async (applicationId: number) => {
+	const loadDrawer = useCallback(
+		async (applicationId: number, refresh = false) => {
+			if (refresh && drawerIdRef.current !== applicationId) return;
+			const request = ++drawerRequest.current;
+			drawerIdRef.current = applicationId;
+			if (!refresh) {
+				setDrawerDetail(null);
+				setDrawerComment("");
+				setDrawerTargetStatusId("");
+			}
 			setDrawerLoading(true);
 			try {
 				const detail = await fetchApplicationById(applicationId);
+				if (request !== drawerRequest.current) return;
 				setDrawerDetail(detail);
-				setDrawerTargetStatusId(detail.statusId);
-				setDrawerComment("");
 				const idsToFetch = [
 					detail.userId,
 					...detail.history
@@ -345,18 +327,20 @@ function KanbanPipelineContent() {
 				];
 				ensureProfiles(idsToFetch);
 			} catch (err) {
+				if (request !== drawerRequest.current) return;
+				if (!refresh || (err instanceof ApiError && err.status === 404)) closeDrawer();
 				setFeedback({
-					type: "error",
-					text:
+					kind: "error",
+					message:
 						err instanceof ApiError
 							? err.message
 							: "Could not load application details.",
 				});
 			} finally {
-				setDrawerLoading(false);
+				if (request === drawerRequest.current) setDrawerLoading(false);
 			}
 		},
-		[ensureProfiles]
+		[closeDrawer, ensureProfiles]
 	);
 
 	useEffect(() => {
@@ -369,9 +353,9 @@ function KanbanPipelineContent() {
 			const qs = nextParams.toString();
 			router.replace(qs ? `/dashboard/applications?${qs}` : "/dashboard/applications");
 			const id = Number(appIdParam);
-			void Promise.resolve().then(() => openDrawer(id));
+			void Promise.resolve().then(() => loadDrawer(id));
 		}
-	}, [authLoading, isStaff, searchParams, router, openDrawer]);
+	}, [authLoading, isStaff, searchParams, router, loadDrawer]);
 
 	useEffect(() => {
 		if (!isStaff) return;
@@ -381,18 +365,21 @@ function KanbanPipelineContent() {
 			void loadBoard(() => true, false);
 		});
 
-		const offMoved = onSocketEvent("application:moved", (payload) => {
+		const refreshApplication = ({ applicationId }: { applicationId: number }) => {
 			void loadBoard(() => true, false);
-			if (drawerIdRef.current === payload.applicationId) {
-				void openDrawer(payload.applicationId);
-			}
-		});
-
-		const offWithdrawn = onSocketEvent("application:withdrawn", (payload) => {
+			void loadDrawer(applicationId, true);
+		};
+		const offMoved = onSocketEvent("application:moved", refreshApplication);
+		const offWithdrawn = onSocketEvent("application:withdrawn", refreshApplication);
+		const offDeleted = onSocketEvent("application:deleted", ({ applicationId, userId }) => {
+			if (drawerIdRef.current === applicationId) closeDrawer();
+			setApplications((prev) => prev.filter((item) => item.id !== applicationId));
+			setProfiles((prev) => {
+				const next = { ...prev };
+				delete next[userId];
+				return next;
+			});
 			void loadBoard(() => true, false);
-			if (drawerIdRef.current === payload.applicationId) {
-				void openDrawer(payload.applicationId);
-			}
 		});
 
 		const applyAiEvent = (payload: AiAnalysisEventPayload) => {
@@ -420,20 +407,12 @@ function KanbanPipelineContent() {
 			offCreated();
 			offMoved();
 			offWithdrawn();
+			offDeleted();
 			offAiStarted();
 			offAiReady();
 			offAiFailed();
 		};
-	}, [isStaff, onSocketEvent, selectedJobId, loadBoard, openDrawer]);
-
-	useEffect(() => {
-		if (!drawerDetail) return;
-		function onKeyDown(e: KeyboardEvent) {
-			if (e.key === "Escape") setDrawerDetail(null);
-		}
-		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [drawerDetail]);
+	}, [isStaff, onSocketEvent, selectedJobId, loadBoard, loadDrawer, closeDrawer]);
 
 	async function performMove(
 		app: ApplicationItem,
@@ -446,8 +425,8 @@ function KanbanPipelineContent() {
 		if (app.statusId === targetStatusId) return;
 		if (app.status.name === "Withdrawn" || targetStatus.name === "Withdrawn") {
 			setFeedback({
-				type: "error",
-				text: "Withdrawn applications cannot be moved, and staff cannot move cards into Withdrawn.",
+				kind: "error",
+				message: "Withdrawn applications cannot be moved, and staff cannot move cards into Withdrawn.",
 			});
 			return;
 		}
@@ -474,28 +453,28 @@ function KanbanPipelineContent() {
 						: item
 				)
 			);
-			if (drawerDetail?.id === app.id) {
-				void openDrawer(app.id);
+			if (drawerIdRef.current === app.id) {
+				setDrawerComment((draft) => draft === comment ? "" : draft);
+				setDrawerTargetStatusId("");
+				void loadDrawer(app.id, true);
 			}
 			void loadBoard(() => true, false);
 			setFeedback({
-				type: "success",
-				text: `Moved application #${app.id} to ${targetStatus.name}.`,
+				kind: "success",
+				message: `Moved application #${app.id} to ${targetStatus.name}.`,
 			});
 		} catch (err) {
 			if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
 				await loadBoard(() => true, false);
-				if (drawerDetail?.id === app.id) {
-					void openDrawer(app.id);
-				}
+				void loadDrawer(app.id, true);
 				setFeedback({
-					type: "error",
-					text: "This application was updated by another recruiter. The board has been refreshed.",
+					kind: "error",
+					message: "This application was updated by another recruiter. The board has been refreshed.",
 				});
 			} else {
 				setFeedback({
-					type: "error",
-					text:
+					kind: "error",
+					message:
 						err instanceof ApiError
 							? err.message
 							: "Could not move application.",
@@ -552,8 +531,8 @@ function KanbanPipelineContent() {
 				prev.map((a) => (a.id === appId ? { ...a, aiAnalyses: [analysis] } : a))
 			);
 			setFeedback({
-				type: "success",
-				text: force
+				kind: "success",
+				message: force
 					? "AI re-analysis queued. Results will appear automatically."
 					: "AI resume analysis queued. Results will appear automatically.",
 			});
@@ -562,12 +541,12 @@ function KanbanPipelineContent() {
 				err instanceof ApiError &&
 				(err.code === "ALREADY_ANALYZED" || err.code === "ANALYSIS_IN_PROGRESS")
 			) {
-				void openDrawer(appId);
+				void loadDrawer(appId, true);
 				void loadBoard(() => true, false);
 			}
 			setFeedback({
-				type: "error",
-				text:
+				kind: "error",
+				message:
 					err instanceof ApiError
 						? err.message
 						: "Could not start AI analysis.",
@@ -575,37 +554,6 @@ function KanbanPipelineContent() {
 		} finally {
 			setAnalyzingId(null);
 		}
-	}
-
-	function setBoardParam(key: string, value: string) {
-		const params = new URLSearchParams(queryString);
-		if (value) params.set(key, value);
-		else params.delete(key);
-		if (key === "page") {
-			if (value && Number(value) > 1) params.set("page", value);
-			else params.delete("page");
-		} else {
-			params.delete("page");
-		}
-		const qs = params.toString();
-		router.replace(qs ? `${pathname}?${qs}` : pathname);
-	}
-
-	function commitSalary(key: "salaryMin" | "salaryMax", raw: string) {
-		const clean = sanitizeSalaryInput(raw);
-		if (key === "salaryMin") setMinInput(clean);
-		else setMaxInput(clean);
-		setBoardParam(key, clean);
-	}
-
-	function handleResetFilters() {
-		setMinInput("");
-		setMaxInput("");
-		router.replace(pathname);
-	}
-
-	function handleSelectJobFilter(nextJobId: string) {
-		setBoardParam("jobId", nextJobId);
 	}
 
 	async function handleDrawerMoveSubmit(e: FormEvent<HTMLFormElement>) {
@@ -616,14 +564,14 @@ function KanbanPipelineContent() {
 
 	if (!authLoading && !isStaff) {
 		return (
-			<div className="bg-white rounded-[24px] p-10 border border-[#EDEDED] max-w-xl">
-				<h1 className="text-2xl font-bold text-[#1A1A1A]">Access restricted</h1>
-				<p className="text-sm text-[#1A1A1A]/70 mt-2">
+			<div className="bg-white rounded-[24px] p-10 border border-primary/15 max-w-xl">
+				<h1 className="text-2xl font-bold text-primary-dark">Access restricted</h1>
+				<p className="text-sm text-primary-dark/70 mt-2">
 					The Kanban pipeline is available to HR recruiters and administrators only.
 				</p>
 				<Link
 					href="/dashboard"
-					className="inline-block mt-5 px-5 py-2.5 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black"
+					className={buttonStyles("primary", "sm") + " mt-5"}
 				>
 					Back to dashboard
 				</Link>
@@ -632,8 +580,7 @@ function KanbanPipelineContent() {
 	}
 
 	const sortedStatuses = [...statuses].sort((a, b) => a.position - b.position);
-	const movableColumns = sortedStatuses.filter((status) => status.name !== "Withdrawn");
-	const boardColumns = movableColumns;
+	const boardColumns = sortedStatuses.filter((status) => status.name !== "Withdrawn");
 	const statusNameById = new Map(sortedStatuses.map((status) => [status.id, status.name]));
 
 	const query = (searchParams.get("candidate") ?? "").trim().toLowerCase();
@@ -653,6 +600,31 @@ function KanbanPipelineContent() {
 	const selectedJob =
 		selectedJobId !== null ? jobs.find((j) => j.id === selectedJobId) ?? null : null;
 
+	const stageOptions = boardColumns.map(({ id, name }) => ({ value: id, label: name }));
+	const profile = drawerDetail && profiles[drawerDetail.userId];
+	const resume = drawerDetail?.resume;
+	const analysis = drawerDetail?.aiAnalyses?.[0];
+	const running = analysis?.analysisStatus === "PENDING" || analysis?.analysisStatus === "PROCESSING";
+	const match = numericScore(analysis?.matchScore);
+	const rating = analysis?.recommendation && ratings[analysis.recommendation];
+	const notice = feedback && (
+		<FeedbackMessage kind={feedback.kind} className="mb-4" onDismiss={() => setFeedback(null)}>
+			{feedback.message}
+		</FeedbackMessage>
+	);
+
+	async function accessResume(download: boolean) {
+		if (!resume) return;
+		try {
+			await openOrDownloadResume(resume.id, resume.originalFilename, download);
+		} catch (err) {
+			setFeedback({
+				kind: "error",
+				message: err instanceof ApiError ? err.message : `Could not ${download ? "download" : "open"} resume PDF.`,
+			});
+		}
+	}
+
 	return (
 		<div className="h-full flex flex-col min-h-0">
 			<PageHeader
@@ -662,214 +634,60 @@ function KanbanPipelineContent() {
 						? "Loading..."
 						: `${total} matching application${total === 1 ? "" : "s"} · ${connected ? "Live updates active" : "Reconnecting..."}`
 				}
-				action={
-					<>
-						<select
-							aria-label="Filter by job posting"
-							value={selectedJobId !== null ? String(selectedJobId) : ""}
-							onChange={(e) => handleSelectJobFilter(e.target.value)}
-							className="h-10 max-w-xs rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
-						>
-							<option value="">All job postings</option>
-							{jobs.map((job) => (
-								<option key={job.id} value={job.id}>
-									{job.title}
-								</option>
-							))}
-						</select>
-
-						<select
-							aria-label="Filter by AI recommendation"
-							value={recFilter}
-							onChange={(e) =>
-								setBoardParam("recommendation", e.target.value === "ALL" ? "" : e.target.value)
-							}
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
-						>
-							<option value="ALL">All AI ratings</option>
-							<option value="STRONG_MATCH">Strong match</option>
-							<option value="MATCH">Match</option>
-							<option value="PARTIAL_MATCH">Partial match</option>
-							<option value="NO_MATCH">No match</option>
-							<option value="NOT_ANALYZED">Not analyzed</option>
-						</select>
-
-						<select
-							aria-label="Filter by application status"
-							value={searchParams.get("statusId") ?? ""}
-							onChange={(e) => setBoardParam("statusId", e.target.value)}
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs font-semibold text-[#1A1A1A] outline-none focus:border-[#1A1A1A]"
-						>
-							<option value="">All statuses</option>
-							{statuses
-								.filter((status) => status.name !== "Withdrawn")
-								.map((status) => (
-									<option key={status.id} value={status.id}>{status.name}</option>
-								))}
-						</select>
-
-						<input
-							type="search"
-							maxLength={250}
-							value={searchParams.get("q") ?? ""}
-							onChange={(e) => setBoardParam("q", e.target.value)}
-							placeholder="Search job title or description..."
-							aria-label="Search applications by job"
-							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-xs outline-none focus:border-[#1A1A1A]"
-						/>
-
-						<input
-							type="search"
-							maxLength={250}
-							value={searchParams.get("location") ?? ""}
-							onChange={(e) => setBoardParam("location", e.target.value)}
-							placeholder="Job location"
-							aria-label="Filter by job location"
-							className="h-10 w-36 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-						/>
-						<select
-							value={searchParams.get("employmentType") ?? ""}
-							onChange={(e) => setBoardParam("employmentType", e.target.value)}
-							aria-label="Filter by employment type"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-						>
-							<option value="">All employment types</option>
-							{EMPLOYMENT_TYPES.map((type) => (
-								<option key={type} value={type}>{formatEmploymentType(type)}</option>
-							))}
-						</select>
-						<select
-							value={searchParams.get("workArrangement") ?? ""}
-							onChange={(e) => setBoardParam("workArrangement", e.target.value)}
-							aria-label="Filter by work arrangement"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-						>
-							<option value="">All arrangements</option>
-							{Object.entries(workArrangementLabels).map(([value, label]) => (
-								<option key={value} value={value}>{label}</option>
-							))}
-						</select>
-						<input
-							type="number"
-							min={0}
-							step={1}
-							value={minInput}
-							onChange={(e) => setMinInput(e.target.value)}
-							onBlur={(e) => commitSalary("salaryMin", e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === "Enter") commitSalary("salaryMin", e.currentTarget.value);
-							}}
-							placeholder="Min salary"
-							aria-label="Minimum job salary"
-							className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
-						/>
-						<input
-							type="number"
-							min={0}
-							step={1}
-							value={maxInput}
-							onChange={(e) => setMaxInput(e.target.value)}
-							onBlur={(e) => commitSalary("salaryMax", e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === "Enter") commitSalary("salaryMax", e.currentTarget.value);
-							}}
-							placeholder="Max salary"
-							aria-label="Maximum job salary"
-							className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
-						/>
-
-						<input
-							type="search"
-							value={searchParams.get("candidate") ?? ""}
-							onChange={(e) => setBoardParam("candidate", e.target.value)}
-							placeholder="Filter applicants on this page..."
-							aria-label="Filter applicants on the current page"
-							className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-xs outline-none focus:border-[#1A1A1A]"
-						/>
-
-						<input
-							type="date"
-							value={searchParams.get("dateFrom") ?? ""}
-							onChange={(e) => setBoardParam("dateFrom", e.target.value)}
-							aria-label="Applications from date"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
-						/>
-						<input
-							type="date"
-							value={searchParams.get("dateTo") ?? ""}
-							onChange={(e) => setBoardParam("dateTo", e.target.value)}
-							aria-label="Applications through date"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
-						/>
-
-						<select
-							value={searchParams.get("sortBy") ?? "appliedAt"}
-							onChange={(e) => setBoardParam("sortBy", e.target.value)}
-							aria-label="Sort applications by"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-						>
-							<option value="appliedAt">Application date</option>
-							<option value="updatedAt">Last updated</option>
-						</select>
-						<select
-							value={searchParams.get("order") ?? "desc"}
-							onChange={(e) => setBoardParam("order", e.target.value)}
-							aria-label="Sort direction"
-							className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-						>
-							<option value="desc">Descending</option>
-							<option value="asc">Ascending</option>
-						</select>
-
-						<button
-							type="button"
-							onClick={handleResetFilters}
-							className="h-10 px-4 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
-						>
-							Reset
-						</button>
-						<button
-							type="button"
-							disabled={loading}
-							onClick={() => void loadBoard()}
-							className="h-10 px-4 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
-						>
-							Refresh
-						</button>
-					</>
-				}
 			/>
+			<JobFilterBar
+				view="kanban"
+				actions={
+					<Button type="button" size="xs" variant="outline" disabled={loading} onClick={() => void loadBoard()}>
+						Refresh
+					</Button>
+				}
+			>
+				<FilterField label="Job posting">
+					<Select
+						className={filterControl}
+						placeholder="All job postings"
+						options={jobs.map(({ id, title }) => ({ value: id, label: title }))}
+						value={selectedJobId ?? ""}
+						onChange={(e) => setJobFilter("jobId", e.target.value)}
+					/>
+				</FilterField>
+				<FilterField label="AI recommendation">
+					<Select
+						className={filterControl}
+						options={recommendationOptions}
+						value={recFilter}
+						onChange={(e) => setJobFilter("recommendation", e.target.value === "ALL" ? "" : e.target.value)}
+					/>
+				</FilterField>
+				<FilterField label="Application status">
+					<Select
+						className={filterControl}
+						options={stageOptions}
+						placeholder="All statuses"
+						value={searchParams.get("statusId") ?? ""}
+						onChange={(e) => setJobFilter("statusId", e.target.value)}
+					/>
+				</FilterField>
+				<FilterField label="Applicants on this page">
+					<input
+						type="search"
+						value={searchParams.get("candidate") ?? ""}
+						onChange={(e) => setJobFilter("candidate", e.target.value)}
+						placeholder="Name, email, job or ID"
+						className={filterControl}
+					/>
+				</FilterField>
+			</JobFilterBar>
 
-			{feedback && (
-				<div
-					className={`mb-4 px-4 py-3 rounded-[14px] text-sm font-medium border flex items-center justify-between gap-3 ${
-						feedback.type === "success"
-							? "bg-emerald-50 text-emerald-800 border-emerald-200"
-							: "bg-red-50 text-red-700 border-red-200"
-					}`}
-				>
-					<span>{feedback.text}</span>
-					<button
-						type="button"
-						onClick={() => setFeedback(null)}
-						className="text-xs opacity-70 hover:opacity-100 cursor-pointer"
-					>
-						✕
-					</button>
-				</div>
-			)}
-
-			{error && (
-				<div className="mb-4 px-4 py-3 rounded-[14px] bg-red-50 text-red-700 border border-red-200 text-sm">
-					{error}
-				</div>
-			)}
+			{!drawerDetail && notice}
+			<FeedbackMessage className="mb-4">{error}</FeedbackMessage>
 
 			<div className="flex-1 min-h-0 overflow-x-auto pb-2">
 				{loading ? (
-					<p className="text-[#1A1A1A]/70">Loading Kanban board...</p>
+					<FeedbackMessage kind="info">Loading Kanban board...</FeedbackMessage>
 				) : boardColumns.length === 0 ? (
-					<p className="text-[#1A1A1A]/70">No pipeline stages configured.</p>
+					<EmptyState title="No pipeline stages configured." />
 				) : (
 					<div className="flex gap-4 h-full min-w-max items-stretch">
 						{boardColumns.map((column) => {
@@ -893,24 +711,18 @@ function KanbanPipelineContent() {
 									onDrop={(e) => handleColumnDrop(e, column)}
 									className={`w-[82vw] sm:w-80 shrink-0 rounded-[20px] p-4 flex flex-col min-h-0 border transition-colors ${
 										isDropTarget
-											? "bg-[#EDEDED] border-[#1A1A1A]"
-											: "bg-white border-[#D9D9D9]"
+											? "bg-primary-light border-primary"
+											: "bg-white border-primary/25"
 									}`}
 								>
 									<div className="flex items-center justify-between gap-2 px-1 mb-4">
-										<div className="flex items-center gap-2 min-w-0">
-											<Tag className={statusBadgeStyle(column.name)}>
-												{column.name}
-											</Tag>
-										</div>
-										<span className="text-xs font-bold text-[#1A1A1A]/60">
-											{columnApps.length}
-										</span>
+										<StageBadge name={column.name} />
+										<CountBadge count={columnApps.length} />
 									</div>
 
 									<div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
 										{columnApps.length === 0 ? (
-											<div className="rounded-[14px] bg-[#EDEDED] p-5 text-center text-xs text-[#1A1A1A]/45">
+											<div className="rounded-[14px] bg-primary-light p-5 text-center text-xs text-primary-dark/70">
 												No applications in this stage
 											</div>
 										) : (
@@ -921,9 +733,7 @@ function KanbanPipelineContent() {
 													: `Applicant ${app.userId.slice(0, 8)}`;
 												const ai = app.aiAnalyses?.[0];
 												const score = numericScore(ai?.matchScore);
-												const recBadge = recommendationBadge(
-													ai?.recommendation ?? null
-												);
+												const recBadge = ai?.recommendation && ratings[ai.recommendation];
 												const isBusy = movingId === app.id;
 
 												return (
@@ -935,32 +745,30 @@ function KanbanPipelineContent() {
 															setDraggingId(null);
 															setDragOverStatusId(null);
 														}}
-														className={`bg-[#EDEDED] rounded-[14px] p-5 flex flex-col gap-3 transition-opacity ${
+														className={`bg-primary-light hover:inset-ring hover:inset-ring-primary/30 rounded-[14px] p-5 flex flex-col gap-3 transition-opacity ${
 															draggingId === app.id ? "opacity-50" : ""
 														} cursor-grab active:cursor-grabbing`}
 													>
 														<div
-															onClick={() => void openDrawer(app.id)}
+															onClick={() => void loadDrawer(app.id)}
 															className="cursor-pointer"
 														>
 															<div className="flex items-start justify-between gap-2">
-																<p className="text-sm font-bold text-[#1A1A1A] truncate">
+																<p className="text-sm font-bold text-primary-dark truncate">
 																	{candidateLabel}
 																</p>
-																<span className="text-[11px] text-[#1A1A1A]/45 shrink-0">
+																<span className="text-[11px] text-primary-dark/70 shrink-0">
 																	#{app.id}
 																</span>
 															</div>
-															<Tag className={statusBadgeStyle(app.status.name)}>
-																{app.status.name}
-															</Tag>
+															<StageBadge name={app.status.name} />
 															{candidate?.email && (
-																<p className="text-xs text-[#1A1A1A]/60 truncate">
+																<p className="text-xs text-primary-dark/70 truncate">
 																	{candidate.email}
 																</p>
 															)}
 															{selectedJobId === null && (
-																<p className="text-xs font-medium text-[#1A1A1A]/75 mt-1 truncate">
+																<p className="text-xs font-medium text-primary-dark/75 mt-1 truncate">
 																	{app.job.title}
 																</p>
 															)}
@@ -968,17 +776,17 @@ function KanbanPipelineContent() {
 
 														{/* AI Evaluation Pill */}
 														<div
-															onClick={() => void openDrawer(app.id)}
+															onClick={() => void loadDrawer(app.id)}
 															className="rounded-[10px] bg-white px-3 py-2 cursor-pointer"
 														>
 															{!ai ? (
-																<p className="text-xs text-[#1A1A1A]/55 font-medium">
+																<p className="text-xs text-primary-dark/70 font-medium">
 																	{app.resume ? "AI review not requested" : "No resume attached"}
 																</p>
 															) : ai.analysisStatus === "PENDING" ||
 															  ai.analysisStatus === "PROCESSING" ? (
-																<div className="flex items-center gap-2 text-xs text-indigo-700 font-medium">
-																	<span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+																<div className="flex items-center gap-2 text-xs text-primary font-medium">
+																	<span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
 																	AI analyzing resume...
 																</div>
 															) : ai.analysisStatus === "FAILED" ? (
@@ -987,44 +795,35 @@ function KanbanPipelineContent() {
 																</p>
 															) : (
 																<div className="flex flex-wrap items-center justify-between gap-1.5">
-																	<span className="text-xs font-bold text-[#1A1A1A]">
+																	<span className="text-xs font-bold text-primary-dark">
 																		AI Score: {score !== null ? `${score}%` : "—"}
 																	</span>
 																	{recBadge && (
-																		<span
-																			className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${recBadge.className}`}
-																		>
-																			{recBadge.label}
-																		</span>
+																		<Badge tone={recBadge.tone}>{recBadge.label}</Badge>
 																	)}
 																</div>
 															)}
 														</div>
 
-														<div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F2F2F2]">
+														<div className="flex items-center justify-between gap-2 pt-1 border-t border-primary/15">
 															<button
 																type="button"
-																onClick={() => void openDrawer(app.id)}
-																className="text-xs font-semibold text-[#1A1A1A] hover:underline cursor-pointer"
+																onClick={() => void loadDrawer(app.id)}
+																className="text-xs font-semibold text-primary hover:underline cursor-pointer"
 															>
 																Details
 															</button>
 
-															<select
+															<Select
+																options={stageOptions}
 																aria-label={`Move application #${app.id}`}
 																disabled={isBusy}
 																value={String(app.statusId)}
 																onChange={(e) =>
 																	void performMove(app, Number(e.target.value))
 																}
-																className="text-[11px] rounded-[10px] border-2 border-[#1A1A1A] bg-transparent px-2 py-1 font-medium text-[#1A1A1A] outline-none cursor-pointer disabled:opacity-50"
-															>
-																{movableColumns.map((status) => (
-																	<option key={status.id} value={status.id}>
-																		{status.name}
-																	</option>
-																))}
-															</select>
+																className="min-w-0 text-[11px] rounded-[10px] border-2 border-primary bg-transparent px-2 py-1 font-medium text-primary-dark outline-none cursor-pointer disabled:opacity-50"
+															/>
 														</div>
 													</div>
 												);
@@ -1044,446 +843,271 @@ function KanbanPipelineContent() {
 				total={total}
 				loading={loading}
 				ariaLabel="Application pages"
-				onPageChange={(nextPage) => setBoardParam("page", nextPage <= 1 ? "" : String(nextPage))}
+				onPageChange={(nextPage) => setJobFilter("page", nextPage <= 1 ? "" : String(nextPage))}
 			/>
 
-			{drawerDetail &&
-				createPortal(
-					<div
-						onClick={() => setDrawerDetail(null)}
-						className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs"
-					>
-						<div
-							role="dialog"
-							aria-modal="true"
-							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-xl h-full bg-white shadow-2xl overflow-y-auto p-5 sm:p-7 flex flex-col gap-6"
-						>
-							<div className="flex items-start justify-between gap-4">
-								<div className="min-w-0">
-									<div className="flex flex-wrap items-center gap-2">
-										<h2 className="text-xl font-bold text-[#1A1A1A]">
-											{profiles[drawerDetail.userId]
-												? userDisplayName(profiles[drawerDetail.userId])
-												: `Applicant ${drawerDetail.userId.slice(0, 8)}`}
-										</h2>
-										<span
-											className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusBadgeStyle(
-												drawerDetail.status.name
-											)}`}
-										>
-											{drawerDetail.status.name}
-										</span>
-									</div>
-									<p className="text-xs text-[#1A1A1A]/65 mt-1">
-										{drawerDetail.job.title} · Application #{drawerDetail.id} · Applied{" "}
-										{new Date(drawerDetail.appliedAt).toLocaleString()}
+			{drawerDetail && (
+				<Modal
+					variant="drawer"
+					title={profile ? userDisplayName(profile) : `Applicant ${drawerDetail.userId.slice(0, 8)}`}
+					onClose={closeDrawer}
+				>
+					<div className="mt-2 space-y-5 [overflow-wrap:anywhere]">
+						<div>
+							<StageBadge name={drawerDetail.status.name} />
+							<p className="mt-2 text-xs text-primary-dark/70">
+								{drawerDetail.job.title} · Application #{drawerDetail.id} · Applied {new Date(drawerDetail.appliedAt).toLocaleString()}
+							</p>
+						</div>
+						{notice}
+						{drawerLoading && <FeedbackMessage kind="info">Refreshing details...</FeedbackMessage>}
+						<section className="p-4 rounded-[18px] bg-primary-light space-y-1.5">
+							<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
+								Candidate Profile
+							</h3>
+							{profile ? (
+								<>
+									<p className="text-sm font-semibold text-primary-dark">
+										{profile.email}
 									</p>
-								</div>
-
-								<button
-									type="button"
-									onClick={() => setDrawerDetail(null)}
-									aria-label="Close drawer"
-									className="w-9 h-9 rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] shrink-0 cursor-pointer"
-								>
-									✕
-								</button>
-							</div>
-
-							{drawerLoading && (
-								<p className="text-xs text-[#1A1A1A]/60">Refreshing details...</p>
-							)}
-
-							{/* Candidate Info */}
-							<section className="p-4 rounded-[18px] bg-[#F6F6F6] space-y-1.5">
-								<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
-									Candidate Profile
-								</h3>
-								{profiles[drawerDetail.userId] ? (
-									<>
-										<p className="text-sm font-semibold text-[#1A1A1A]">
-											{profiles[drawerDetail.userId].email}
-										</p>
-										<p className="text-xs text-[#1A1A1A]/70">
-											{[
-												profiles[drawerDetail.userId].phone,
-												profiles[drawerDetail.userId].location,
-											]
-												.filter(Boolean)
-												.join(" · ") || "No phone or location listed"}
-										</p>
-										{profiles[drawerDetail.userId].bio && (
-											<p className="text-xs text-[#1A1A1A]/80 pt-1">
-												{profiles[drawerDetail.userId].bio}
-											</p>
-										)}
-										{(() => {
-											const linkedin = safeExternalUrl(profiles[drawerDetail.userId].linkedinUrl);
-											const github = safeExternalUrl(profiles[drawerDetail.userId].githubUrl);
-											const portfolio = safeExternalUrl(profiles[drawerDetail.userId].portfolioUrl);
-											if (!linkedin && !github && !portfolio) return null;
-											return (
-												<div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
-													{linkedin && (
-														<a
-															href={linkedin}
-															target="_blank"
-															rel="noopener noreferrer"
-															className="text-blue-700 hover:underline"
-														>
-															LinkedIn ↗
-														</a>
-													)}
-													{github && (
-														<a
-															href={github}
-															target="_blank"
-															rel="noopener noreferrer"
-															className="text-[#1A1A1A] hover:underline"
-														>
-															GitHub ↗
-														</a>
-													)}
-													{portfolio && (
-														<a
-															href={portfolio}
-															target="_blank"
-															rel="noopener noreferrer"
-															className="text-emerald-700 hover:underline"
-														>
-															Portfolio ↗
-														</a>
-													)}
-												</div>
-											);
-										})()}
-									</>
-								) : (
-									<p className="text-xs text-[#1A1A1A]/65">
-										User ID: {drawerDetail.userId}
+									<p className="text-xs text-primary-dark/70">
+										{[
+											profile.phone,
+											profile.location,
+										]
+											.filter(Boolean)
+											.join(" · ") || "No phone or location listed"}
 									</p>
-								)}
-							</section>
-
-							{/* AI Evaluation */}
-							<section className="p-5 rounded-[18px] bg-[#F6F6F6] border border-[#EAEAEA] space-y-3">
-								{(() => {
-									const ai = drawerDetail.aiAnalyses?.[0];
-									const hasResume = Boolean(drawerDetail.resume);
-									const isRunning =
-										ai?.analysisStatus === "PENDING" ||
-										ai?.analysisStatus === "PROCESSING";
-									const isBusy = analyzingId === drawerDetail.id;
-
-									return (
-										<>
-											<div className="flex items-center justify-between gap-2">
-												<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
-													AI Resume Evaluation
-												</h3>
-												{hasResume && !isRunning && !ai && (
-													<button
-														type="button"
-														disabled={isBusy}
-														onClick={() => void handleRunAiAnalysis(drawerDetail.id, false)}
-														className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+									{profile.bio && (
+										<p className="text-xs text-primary-dark/80 pt-1">
+											{profile.bio}
+										</p>
+									)}
+									{(() => {
+										const linkedin = safeExternalUrl(profile.linkedinUrl);
+										const github = safeExternalUrl(profile.githubUrl);
+										const portfolio = safeExternalUrl(profile.portfolioUrl);
+										if (!linkedin && !github && !portfolio) return null;
+										return (
+											<div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
+												{linkedin && (
+													<a
+														href={linkedin}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="text-primary hover:underline"
 													>
-														{isBusy ? "Starting..." : "Run AI analysis"}
-													</button>
+														LinkedIn ↗
+													</a>
 												)}
-												{hasResume && !isRunning && ai?.analysisStatus === "FAILED" && (
-													<button
-														type="button"
-														disabled={isBusy}
-														onClick={() => void handleRunAiAnalysis(drawerDetail.id, true)}
-														className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+												{github && (
+													<a
+														href={github}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="text-primary hover:underline"
 													>
-														{isBusy ? "Starting..." : "Retry AI analysis"}
-													</button>
+														GitHub ↗
+													</a>
 												)}
-												{hasResume && !isRunning && ai?.analysisStatus === "COMPLETED" && (
-													<button
-														type="button"
-														disabled={isBusy}
-														onClick={() => void handleRunAiAnalysis(drawerDetail.id, true)}
-														className="px-3 py-1 rounded-[10px] bg-white border border-[#DEDEDE] hover:bg-[#EDEDED] text-xs font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
+												{portfolio && (
+													<a
+														href={portfolio}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="text-primary hover:underline"
 													>
-														{isBusy ? "Starting..." : "Re-analyze"}
-													</button>
+														Portfolio ↗
+													</a>
 												)}
 											</div>
+										);
+									})()}
+								</>
+							) : (
+								<p className="text-xs text-primary-dark/65">
+									User ID: {drawerDetail.userId}
+								</p>
+							)}
+						</section>
 
-											{!ai ? (
-												<p className="text-sm text-[#1A1A1A]/65">
-													{hasResume
-														? "No AI review has been requested yet. Click \"Run AI analysis\" to evaluate this resume against the job requirements."
-														: "No resume is attached to this application (removed by candidate)."}
-												</p>
-											) : isRunning ? (
-												<div className="flex items-center gap-2 text-sm text-indigo-700 font-medium">
-													<span className="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse" />
-													Evaluation is currently {ai.analysisStatus.toLowerCase()}...
-												</div>
-											) : ai.analysisStatus === "FAILED" ? (
-												<p className="text-sm text-red-600 font-medium">
-													AI evaluation failed for this resume.
-												</p>
-											) : (
-												(() => {
-													const score = numericScore(ai.matchScore);
-													const rec = recommendationBadge(ai.recommendation);
-													return (
-														<>
-															<div className="flex flex-wrap items-center justify-between gap-2">
-																<div>
-																	<span className="text-2xl font-bold text-[#1A1A1A]">
-																		{score !== null ? `${score}%` : "N/A"}
-																	</span>
-																	<span className="text-xs text-[#1A1A1A]/60 ml-2">
-																		match score
-																	</span>
-																</div>
-																{rec && (
-																	<span
-																		className={`px-3 py-1 rounded-full text-xs font-semibold border ${rec.className}`}
-																	>
-																		{rec.label}
-																	</span>
-																)}
-															</div>
-
-															{score !== null && (
-																<div className="w-full h-2 rounded-full bg-[#E2E2E2] overflow-hidden">
-																	<div
-																		className="h-full bg-[#1A1A1A] rounded-full transition-all"
-																		style={{
-																			width: `${Math.min(100, Math.max(0, score))}%`,
-																		}}
-																	/>
-																</div>
-															)}
-
-															{ai.summary && (
-																<p className="text-sm text-[#1A1A1A]/85 leading-relaxed">
-																	{ai.summary}
-																</p>
-															)}
-
-															{ai.skillMatches && ai.skillMatches.length > 0 && (
-																<div className="pt-1">
-																	<p className="text-[11px] font-semibold uppercase tracking-wide text-[#1A1A1A]/55 mb-2">
-																		Skill Matches
-																	</p>
-																	<div className="flex flex-wrap gap-1.5">
-																		{ai.skillMatches.map((m, idx) => (
-																			<span
-																				key={`${m.skillId}-${idx}`}
-																				className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${skillMatchClass(
-																					m.matchType
-																				)}`}
-																			>
-																				{m.skill?.name ??
-																					m.skillName ??
-																					`Skill #${m.skillId}`}{" "}
-																				· {m.matchType.toLowerCase()}
-																			</span>
-																		))}
-																	</div>
-																</div>
-															)}
-														</>
-													);
-												})()
-											)}
-										</>
-									);
-								})()}
-							</section>
-
-							{/* Resume & Cover Letter */}
-							<section className="space-y-3">
-								{drawerDetail.resume && (
-									<div className="p-4 rounded-[16px] bg-[#F6F6F6] flex flex-wrap items-center justify-between gap-3">
-										<div className="min-w-0">
-											<p className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
-												Resume
-											</p>
-											<p className="text-sm font-medium text-[#1A1A1A] mt-1 break-all">
-												{drawerDetail.resume.originalFilename}
-											</p>
-											<p className="text-xs text-[#1A1A1A]/55">
-												Uploaded{" "}
-												{new Date(drawerDetail.resume.uploadedAt).toLocaleString()}
-											</p>
-										</div>
-										<div className="flex items-center gap-2 shrink-0">
-											<button
-												type="button"
-												onClick={() => {
-													if (!drawerDetail.resume) return;
-													void openOrDownloadResume(
-														drawerDetail.resume.id,
-														drawerDetail.resume.originalFilename,
-														false
-													).catch((err) =>
-														setFeedback({
-															type: "error",
-															text:
-																err instanceof ApiError
-																	? err.message
-																	: "Could not open resume PDF.",
-														})
-													);
-												}}
-												className="px-3 py-1.5 rounded-[10px] bg-white border border-[#DEDEDE] hover:bg-[#EDEDED] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
-											>
-												View PDF
-											</button>
-											<button
-												type="button"
-												onClick={() => {
-													if (!drawerDetail.resume) return;
-													void openOrDownloadResume(
-														drawerDetail.resume.id,
-														drawerDetail.resume.originalFilename,
-														true
-													).catch((err) =>
-														setFeedback({
-															type: "error",
-															text:
-																err instanceof ApiError
-																	? err.message
-																	: "Could not download resume PDF.",
-														})
-													);
-												}}
-												className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold cursor-pointer"
-											>
-												Download
-											</button>
-										</div>
-									</div>
+						<section className="space-y-3 rounded-[18px] border border-primary/15 p-4">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">AI Resume Evaluation</h3>
+								{resume && !running && (
+									<Button
+										type="button"
+										size="xs"
+										variant={analysis?.analysisStatus === "COMPLETED" ? "outline" : "primary"}
+										disabled={analyzingId === drawerDetail.id}
+										onClick={() => void handleRunAiAnalysis(drawerDetail.id, Boolean(analysis))}
+									>
+										{analyzingId === drawerDetail.id ? "Starting..." : !analysis ? "Run AI analysis"
+											: analysis.analysisStatus === "FAILED" ? "Retry AI analysis" : "Re-analyze"}
+									</Button>
 								)}
+							</div>
+							{!analysis ? (
+								<FeedbackMessage kind="info">
+									{resume ? "Run AI analysis to evaluate this resume against the job requirements." : "No resume is attached to this application."}
+								</FeedbackMessage>
+							) : running ? (
+								<FeedbackMessage kind="info">Evaluation is currently {analysis.analysisStatus.toLowerCase()}...</FeedbackMessage>
+							) : analysis.analysisStatus === "FAILED" ? (
+								<FeedbackMessage>AI evaluation failed for this resume.</FeedbackMessage>
+							) : (
+								<>
+									{match === null ? (
+										<FeedbackMessage kind="info">Match score unavailable</FeedbackMessage>
+									) : (
+										<ProgressBar label="Match score" value={match} />
+									)}
+									{rating && <Badge tone={rating.tone}>{rating.label}</Badge>}
+									{analysis.summary && <p className="text-sm leading-relaxed text-primary-dark/85">{analysis.summary}</p>}
+									{analysis.skillMatches && analysis.skillMatches.length > 0 && (
+										<div>
+											<h4 className="mb-2 text-xs font-semibold uppercase text-primary-dark/70">Skill matches</h4>
+											<div className="flex flex-wrap gap-1.5">
+												{analysis.skillMatches.map((skill, index) => (
+													<Badge key={`${skill.skillId}-${index}`} tone={skillTones[skill.matchType]}>
+														{skill.skill?.name ?? skill.skillName ?? `Skill #${skill.skillId}`} · {skill.matchType.toLowerCase()}
+													</Badge>
+												))}
+											</div>
+										</div>
+									)}
+								</>
+							)}
+						</section>
 
-								{drawerDetail.coverLetter && (
-									<div>
-										<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60 mb-1.5">
-											Cover Letter
-										</h3>
-										<p className="text-sm text-[#1A1A1A]/85 whitespace-pre-line p-4 rounded-[16px] bg-[#F6F6F6]">
-											{drawerDetail.coverLetter}
+						<section className="space-y-3">
+							{resume && (
+								<div className="p-4 rounded-[16px] bg-primary-light flex flex-wrap items-center justify-between gap-3">
+									<div className="min-w-0">
+										<p className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
+											Resume
+										</p>
+										<p className="text-sm font-medium text-primary-dark mt-1 break-all">
+											{resume.originalFilename}
+										</p>
+										<p className="text-xs text-primary-dark/70">
+											Uploaded{" "}
+											{new Date(resume.uploadedAt).toLocaleString()}
 										</p>
 									</div>
-								)}
-							</section>
-
-							{/* Move Stage with Comment */}
-							{drawerDetail.status.name !== "Withdrawn" && (
-								<form
-									onSubmit={handleDrawerMoveSubmit}
-									className="p-4 rounded-[18px] bg-[#F6F6F6] space-y-3"
-								>
-									<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60">
-										Move Stage & Add Note
-									</h3>
-									<div className="flex flex-wrap gap-2">
-										<select
-											value={
-												drawerTargetStatusId === ""
-													? ""
-													: String(drawerTargetStatusId)
-											}
-											onChange={(e) =>
-												setDrawerTargetStatusId(Number(e.target.value))
-											}
-											className="flex-1 h-10 rounded-[10px] bg-white border border-[#DEDEDE] px-3 text-sm outline-none"
-										>
-											{movableColumns.map((col) => (
-												<option key={col.id} value={col.id}>
-													{col.name}
-												</option>
-											))}
-										</select>
-										<button
-											type="submit"
-											disabled={
-												movingId === drawerDetail.id ||
-												drawerTargetStatusId === "" ||
-												drawerTargetStatusId === drawerDetail.statusId
-											}
-											className="px-4 h-10 rounded-[10px] bg-[#1A1A1A] hover:bg-black text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
-										>
-											{movingId === drawerDetail.id ? "Moving..." : "Move stage"}
-										</button>
+									<div className="flex flex-wrap items-center gap-2">
+										<Button size="xs" variant="outline" onClick={() => void accessResume(false)}>View PDF</Button>
+										<Button size="xs" onClick={() => void accessResume(true)}>Download</Button>
 									</div>
-									<textarea
-										rows={2}
-										maxLength={10000}
-										value={drawerComment}
-										onChange={(e) => setDrawerComment(e.target.value)}
-										placeholder="Optional internal recruiter comment (visible to staff only)..."
-										className="w-full rounded-[10px] bg-white border border-[#DEDEDE] p-2.5 text-xs outline-none focus:border-[#1A1A1A]"
-									/>
-								</form>
+								</div>
 							)}
 
-							{/* History Timeline */}
-							<section>
-								<h3 className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/60 mb-3">
-									Status History
-								</h3>
-								{drawerDetail.history.length === 0 ? (
-									<p className="text-xs text-[#1A1A1A]/60">No history recorded yet.</p>
-								) : (
-									<ol className="space-y-3 border-l-2 border-[#EDEDED] pl-4">
-										{drawerDetail.history.map((entry) => {
-											const fromName =
-												entry.fromStatusId !== null
-													? statusNameById.get(entry.fromStatusId) ??
-														`Stage #${entry.fromStatusId}`
-													: null;
-											const toName =
-												statusNameById.get(entry.toStatusId) ??
-												`Stage #${entry.toStatusId}`;
-											const actor = entry.changedBy
-												? profiles[entry.changedBy]
-													? userDisplayName(profiles[entry.changedBy])
-													: entry.changedBy.slice(0, 8)
-												: null;
+							{drawerDetail.coverLetter && (
+								<div>
+									<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
+										Cover Letter
+									</h3>
+									<p className="text-sm text-primary-dark/85 whitespace-pre-line p-4 rounded-[16px] bg-primary-light">
+										{drawerDetail.coverLetter}
+									</p>
+								</div>
+							)}
+						</section>
 
-											return (
-												<li key={entry.id} className="relative">
-													<span className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#1A1A1A]" />
-													<p className="text-sm font-semibold text-[#1A1A1A]">
-														{fromName ? `${fromName} → ${toName}` : `Applied (${toName})`}
+						{/* Move Stage with Comment */}
+						{drawerDetail.status.name !== "Withdrawn" && (
+							<form
+								onSubmit={handleDrawerMoveSubmit}
+								className="p-4 rounded-[18px] border border-primary/15 space-y-3"
+							>
+								<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
+									Move Stage & Add Note
+								</h3>
+								<div className="flex flex-wrap gap-2">
+									<Select
+										aria-label="Target stage"
+										disabled={movingId === drawerDetail.id}
+										options={stageOptions}
+										value={drawerTargetStatusId || drawerDetail.statusId}
+										onChange={(e) => setDrawerTargetStatusId(Number(e.target.value))}
+										className={filterControl + " flex-1"}
+									/>
+									<Button type="submit" size="sm"
+										disabled={movingId === drawerDetail.id || drawerTargetStatusId === "" || drawerTargetStatusId === drawerDetail.statusId}
+									>
+										{movingId === drawerDetail.id ? "Moving..." : "Move stage"}
+									</Button>
+								</div>
+								<Textarea
+									compact
+									label="Internal note (optional, staff only)"
+									rows={2}
+									maxLength={10000}
+									value={drawerComment}
+									onChange={(e) => setDrawerComment(e.target.value)}
+								/>
+							</form>
+						)}
+
+						{drawerDetail.status.name === "Withdrawn" && drawerComment && (
+							<Textarea compact readOnly label="Unsaved note — application withdrawn" value={drawerComment} />
+						)}
+
+						{/* History Timeline */}
+						<section>
+							<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-3">
+								Status History
+							</h3>
+							{drawerDetail.history.length === 0 ? (
+								<p className="text-xs text-primary-dark/70">No history recorded yet.</p>
+							) : (
+								<ol className="space-y-3 border-l-2 border-primary/15 pl-4">
+									{drawerDetail.history.map((entry) => {
+										const fromName =
+											entry.fromStatusId !== null
+												? statusNameById.get(entry.fromStatusId) ??
+													`Stage #${entry.fromStatusId}`
+												: null;
+										const toName =
+											statusNameById.get(entry.toStatusId) ??
+											`Stage #${entry.toStatusId}`;
+										const actor = entry.changedBy
+											? profiles[entry.changedBy]
+												? userDisplayName(profiles[entry.changedBy])
+												: entry.changedBy.slice(0, 8)
+											: null;
+
+										return (
+											<li key={entry.id} className="relative">
+												<span className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-primary" />
+												<p className="text-sm font-semibold text-primary-dark">
+													{fromName ? `${fromName} → ${toName}` : `Applied (${toName})`}
+												</p>
+												<p className="text-xs text-primary-dark/70">
+													{new Date(entry.changedAt).toLocaleString()}
+													{actor ? ` · by ${actor}` : ""}
+												</p>
+												{entry.comment && (
+													<p className="text-xs text-primary-dark/80 mt-1 p-2.5 rounded-[10px] bg-primary-light">
+														{entry.comment}
 													</p>
-													<p className="text-xs text-[#1A1A1A]/55">
-														{new Date(entry.changedAt).toLocaleString()}
-														{actor ? ` · by ${actor}` : ""}
-													</p>
-													{entry.comment && (
-														<p className="text-xs text-[#1A1A1A]/80 mt-1 p-2.5 rounded-[10px] bg-[#F6F6F6]">
-															{entry.comment}
-														</p>
-													)}
-												</li>
-											);
-										})}
-									</ol>
-								)}
-							</section>
-						</div>
-					</div>,
-					document.body
-				)}
+												)}
+											</li>
+										);
+									})}
+								</ol>
+							)}
+						</section>
+					</div>
+				</Modal>
+			)}
 		</div>
 	);
 }
 
 export default function ApplicationsPipelinePage() {
 	return (
-		<Suspense fallback={<p className="text-[#1A1A1A]/70">Loading pipeline...</p>}>
+		<Suspense fallback={<p className="text-primary-dark/70">Loading pipeline...</p>}>
 			<KanbanPipelineContent />
 		</Suspense>
 	);

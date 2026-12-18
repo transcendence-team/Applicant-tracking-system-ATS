@@ -6,7 +6,7 @@ export const VALID_ROLES = new Set<string>([
 	"ROLE_ADMIN",
 ]);
 
-export const ROUTE_ROLES: ReadonlyArray<{
+const ROUTE_ROLES: ReadonlyArray<{
 	prefix: string;
 	roles: readonly UserRole[];
 }> = [
@@ -16,7 +16,6 @@ export const ROUTE_ROLES: ReadonlyArray<{
 	// HR + Admin (Admin inherits all HR pages)
 	{ prefix: "/dashboard/jobs", roles: ["ROLE_HR", "ROLE_ADMIN"] },
 	{ prefix: "/dashboard/applications", roles: ["ROLE_HR", "ROLE_ADMIN"] },
-	{ prefix: "/dashboard/candidates", roles: ["ROLE_HR", "ROLE_ADMIN"] },
 
 	// Admin-only
 	{ prefix: "/dashboard/users", roles: ["ROLE_ADMIN"] },

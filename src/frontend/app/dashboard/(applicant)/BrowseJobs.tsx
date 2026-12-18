@@ -6,8 +6,10 @@ import { getJobsPage, getPostedDateFrom, type Job } from "@/utils/jobs";
 import { buildCleanSearchParams } from "@/utils/pagination";
 import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
-import FilterBar from "@/components/dashboard/applicant/Filterbar";
+import JobFilterBar from "@/components/dashboard/JobFilterBar";
 import JobGrid from "@/components/dashboard/applicant/JobGrid";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import Pagination from "@/components/ui/Pagination";
 
 const PAGE_LIMIT = 12;
@@ -130,21 +132,19 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 	}
 
 	return (
-		<div className="h-full flex flex-col">
+		<div className="h-full flex flex-col text-primary-dark">
 			<PageHeader
 				title="Browse jobs"
-				subtitle={error ? "" : `${total} available`}
+				subtitle={error ? "" : `Available: ${total}`}
 			/>
-			<div className="mb-6">
-				<FilterBar />
-			</div>
+			<JobFilterBar view="browse" />
 			<div className="flex-1 min-h-0 overflow-y-auto">
 				{loading ? (
-					<p className="text-[#1A1A1A]/70">Loading jobs...</p>
+					<FeedbackMessage kind="info">Loading jobs...</FeedbackMessage>
 				) : error ? (
-					<p className="text-red-600">{error}</p>
+					<FeedbackMessage>{error}</FeedbackMessage>
 				) : jobs.length === 0 ? (
-					<p className="text-[#1A1A1A]/70">No jobs found.</p>
+					<EmptyState title="No jobs found." />
 				) : (
 					<JobGrid jobs={jobs} />
 				)}

@@ -5,6 +5,8 @@ import { authFetch } from "@/utils/auth";
 import type { UserRole } from "@/utils/roles";
 import { useCurrentUser, type CurrentUser } from "@/utils/UserContext";
 import Input from "@/components/ui/Input";
+import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage";
+import Textarea from "@/components/ui/Textarea";
 import Button from "@/components/ui/Button";
 
 function toForm(user: CurrentUser | null) {
@@ -30,7 +32,7 @@ export default function ProfileForm({ initialRole }: { initialRole?: UserRole })
 	const [form, setForm] = useState(() => toForm(user));
 	const [formUser, setFormUser] = useState(user);
 	const [saving, setSaving] = useState(false);
-	const [message, setMessage] = useState("");
+	const [feedback, setFeedback] = useState<Feedback | null>(null);
 
 	if (formUser !== user) {
 		setFormUser(user);
@@ -41,7 +43,7 @@ export default function ProfileForm({ initialRole }: { initialRole?: UserRole })
 
 	function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
 		setForm({ ...form, [e.target.name]: e.target.value });
-		setMessage("");
+		setFeedback(null);
 	}
 
 	const field = (name: keyof typeof form) => ({ name, value: form[name], onChange: handleChange });
@@ -49,6 +51,7 @@ export default function ProfileForm({ initialRole }: { initialRole?: UserRole })
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault();
 		setSaving(true);
+		setFeedback(null);
 		try {
 			const { department, githubUrl, portfolioUrl, ...commonFields } = form;
 			const payload = isStaff
@@ -62,14 +65,14 @@ export default function ProfileForm({ initialRole }: { initialRole?: UserRole })
 			});
 			if (!res.ok) {
 				const err = await res.json().catch(() => null);
-				setMessage(err?.message ?? "Could not save your changes.");
+				setFeedback({ kind: "error", message: err?.message ?? "Could not save your changes." });
 				return;
 			}
 			setUser(await res.json());
 			router.refresh();
-			setMessage("Changes saved.");
+			setFeedback({ kind: "success", message: "Changes saved." });
 		} catch {
-			setMessage("Could not save your changes.");
+			setFeedback({ kind: "error", message: "Could not save your changes." });
 		} finally {
 			setSaving(false);
 		}
@@ -93,21 +96,13 @@ export default function ProfileForm({ initialRole }: { initialRole?: UserRole })
 			)}
 			<Input label="Job title" {...field("jobTitle")} />
 
-			<div className="md:col-span-2 flex flex-col gap-1">
-				<label htmlFor="bio" className="text-base font-semibold">Bio</label>
-				<textarea
-					id="bio"
-					rows={6}
-					className="p-4 rounded-[14px] bg-[#EDEDED] text-lg outline-none focus:ring-2 focus:ring-[#1A1A1A]"
-					{...field("bio")}
-				/>
-			</div>
+			<Textarea label="Bio" rows={6} className="md:col-span-2" {...field("bio")} />
 
-			<div className="md:col-span-2 flex items-center gap-4">
+			<div className="md:col-span-2 flex flex-wrap items-center gap-4">
 				<Button type="submit" disabled={saving || !changed}>
 					{saving ? "Saving..." : "Save changes"}
 				</Button>
-				{message && <p className="text-sm">{message}</p>}
+				<FeedbackMessage kind={feedback?.kind}>{feedback?.message}</FeedbackMessage>
 			</div>
 		</form>
 	);

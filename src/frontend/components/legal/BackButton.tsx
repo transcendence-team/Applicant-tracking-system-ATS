@@ -17,7 +17,7 @@ export default function BackButton() {
   }
 
   return (
-    <button type="button" onClick={handleBack} className="text-sm text-gray-500 hover:underline cursor-pointer">
+    <button type="button" onClick={handleBack} className="text-sm text-primary hover:underline cursor-pointer">
       ← Back
     </button>
   );

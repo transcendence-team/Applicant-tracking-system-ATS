@@ -5,8 +5,19 @@ import { getApplications, withdrawApplication, type Application } from "@/utils/
 import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import AppRow from "@/components/dashboard/applicant/AppRow";
-import StatusTabs, { type ApplicationStatus } from "@/components/dashboard/applicant/StatusBar";
+import { buttonStyles } from "@/components/ui/Button";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
+import FilterTabs from "@/components/ui/FilterTabs";
 import Link from "next/link";
+
+const statusOptions = [
+	{ label: "All", value: "all", outcome: null },
+	{ label: "In progress", value: "in-progress", outcome: "pending" },
+	{ label: "Approved", value: "approved", outcome: "approved" },
+	{ label: "Rejected", value: "rejected", outcome: "rejected" },
+	{ label: "Withdrawn", value: "withdrawn", outcome: "withdrawn" },
+] as const;
 
 type MyApplicationsProps = {
 	initialApplications: Application[];
@@ -67,22 +78,17 @@ export default function MyApplicationsPage({
 		}
 	}
 
-	const status = searchParams.get("status") || "all";
+	const status = statusOptions.find((option) => option.value === searchParams.get("status")) ?? statusOptions[0];
+	const filteredApplications = status.outcome === null
+		? applications
+		: applications.filter((application) => application.outcome === status.outcome);
 
-	const filteredApplications = applications.filter((application) => {
-		switch (status as ApplicationStatus) {
-			case "in-progress":
-				return application.outcome === "pending";
-			case "approved":
-				return application.outcome === "approved";
-			case "rejected":
-				return application.outcome === "rejected";
-			case "withdrawn":
-				return application.outcome === "withdrawn";
-			default:
-				return true;
-		}
-	});
+	function changeStatus(value: (typeof statusOptions)[number]["value"]) {
+		const url = new URL(window.location.href);
+		if (value === "all") url.searchParams.delete("status");
+		else url.searchParams.set("status", value);
+		if (url.href !== window.location.href) window.history.pushState(null, "", url);
+	}
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
@@ -90,11 +96,17 @@ export default function MyApplicationsPage({
 				title="My applications"
 				subtitle={error ? "" : `Total: ${filteredApplications.length}`}
 			/>
-			<div className="mb-6">
-				<StatusTabs />
+			<div className="mb-5">
+				<FilterTabs
+					label="Application status"
+					options={statusOptions}
+					value={status.value}
+					onChange={changeStatus}
+					balanceRows
+				/>
 			</div>
 
-			{error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+			<FeedbackMessage className="mb-4">{error}</FeedbackMessage>
 
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-2">
 				{filteredApplications.length > 0 ? (
@@ -102,7 +114,7 @@ export default function MyApplicationsPage({
 						<div
 							key={application.id}
 							id={`application-${application.id}`}
-							className={selectedApplicationId === String(application.id) ? "rounded-[20px] ring-2 ring-[#1A1A1A]/20" : ""}
+							className={selectedApplicationId === String(application.id) ? "rounded-[20px] ring-2 ring-primary/20" : ""}
 						>
 							<AppRow
 								application={application}
@@ -112,20 +124,17 @@ export default function MyApplicationsPage({
 						</div>
 					))
 				) : (
-					<div className="flex flex-col items-center justify-center py-16 text-center">
-						<h2 className="text-xl font-semibold text-[#1A1A1A]">No applications found</h2>
-
-						<p className="mt-2 text-sm text-[#1A1A1A]/60">
-							You don&apos;t have any applications in this category yet.
-						</p>
-
+					<EmptyState
+						title="No applications found"
+						description="You don't have any applications in this category yet."
+					>
 						<Link
-							className="mt-5 rounded-xl bg-[#1A1A1A] px-5 py-3 text-sm font-medium text-white"
+							className={`mt-5 ${buttonStyles("primary", "md")}`}
 							href="/dashboard"
 						>
 							Browse jobs
 						</Link>
-					</div>
+					</EmptyState>
 				)}
 			</div>
 		</div>

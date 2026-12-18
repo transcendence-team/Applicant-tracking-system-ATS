@@ -1,6 +1,15 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Button, { buttonStyles } from "@/components/ui/Button";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage";
+import FilterTabs from "@/components/ui/FilterTabs";
+import Input from "@/components/ui/Input";
+import Modal from "@/components/ui/Modal";
+import Select from "@/components/ui/Select";
+import Badge, { type BadgeTone } from "@/components/ui/Badge";
+import Textarea from "@/components/ui/Textarea";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/dashboard/PageHeader";
@@ -9,26 +18,25 @@ import { useSocket, type JobStatus } from "@/hooks/useSocket";
 import { ApiError } from "@/utils/api";
 import Pagination from "@/components/ui/Pagination";
 import AiJobAssistant, { type JobDraftFieldsPayload } from "@/components/dashboard/hr/AiJobAssistant";
-import { buildCleanSearchParams, sanitizeSalaryInput } from "@/utils/pagination";
+import { FilterField, filterControl } from "@/components/ui/FilterBar";
+import JobFilterBar, { arrangementOptions, employmentOptions, setJobFilter } from "@/components/dashboard/JobFilterBar";
+import { buildCleanSearchParams } from "@/utils/pagination";
 import {
-	addJobSkill,
+	saveJobSkills,
 	createJob,
-	createSkill,
 	deleteJob,
-	EMPLOYMENT_TYPES,
 	formatEmploymentType,
 	formatSalary,
 	getJobsPage,
 	getJobSkills,
 	getSkills,
 	JOB_STATUSES,
-	jobStatusBadgeStyle,
-	removeJobSkill,
 	updateJob,
 	workArrangementLabels,
 	type EmploymentType,
 	type Job,
 	type JobPayload,
+	type DraftSkill,
 	type JobSkill,
 	type Skill,
 } from "@/utils/jobs";
@@ -50,7 +58,16 @@ const JOB_QUERY_KEYS = [
 	"order",
 ] as const;
 
+const jobTones: Record<JobStatus, BadgeTone> = {
+	DRAFT: "warning",
+	OPEN: "success",
+	CLOSED: "neutral",
+	ARCHIVED: "neutral",
+};
+
 type StatusFilter = "ALL" | JobStatus;
+const statusOptions = JOB_STATUSES.map((value) => ({ value, label: value }));
+const statusTabs = [{ value: "ALL", label: "All" }, ...statusOptions] as const;
 
 type JobFormState = {
 	title: string;
@@ -108,7 +125,15 @@ function formFromJob(job: Job): JobFormState {
 	};
 }
 
-export default function ManageJobsPage() {
+export default function JobPostings() {
+	return (
+		<Suspense fallback={<p className="text-primary-dark/70">Loading job postings...</p>}>
+			<ManageJobsPage />
+		</Suspense>
+	);
+}
+
+function ManageJobsPage() {
 	const { loading: authLoading, isStaff } = useAuth();
 	const { onSocketEvent } = useSocket();
 	const router = useRouter();
@@ -117,16 +142,6 @@ export default function ManageJobsPage() {
 	const queryString = searchParams.toString();
 	const page = Math.max(1, Number(searchParams.get("page")) || 1);
 	const hasTextSearch = Boolean(searchParams.get("q") || searchParams.get("location"));
-	const urlMin = searchParams.get("salaryMin") ?? "";
-	const urlMax = searchParams.get("salaryMax") ?? "";
-	const [minInput, setMinInput] = useState(urlMin);
-	const [maxInput, setMaxInput] = useState(urlMax);
-	const [syncedSalaryUrl, setSyncedSalaryUrl] = useState({ min: urlMin, max: urlMax });
-	if (syncedSalaryUrl.min !== urlMin || syncedSalaryUrl.max !== urlMax) {
-		setSyncedSalaryUrl({ min: urlMin, max: urlMax });
-		setMinInput(urlMin);
-		setMaxInput(urlMax);
-	}
 	const rawStatus = searchParams.get("status");
 	const statusFilter: StatusFilter = rawStatus && JOB_STATUSES.includes(rawStatus as JobStatus)
 		? rawStatus as JobStatus
@@ -143,26 +158,23 @@ export default function ManageJobsPage() {
 	const [form, setForm] = useState<JobFormState>(EMPTY_FORM);
 	const [formError, setFormError] = useState("");
 	const [saving, setSaving] = useState(false);
-	const [aiPromptOpen, setAiPromptOpen] = useState(false);
 	const [aiBusy, setAiBusy] = useState(false);
 	const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
 
 	const [skillCatalog, setSkillCatalog] = useState<Skill[]>([]);
-	const [jobSkills, setJobSkills] = useState<JobSkill[]>([]);
+	const [originalSkills, setOriginalSkills] = useState<JobSkill[]>([]);
+	const [jobSkills, setJobSkills] = useState<DraftSkill[]>([]);
 	const [skillsLoading, setSkillsLoading] = useState(false);
-	const [selectedSkillId, setSelectedSkillId] = useState("");
+	const [selectedSkillName, setSelectedSkillName] = useState("");
 	const [selectedSkillRequired, setSelectedSkillRequired] = useState(true);
 	const [newSkillName, setNewSkillName] = useState("");
-	const [skillActionBusy, setSkillActionBusy] = useState(false);
+	const [skillLoadError, setSkillLoadError] = useState("");
 	const [skillError, setSkillError] = useState("");
 
 	const [busyJobId, setBusyJobId] = useState<number | null>(null);
-	const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+	const [deleteTarget, setDeleteTarget] = useState<Job | null>(null);
 	const [archivePromptJobId, setArchivePromptJobId] = useState<number | null>(null);
-	const [feedback, setFeedback] = useState<{
-		type: "success" | "error";
-		text: string;
-	} | null>(null);
+	const [feedback, setFeedback] = useState<Feedback | null>(null);
 
 	const refreshJobs = useCallback(async (isCurrent: () => boolean = () => true, showLoading = true) => {
 		const source = new URLSearchParams(queryString);
@@ -225,130 +237,53 @@ export default function ManageJobsPage() {
 		};
 	}, [isStaff, onSocketEvent, refreshJobs]);
 
-	function setListParam(key: string, value: string) {
-		const params = new URLSearchParams(queryString);
-		if (value) params.set(key, value);
-		else params.delete(key);
-		if (key === "page") {
-			if (value && Number(value) > 1) params.set("page", value);
-			else params.delete("page");
-		} else {
-			params.delete("page");
-		}
-		const qs = params.toString();
-		router.replace(qs ? `${pathname}?${qs}` : pathname);
-	}
-
-	function commitSalary(key: "salaryMin" | "salaryMax", raw: string) {
-		const clean = sanitizeSalaryInput(raw);
-		if (key === "salaryMin") setMinInput(clean);
-		else setMaxInput(clean);
-		setListParam(key, clean);
-	}
-
-	function handleResetFilters() {
-		setMinInput("");
-		setMaxInput("");
-		router.replace(pathname);
+	function openEditor(job: Job | null) {
+		setEditingJob(job);
+		setForm(job ? formFromJob(job) : EMPTY_FORM);
+		setFormError("");
+		setAiBusy(false);
+		setOriginalSkills([]);
+		setJobSkills([]);
+		setSkillCatalog([]);
+		setSkillLoadError("");
+		setSelectedSkillName("");
+		setSelectedSkillRequired(true);
+		setNewSkillName("");
+		setSkillError("");
+		setModalOpen(true);
+		setSkillsLoading(true);
 	}
 
 	useEffect(() => {
-		if (!modalOpen) return;
-		function onKeyDown(e: KeyboardEvent) {
-			if (e.key === "Escape" && !saving && !aiPromptOpen) setModalOpen(false);
-		}
-		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [modalOpen, saving, aiPromptOpen]);
+		if (!modalOpen || !skillsLoading) return;
+		let current = true;
+		Promise.all([getSkills(), editingJob ? getJobSkills(editingJob.id) : []])
+			.then(([catalog, attached]) => {
+				if (!current) return;
+				setSkillCatalog(catalog);
+				setOriginalSkills(attached);
+				setJobSkills(attached.map(({ skill, isRequired }) => ({ name: skill.name, isRequired })));
+			})
+			.catch((err: unknown) => {
+				if (current) setSkillLoadError(err instanceof Error ? err.message : "Could not load skills.");
+			})
+			.finally(() => { if (current) setSkillsLoading(false); });
+		return () => { current = false; };
+	}, [modalOpen, editingJob, skillsLoading]);
 
-	async function loadSkillCatalog(): Promise<void> {
-		try {
-			const catalog = await getSkills();
-			setSkillCatalog(catalog);
-		} catch {
-			// Catalog will remain empty; error shown only on user action
-		}
-	}
-
-	function openCreateModal() {
-		setEditingJob(null);
-		setForm(EMPTY_FORM);
-		setFormError("");
-		setAiPromptOpen(false);
-		setAiBusy(false);
-		setJobSkills([]);
-		setSelectedSkillId("");
-		setSelectedSkillRequired(true);
-		setNewSkillName("");
-		setSkillError("");
-		setModalOpen(true);
-		void loadSkillCatalog();
-	}
-
-	function openEditModal(job: Job) {
-		setEditingJob(job);
-		setForm(formFromJob(job));
-		setFormError("");
-		setAiPromptOpen(false);
-		setAiBusy(false);
-		setJobSkills([]);
-		setSelectedSkillId("");
-		setSelectedSkillRequired(true);
-		setNewSkillName("");
-		setSkillError("");
-		setSkillsLoading(true);
-		setModalOpen(true);
-		void Promise.all([loadSkillCatalog(), getJobSkills(job.id)])
-			.then(([, attached]) => setJobSkills(attached))
-			.finally(() => setSkillsLoading(false));
-	}
-
-	async function applyAiSuggestedSkills(suggested: NonNullable<JobDraftFieldsPayload["skills"]>): Promise<number> {
-		let catalog = skillCatalog;
-		if (catalog.length === 0) {
-			catalog = await getSkills().catch(() => []);
-			if (catalog.length > 0) setSkillCatalog(catalog);
-		}
-		const byName = new Map(catalog.map((s) => [s.name.toLowerCase(), s]));
-		const attached = new Set(jobSkills.map((item) => item.skill.name.toLowerCase()));
-		let added = 0;
-
-		for (const { name, isRequired } of suggested) {
+	function stageSkills(suggestions: DraftSkill[]) {
+		const catalog = new Map(skillCatalog.map((skill) => [skill.name.toLowerCase(), skill.name]));
+		const attached = new Set(jobSkills.map((item) => item.name.toLowerCase()));
+		const additions: DraftSkill[] = [];
+		for (const { name, isRequired } of suggestions) {
 			const key = name.trim().toLowerCase();
 			if (!key || attached.has(key)) continue;
-
-			let skill = byName.get(key);
-			if (!skill) {
-				try {
-					const created = await createSkill(name.trim().slice(0, 100));
-					skill = created;
-					byName.set(created.name.toLowerCase(), created);
-					setSkillCatalog((prev) =>
-						prev.some((s) => s.id === created.id) ? prev : [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
-					);
-				} catch (err) {
-					if (err instanceof ApiError && err.code === "SKILL_EXISTS") {
-						const latest = await getSkills().catch(() => []);
-						setSkillCatalog(latest);
-						latest.forEach((s) => byName.set(s.name.toLowerCase(), s));
-						skill = byName.get(key);
-					}
-				}
-			}
-			if (!skill) continue;
-
-			try {
-				const entry: JobSkill = editingJob
-					? await addJobSkill(editingJob.id, { skillId: skill.id, isRequired })
-					: { jobId: 0, skillId: skill.id, isRequired, importance: null, skill };
-				attached.add(key);
-				setJobSkills((prev) => (prev.some((item) => item.skillId === entry.skillId) ? prev : [...prev, entry]));
-				added += 1;
-			} catch {
-				// Best-effort skill attach
-			}
+			attached.add(key);
+			additions.push({ name: catalog.get(key) ?? name.trim(), isRequired });
 		}
-		return added;
+		setSkillError("");
+		if (additions.length) setJobSkills((prev) => [...prev, ...additions]);
+		return additions.length;
 	}
 
 	async function handleApplyAiFields(fields: JobDraftFieldsPayload): Promise<string[]> {
@@ -371,7 +306,7 @@ export default function ManageJobsPage() {
 		if (Object.keys(patch).length > 0) setForm((prev) => ({ ...prev, ...patch }));
 
 		if (fields.skills?.length) {
-			const count = await applyAiSuggestedSkills(fields.skills);
+			const count = stageSkills(fields.skills);
 			if (count > 0) applied.push(`${count} skill${count === 1 ? "" : "s"}`);
 		}
 		return applied;
@@ -389,97 +324,18 @@ export default function ManageJobsPage() {
 		});
 	}, []);
 
-	async function handleAttachSelectedSkill() {
-		const skillId = Number(selectedSkillId);
-		if (!Number.isInteger(skillId) || skillId <= 0) return;
-		const skill = skillCatalog.find((s) => s.id === skillId);
-		if (!skill) return;
-		if (jobSkills.some((item) => item.skillId === skillId)) {
+	function attachSkill(name: string) {
+		if (!stageSkills([{ name, isRequired: selectedSkillRequired }])) {
 			setSkillError("This skill is already attached.");
 			return;
 		}
-		setSkillError("");
-
-		if (!editingJob) {
-			setJobSkills((prev) => [
-				...prev,
-				{ jobId: 0, skillId: skill.id, isRequired: selectedSkillRequired, importance: null, skill },
-			]);
-			setSelectedSkillId("");
-			return;
-		}
-
-		setSkillActionBusy(true);
-		try {
-			const added = await addJobSkill(editingJob.id, {
-				skillId: skill.id,
-				isRequired: selectedSkillRequired,
-			});
-			setJobSkills((prev) => [...prev, added]);
-			setSelectedSkillId("");
-		} catch (err) {
-			setSkillError(err instanceof ApiError ? err.message : "Could not attach skill.");
-		} finally {
-			setSkillActionBusy(false);
-		}
-	}
-
-	async function handleCreateAndAttachSkill() {
-		const name = newSkillName.trim();
-		if (!name) return;
-		setSkillError("");
-		setSkillActionBusy(true);
-		try {
-			const created = await createSkill(name);
-			setSkillCatalog((prev) =>
-				[...prev, created].sort((a, b) => a.name.localeCompare(b.name))
-			);
-			setNewSkillName("");
-
-			if (!editingJob) {
-				setJobSkills((prev) => [
-					...prev,
-					{
-						jobId: 0,
-						skillId: created.id,
-						isRequired: selectedSkillRequired,
-						importance: null,
-						skill: created,
-					},
-				]);
-			} else {
-				const added = await addJobSkill(editingJob.id, {
-					skillId: created.id,
-					isRequired: selectedSkillRequired,
-				});
-				setJobSkills((prev) => [...prev, added]);
-			}
-		} catch (err) {
-			setSkillError(err instanceof ApiError ? err.message : "Could not create skill.");
-		} finally {
-			setSkillActionBusy(false);
-		}
-	}
-
-	async function handleRemoveSkill(skillId: number) {
-		setSkillError("");
-		if (!editingJob) {
-			setJobSkills((prev) => prev.filter((item) => item.skillId !== skillId));
-			return;
-		}
-		setSkillActionBusy(true);
-		try {
-			await removeJobSkill(editingJob.id, skillId);
-			setJobSkills((prev) => prev.filter((item) => item.skillId !== skillId));
-		} catch (err) {
-			setSkillError(err instanceof ApiError ? err.message : "Could not remove skill.");
-		} finally {
-			setSkillActionBusy(false);
-		}
+		if (name === selectedSkillName) setSelectedSkillName("");
+		if (name === newSkillName) setNewSkillName("");
 	}
 
 	async function handleSubmit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
+		if (saving || aiBusy || skillsLoading || skillLoadError) return;
 		setFormError("");
 
 		const title = form.title.trim();
@@ -542,29 +398,19 @@ export default function ManageJobsPage() {
 
 		setSaving(true);
 		try {
-			if (editingJob) {
-				const updated = await updateJob(editingJob.id, payload);
-				void refreshJobs(() => true, false);
+			const saved = editingJob ? await updateJob(editingJob.id, payload) : await createJob(payload);
+			void refreshJobs(() => true, false);
+			try {
+				await saveJobSkills(saved.id, originalSkills, jobSkills, skillCatalog);
 				setFeedback({
-					type: "success",
-					text: `Updated job "${updated.title}".`,
+					kind: "success",
+					message: `${editingJob ? "Updated" : "Created"} job "${saved.title}".`,
 				});
-			} else {
-				const created = await createJob(payload);
-				if (jobSkills.length > 0) {
-					await Promise.allSettled(
-						jobSkills.map((item) =>
-							addJobSkill(created.id, {
-								skillId: item.skillId,
-								isRequired: item.isRequired,
-							})
-						)
-					);
-				}
-				void refreshJobs(() => true, false);
+			} catch (err) {
+				const reason = err instanceof Error ? err.message : "Skill update failed.";
 				setFeedback({
-					type: "success",
-					text: `Created job "${created.title}".`,
+					kind: "error",
+					message: `Job "${saved.title}" was saved, but not all skills were saved. ${reason} Edit the posting to retry.`,
 				});
 			}
 			setModalOpen(false);
@@ -589,13 +435,13 @@ export default function ManageJobsPage() {
 			const updated = await updateJob(job.id, payload);
 			void refreshJobs(() => true, false);
 			setFeedback({
-				type: "success",
-				text: `"${updated.title}" moved to ${nextStatus}.`,
+				kind: "success",
+				message: `"${updated.title}" moved to ${nextStatus}.`,
 			});
 		} catch (err) {
 			setFeedback({
-				type: "error",
-				text:
+				kind: "error",
+				message:
 					err instanceof ApiError
 						? err.message
 						: "Could not update job status.",
@@ -612,43 +458,42 @@ export default function ManageJobsPage() {
 		try {
 			await deleteJob(job.id);
 			void refreshJobs(() => true, false);
-			setConfirmDeleteId(null);
 			setFeedback({
-				type: "success",
-				text: `Deleted job "${job.title}".`,
+				kind: "success",
+				message: `Deleted job "${job.title}".`,
 			});
 		} catch (err) {
 			if (err instanceof ApiError && err.code === "JOB_HAS_APPLICATIONS") {
-				setConfirmDeleteId(null);
 				setArchivePromptJobId(job.id);
 				setFeedback({
-					type: "error",
-					text: `"${job.title}" already has applications and cannot be deleted. Archive it instead.`,
+					kind: "error",
+					message: `"${job.title}" already has applications and cannot be deleted. Archive it instead.`,
 				});
 			} else {
 				setFeedback({
-					type: "error",
-					text:
+					kind: "error",
+					message:
 						err instanceof ApiError
 							? err.message
 							: "Could not delete job posting.",
 				});
 			}
 		} finally {
+			setDeleteTarget(null);
 			setBusyJobId(null);
 		}
 	}
 
 	if (!authLoading && !isStaff) {
 		return (
-			<div className="bg-white rounded-[24px] p-10 border border-[#EDEDED] max-w-xl">
-				<h1 className="text-2xl font-bold text-[#1A1A1A]">Access restricted</h1>
-				<p className="text-sm text-[#1A1A1A]/70 mt-2">
+			<div className="bg-white rounded-[24px] p-10 border border-primary/15 max-w-xl">
+				<h1 className="text-2xl font-bold text-primary-dark">Access restricted</h1>
+				<p className="text-sm text-primary-dark/70 mt-2">
 					Job postings management is available to HR recruiters and administrators only.
 				</p>
 				<Link
 					href="/dashboard"
-					className="inline-block mt-5 px-5 py-2.5 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black"
+					className={buttonStyles("primary", "sm") + " mt-5"}
 				>
 					Back to dashboard
 				</Link>
@@ -656,235 +501,83 @@ export default function ManageJobsPage() {
 		);
 	}
 
-	const filteredJobs = jobs;
+	function field(key: keyof JobFormState) {
+		return {
+			value: form[key],
+			onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+				const value = event.target.value;
+				setForm((prev) => ({ ...prev, [key]: value }));
+			},
+		};
+	}
+
+	const archiveTarget = jobs.find((job) => job.id === archivePromptJobId);
+	const skillsDisabled = saving || skillsLoading || Boolean(skillLoadError) || aiBusy;
 
 	return (
-		<div className="h-full flex flex-col">
+		<div className="flex h-full min-h-0 flex-col">
 			<PageHeader
 				title="Job postings"
-				subtitle={
-					loading
-						? "Loading..."
-						: `${total} posting${total === 1 ? "" : "s"}`
-				}
-				action={
-					<button
-						type="button"
-						onClick={openCreateModal}
-						className="px-5 py-2.5 rounded-[12px] bg-[#1A1A1A] text-white text-sm font-semibold hover:bg-black cursor-pointer"
-					>
-						+ New job posting
-					</button>
-				}
+				subtitle={loading ? "Loading..." : `${total} posting${total === 1 ? "" : "s"}`}
+				action={<Button type="button" size="sm" onClick={() => openEditor(null)}>+ New job posting</Button>}
 			/>
-
-			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-				<div className="flex flex-wrap gap-1.5 rounded-[14px] bg-white p-1 border border-[#E5E5E5]">
-					{(["ALL", ...JOB_STATUSES] as StatusFilter[]).map((status) => (
-						<button
-							key={status}
-							type="button"
-							onClick={() => setListParam("status", status === "ALL" ? "" : status)}
-							className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
-								statusFilter === status
-									? "bg-[#1A1A1A] text-white"
-									: "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
-							}`}
-						>
-							{status === "ALL" ? "All" : status}
-						</button>
-					))}
-				</div>
-
-				<div className="flex flex-1 flex-wrap justify-end gap-2">
-					<input
-						type="search"
-						maxLength={250}
-						value={searchParams.get("q") ?? ""}
-						onChange={(event) => setListParam("q", event.target.value)}
-						placeholder="Search title or description..."
-						aria-label="Search jobs"
-						className="h-10 w-full sm:w-56 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
-					/>
-					<input
-						type="search"
-						maxLength={250}
-						value={searchParams.get("location") ?? ""}
-						onChange={(event) => setListParam("location", event.target.value)}
-						placeholder="Location"
-						aria-label="Filter by location"
-						className="h-10 w-36 rounded-[12px] bg-white border border-[#E5E5E5] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
-					/>
-					<select
-						value={searchParams.get("employmentType") ?? ""}
-						onChange={(event) => setListParam("employmentType", event.target.value)}
-						aria-label="Filter by employment type"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-					>
-						<option value="">All employment types</option>
-						{EMPLOYMENT_TYPES.map((type) => (
-							<option key={type} value={type}>{formatEmploymentType(type)}</option>
-						))}
-					</select>
-					<select
-						value={searchParams.get("workArrangement") ?? ""}
-						onChange={(event) => setListParam("workArrangement", event.target.value)}
-						aria-label="Filter by work arrangement"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-					>
-						<option value="">All arrangements</option>
-						{Object.entries(workArrangementLabels).map(([value, label]) => (
-							<option key={value} value={value}>{label}</option>
-						))}
-					</select>
-					<input
-						type="number"
-						min={0}
-						step={1}
-						value={minInput}
-						onChange={(event) => setMinInput(event.target.value)}
-						onBlur={(event) => commitSalary("salaryMin", event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key === "Enter") commitSalary("salaryMin", event.currentTarget.value);
-						}}
-						placeholder="Min salary"
-						aria-label="Minimum salary"
-						className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
-					/>
-					<input
-						type="number"
-						min={0}
-						step={1}
-						value={maxInput}
-						onChange={(event) => setMaxInput(event.target.value)}
-						onBlur={(event) => commitSalary("salaryMax", event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key === "Enter") commitSalary("salaryMax", event.currentTarget.value);
-						}}
-						placeholder="Max salary"
-						aria-label="Maximum salary"
-						className="h-10 w-28 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
-					/>
-					<input
-						type="date"
-						value={searchParams.get("dateFrom") ?? ""}
-						onChange={(event) => setListParam("dateFrom", event.target.value)}
-						aria-label="Posted from date"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
-					/>
-					<input
-						type="date"
-						value={searchParams.get("dateTo") ?? ""}
-						onChange={(event) => setListParam("dateTo", event.target.value)}
-						aria-label="Posted through date"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-2 text-xs"
-					/>
-					<select
-						value={searchParams.get("sortBy") ?? "createdAt"}
-						onChange={(event) => setListParam("sortBy", event.target.value)}
-						aria-label="Sort job postings by"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-					>
-						<option value="createdAt">Newest</option>
-						<option value="title">Title</option>
-						<option value="salaryMin">Minimum salary</option>
-						<option value="deadline">Deadline</option>
-					</select>
-					<select
-						value={searchParams.get("order") ?? "desc"}
-						onChange={(event) => setListParam("order", event.target.value)}
-						aria-label="Sort direction"
-						className="h-10 rounded-[12px] bg-white border border-[#E5E5E5] px-3 text-xs"
-					>
-						<option value="desc">Descending</option>
-						<option value="asc">Ascending</option>
-					</select>
-					<button
-						type="button"
-						onClick={handleResetFilters}
-						className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] px-3.5 text-xs font-semibold text-[#1A1A1A]"
-					>
-						Reset
-					</button>
-				</div>
+			<div className="mb-3">
+				<FilterTabs
+					label="Job posting status"
+					options={statusTabs}
+					value={statusFilter}
+					onChange={(status) => setJobFilter("status", status === "ALL" ? "" : status)}
+					balanceRows
+					compact
+				/>
 			</div>
+			<JobFilterBar view="postings" />
 
 			{feedback && (
-				<div
-					className={`mb-4 px-4 py-3 rounded-[14px] text-sm font-medium border flex flex-wrap items-center justify-between gap-3 ${
-						feedback.type === "success"
-							? "bg-emerald-50 text-emerald-800 border-emerald-200"
-							: "bg-red-50 text-red-700 border-red-200"
-					}`}
+				<FeedbackMessage
+					kind={feedback.kind}
+					className="mb-4"
+					onDismiss={() => {
+						setFeedback(null);
+						setArchivePromptJobId(null);
+					}}
 				>
-					<span>{feedback.text}</span>
-					<div className="flex items-center gap-2">
-						{archivePromptJobId !== null && (
-							<button
-								type="button"
-								onClick={() => {
-									const target = jobs.find((j) => j.id === archivePromptJobId);
-									if (target) void handleStatusTransition(target, "ARCHIVED");
-								}}
-								className="px-3 py-1.5 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-semibold hover:bg-black cursor-pointer"
-							>
-								Archive job now
-							</button>
-						)}
-						<button
-							type="button"
-							onClick={() => {
-								setFeedback(null);
-								setArchivePromptJobId(null);
-							}}
-							aria-label="Dismiss notice"
-							className="text-xs opacity-70 hover:opacity-100 cursor-pointer"
-						>
-							✕
-						</button>
-					</div>
-				</div>
+					{feedback.message}
+					{archiveTarget && (
+						<Button type="button" size="xs" onClick={() => void handleStatusTransition(archiveTarget, "ARCHIVED")}>
+							Archive job now
+						</Button>
+					)}
+				</FeedbackMessage>
 			)}
 
-			<div className="flex-1 min-h-0 overflow-y-auto pr-1">
+			<div className="min-h-0 flex-1 overflow-y-auto pr-1">
 				{loading ? (
-					<p className="text-[#1A1A1A]/70">Loading job postings...</p>
+					<FeedbackMessage kind="info">Loading job postings...</FeedbackMessage>
 				) : error ? (
-					<p className="text-red-600">{error}</p>
-				) : filteredJobs.length === 0 ? (
-					<div className="bg-white rounded-[24px] p-10 text-center border border-[#EDEDED]">
-						<h2 className="text-lg font-semibold text-[#1A1A1A]">
-							No job postings match this view
-						</h2>
-						<p className="text-sm text-[#1A1A1A]/60 mt-1">
-							Create a new posting or switch status filters to see other roles.
-						</p>
-					</div>
+					<FeedbackMessage>{error}</FeedbackMessage>
+				) : jobs.length === 0 ? (
+					<EmptyState bordered title="No job postings match this view"
+						description="Create a new posting or switch status filters to see other roles." />
 				) : (
 					<div className="space-y-3">
-						{filteredJobs.map((job) => {
+						{jobs.map((job) => {
 							const isBusy = busyJobId === job.id;
 
 							return (
 								<div
 									key={job.id}
-									className="bg-white rounded-[22px] p-5 border border-[#EDEDED] flex flex-col gap-3"
+									className="bg-white rounded-[22px] p-4 sm:p-5 [overflow-wrap:anywhere] border border-primary/15 flex flex-col gap-3"
 								>
 									<div className="flex flex-wrap items-start justify-between gap-4">
-										<div className="min-w-0 flex-1">
+										<div className="min-w-0 flex-auto sm:flex-[1_1_16rem]">
 											<div className="flex flex-wrap items-center gap-2.5">
-												<h2 className="text-lg font-bold text-[#1A1A1A]">
+												<h2 className="text-lg font-bold text-primary-dark">
 													{job.title}
 												</h2>
-												<span
-													className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${jobStatusBadgeStyle(
-														job.status
-													)}`}
-												>
-													{job.status ?? "OPEN"}
-												</span>
+												<Badge tone={jobTones[job.status ?? "OPEN"]}>{job.status ?? "OPEN"}</Badge>
 											</div>
-											<p className="text-xs text-[#1A1A1A]/65 mt-1">
+											<p className="text-xs text-primary-dark/65 mt-1">
 												{[
 													job.location ?? "Location flexible",
 													job.workArrangement
@@ -906,90 +599,26 @@ export default function ManageJobsPage() {
 										<div className="flex flex-wrap items-center gap-2">
 											<Link
 												href={`/dashboard/applications?jobId=${job.id}`}
-												className="px-3.5 py-2 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-semibold hover:bg-black"
+												className={buttonStyles("primary", "xs")}
 											>
 												Kanban pipeline →
 											</Link>
-
-											{isStaff && (
-												<>
-													<button
-														type="button"
-														onClick={() => openEditModal(job)}
-														disabled={isBusy}
-														className="px-3.5 py-2 rounded-[10px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-xs font-semibold text-[#1A1A1A] cursor-pointer"
-													>
-														Edit
-													</button>
-
-													{job.status !== "OPEN" && (
-														<button
-															type="button"
-															disabled={isBusy}
-															onClick={() => void handleStatusTransition(job, "OPEN")}
-															className="px-3 py-2 rounded-[10px] border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold cursor-pointer"
-														>
-															Publish
-														</button>
-													)}
-
-													{job.status === "OPEN" && (
-														<button
-															type="button"
-															disabled={isBusy}
-															onClick={() => void handleStatusTransition(job, "CLOSED")}
-															className="px-3 py-2 rounded-[10px] border border-neutral-300 text-neutral-700 hover:bg-neutral-100 text-xs font-semibold cursor-pointer"
-														>
-															Close
-														</button>
-													)}
-
-													{job.status !== "ARCHIVED" && (
-														<button
-															type="button"
-															disabled={isBusy}
-															onClick={() => void handleStatusTransition(job, "ARCHIVED")}
-															className="px-3 py-2 rounded-[10px] border border-purple-200 text-purple-700 hover:bg-purple-50 text-xs font-semibold cursor-pointer"
-														>
-															Archive
-														</button>
-													)}
-
-													{confirmDeleteId === job.id ? (
-														<div className="flex items-center gap-1.5">
-															<button
-																type="button"
-																disabled={isBusy}
-																onClick={() => void handleDelete(job)}
-																className="px-3 py-2 rounded-[10px] bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
-															>
-																{isBusy ? "Deleting..." : "Confirm delete"}
-															</button>
-															<button
-																type="button"
-																onClick={() => setConfirmDeleteId(null)}
-																className="px-2.5 py-2 rounded-[10px] bg-[#F5F5F5] text-xs font-medium cursor-pointer"
-															>
-																Cancel
-															</button>
-														</div>
-													) : (
-														<button
-															type="button"
-															disabled={isBusy}
-															onClick={() => setConfirmDeleteId(job.id)}
-															className="px-3 py-2 rounded-[10px] border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold cursor-pointer"
-														>
-															Delete
-														</button>
-													)}
-												</>
+											<Button size="xs" variant="secondary" disabled={isBusy} onClick={() => openEditor(job)}>Edit</Button>
+											<Button size="xs" variant="outline" disabled={isBusy}
+												onClick={() => void handleStatusTransition(job, job.status === "OPEN" ? "CLOSED" : "OPEN")}>
+												{job.status === "OPEN" ? "Close" : "Publish"}
+											</Button>
+											{job.status !== "ARCHIVED" && (
+												<Button size="xs" variant="outline" disabled={isBusy} onClick={() => void handleStatusTransition(job, "ARCHIVED")}>
+													Archive
+												</Button>
 											)}
+											<Button size="xs" variant="dangerOutline" disabled={isBusy} onClick={() => setDeleteTarget(job)}>Delete</Button>
 										</div>
 									</div>
 
 									{job.description && (
-										<p className="text-xs text-[#1A1A1A]/75 line-clamp-2">
+										<p className="text-xs text-primary-dark/75 line-clamp-2">
 											{job.description}
 										</p>
 									)}
@@ -1006,348 +635,156 @@ export default function ManageJobsPage() {
 				total={total}
 				loading={loading}
 				ariaLabel="Job posting pages"
-				onPageChange={(nextPage) => setListParam("page", nextPage <= 1 ? "" : String(nextPage))}
+				onPageChange={(nextPage) => setJobFilter("page", nextPage <= 1 ? "" : String(nextPage))}
 			/>
 
-			{modalOpen &&
-				createPortal(
-					<div
-						onClick={() => {
-							if (!saving) setModalOpen(false);
+			{deleteTarget && (
+				<ConfirmDialog
+					title="Delete job posting?"
+					description={`Delete “${deleteTarget.title}”? This cannot be undone.`}
+					confirmLabel="Confirm delete"
+					busyLabel="Deleting..."
+					busy={busyJobId === deleteTarget.id}
+					onConfirm={() => void handleDelete(deleteTarget)}
+					onClose={() => setDeleteTarget(null)}
+				/>
+			)}
+
+			{modalOpen && (
+				<Modal title={editingJob ? "Edit job posting" : "Create job posting"} locked={saving} onClose={() => setModalOpen(false)}>
+					<AiJobAssistant
+						currentJob={{
+							title: form.title,
+							description: form.description,
+							location: form.location,
+							employmentType: form.employmentType,
+							workArrangement: form.workArrangement,
+							salaryMin: form.salaryMin,
+							salaryMax: form.salaryMax,
+							deadline: form.deadline,
+							skills: jobSkills.map((item) => item.name),
 						}}
-						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-					>
-						<div
-							role="dialog"
-							aria-modal="true"
-							onClick={(e) => e.stopPropagation()}
-							className="relative flex w-full max-w-2xl max-h-[90vh] flex-col overflow-hidden rounded-[24px] sm:rounded-[30px] bg-white"
-						>
-							<div className="shrink-0 border-b border-[#EFEFEF] bg-white/95 px-5 pt-5 pb-4 backdrop-blur-sm sm:px-8 sm:pt-7">
-								<AiJobAssistant
-									heading={editingJob ? "Edit job posting" : "Create job posting"}
-									onCloseModal={() => {
-										if (!saving) setModalOpen(false);
-									}}
-									currentJob={{
-										title: form.title,
-										description: form.description,
-										location: form.location,
-										employmentType: form.employmentType,
-										workArrangement: form.workArrangement,
-										salaryMin: form.salaryMin,
-										salaryMax: form.salaryMax,
-										deadline: form.deadline,
-										skills: jobSkills.map((item) => item.skill.name),
-									}}
-									availableSkills={skillCatalog.map((skill) => skill.name)}
-									disabled={saving}
-									onApplyFields={handleApplyAiFields}
-									onDescriptionChunk={handleAiDescriptionChunk}
-									onPromptWindowChange={setAiPromptOpen}
-									onBusyChange={setAiBusy}
-								/>
+						availableSkills={skillCatalog.map((skill) => skill.name)}
+						disabled={saving || skillsLoading || Boolean(skillLoadError)}
+						onApplyFields={handleApplyAiFields}
+						onDescriptionChunk={handleAiDescriptionChunk}
+						onBusyChange={setAiBusy}
+					/>
+					<form onSubmit={handleSubmit} className="mt-4 space-y-4">
+						<Input compact showLabel label="Job title" required maxLength={250}
+							placeholder="e.g. Senior Full-Stack Engineer" {...field("title")} />
+						<div className="grid gap-4 sm:grid-cols-2">
+							<Input compact showLabel label="Location" maxLength={250}
+								placeholder="e.g. Casablanca / Remote" {...field("location")} />
+							<FilterField label="Employment type">
+								<Select className={filterControl} options={employmentOptions} placeholder="Not specified" {...field("employmentType")} />
+							</FilterField>
+							<FilterField label="Work arrangement *">
+								<Select required className={filterControl} options={arrangementOptions} {...field("workArrangement")} />
+							</FilterField>
+							<FilterField label="Status">
+								<Select className={filterControl} options={statusOptions} {...field("status")} />
+							</FilterField>
+							<Input compact showLabel label="Min salary (MAD)" type="number" min={0} max={MAX_SALARY_INT}
+								step={1} placeholder="e.g. 15000" {...field("salaryMin")} />
+							<Input compact showLabel label="Max salary (MAD)" type="number" min={0} max={MAX_SALARY_INT}
+								step={1} placeholder="e.g. 25000" {...field("salaryMax")} />
+						</div>
+						<Input compact showLabel label="Application deadline (local time, saved as UTC)" type="datetime-local"
+							className="min-w-0" {...field("deadline")} />
+						<Textarea compact label="Description" ref={descriptionRef} rows={5} readOnly={aiBusy}
+							placeholder="Role responsibilities, requirements, and perks..." {...field("description")} />
+
+						<div className="rounded-[16px] border border-primary/15 bg-primary-light p-4 space-y-3">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<span className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
+									Job Skills
+								</span>
+								<label className="inline-flex items-center gap-1.5 text-xs text-primary-dark/75 cursor-pointer">
+									<input
+										type="checkbox"
+										disabled={skillsDisabled}
+										checked={selectedSkillRequired}
+										onChange={(e) => setSelectedSkillRequired(e.target.checked)}
+										className="accent-primary cursor-pointer"
+									/>
+									Mark added skills as required
+								</label>
 							</div>
 
-							<form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:pb-8 space-y-4">
-								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-										Job Title *
-									</label>
-									<input
-										type="text"
-										required
-										maxLength={250}
-										value={form.title}
-										onChange={(e) =>
-											setForm((prev) => ({ ...prev, title: e.target.value }))
-										}
-										placeholder="e.g. Senior Full-Stack Engineer"
-										className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
-									/>
+							{skillLoadError ? (
+								<div className="flex flex-wrap items-center gap-2">
+									<FeedbackMessage>{skillLoadError}</FeedbackMessage>
+									<Button type="button" size="xs" variant="outline" onClick={() => {
+										setSkillLoadError("");
+										setSkillsLoading(true);
+									}}>
+										Retry loading skills
+									</Button>
 								</div>
-
-								<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-											Location
-										</label>
-										<input
-											type="text"
-											maxLength={250}
-											value={form.location}
-											onChange={(e) =>
-												setForm((prev) => ({ ...prev, location: e.target.value }))
-											}
-											placeholder="e.g. Casablanca / Remote"
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
-										/>
-									</div>
-
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-											Employment Type
-										</label>
-										<select
-											value={form.employmentType}
-											onChange={(e) =>
-												setForm((prev) => ({
-													...prev,
-													employmentType: e.target.value as EmploymentType | "",
-												}))
-											}
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A]"
-										>
-											<option value="">Not specified</option>
-											{EMPLOYMENT_TYPES.map((t) => (
-												<option key={t} value={t}>
-													{formatEmploymentType(t)}
-												</option>
-											))}
-										</select>
-									</div>
-
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-											Work Arrangement *
-										</label>
-										<select
-											required
-											value={form.workArrangement}
-											onChange={(e) =>
-												setForm((prev) => ({
-													...prev,
-													workArrangement: e.target.value as NonNullable<Job["workArrangement"]>,
-												}))
-											}
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A]"
-										>
-											<option value="ON_SITE">On-site</option>
-											<option value="HYBRID">Hybrid</option>
-											<option value="REMOTE">Remote</option>
-										</select>
-									</div>
+							) : skillsLoading ? (
+								<p className="text-xs text-primary-dark/70">Loading skills...</p>
+							) : jobSkills.length === 0 ? (
+								<p className="text-xs text-primary-dark/70">No skills attached yet.</p>
+							) : (
+								<div className="flex flex-wrap gap-2">
+									{jobSkills.map((item) => (
+										<Badge key={item.name} tone={item.isRequired ? "primary" : "outline"}>
+											<span className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
+											<span className="opacity-70 text-[10px]">
+												{item.isRequired ? "Req" : "Pref"}
+											</span>
+											<button
+												type="button"
+												disabled={skillsDisabled}
+												onClick={() => {
+													setSkillError("");
+													setJobSkills((prev) => prev.filter((entry) => entry !== item));
+												}}
+												aria-label={`Remove ${item.name}`}
+												className="ml-0.5 hover:opacity-75 disabled:opacity-40 cursor-pointer"
+											>
+												✕
+											</button>
+										</Badge>
+									))}
 								</div>
+							)}
 
-								<div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-											Status
-										</label>
-										<select
-											value={form.status}
-											onChange={(e) =>
-												setForm((prev) => ({
-													...prev,
-													status: e.target.value as JobStatus,
-												}))
-											}
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3 text-sm bg-white outline-none focus:border-[#1A1A1A]"
-										>
-											{JOB_STATUSES.map((s) => (
-												<option key={s} value={s}>
-													{s}
-												</option>
-											))}
-										</select>
-									</div>
-
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-											Min Salary (MAD)
-										</label>
-										<input
-											type="number"
-											min={0}
-											max={MAX_SALARY_INT}
-											step={1}
-											value={form.salaryMin}
-											onChange={(e) =>
-												setForm((prev) => ({ ...prev, salaryMin: e.target.value }))
-											}
-											placeholder="e.g. 15000"
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
-										/>
-									</div>
-
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-											Max Salary (MAD)
-										</label>
-										<input
-											type="number"
-											min={0}
-											max={MAX_SALARY_INT}
-											step={1}
-											value={form.salaryMax}
-											onChange={(e) =>
-												setForm((prev) => ({ ...prev, salaryMax: e.target.value }))
-											}
-											placeholder="e.g. 25000"
-											className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
-										/>
-									</div>
-								</div>
-
-								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-										Application Deadline (local time, saved as UTC)
-									</label>
-									<input
-										type="datetime-local"
-										value={form.deadline}
-										onChange={(e) =>
-											setForm((prev) => ({ ...prev, deadline: e.target.value }))
-										}
-										className="w-full h-11 rounded-[12px] border border-[#DEDEDE] px-3.5 text-sm outline-none focus:border-[#1A1A1A]"
-									/>
-								</div>
-
-								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70 mb-1.5">
-										Description
-									</label>
-									<textarea
-										ref={descriptionRef}
-										rows={5}
-										value={form.description}
-										readOnly={aiBusy}
-										onChange={(e) =>
-											setForm((prev) => ({
-												...prev,
-												description: e.target.value,
-											}))
-										}
-										placeholder="Role responsibilities, requirements, and perks..."
-										className="w-full rounded-[12px] border border-[#DEDEDE] p-3.5 text-sm outline-none focus:border-[#1A1A1A] read-only:bg-[#FAFAFA]"
-									/>
-								</div>
-
-								<div className="rounded-[16px] border border-[#EAEAEA] bg-[#FAFAFA] p-4 space-y-3">
-									<div className="flex items-center justify-between gap-2">
-										<span className="text-xs font-semibold uppercase tracking-wide text-[#1A1A1A]/70">
-											Job Skills
-										</span>
-										<label className="inline-flex items-center gap-1.5 text-xs text-[#1A1A1A]/75 cursor-pointer">
-											<input
-												type="checkbox"
-												checked={selectedSkillRequired}
-												onChange={(e) => setSelectedSkillRequired(e.target.checked)}
-												className="accent-[#1A1A1A] cursor-pointer"
-											/>
-											Mark added skills as required
-										</label>
-									</div>
-
-									{skillsLoading ? (
-										<p className="text-xs text-[#1A1A1A]/60">Loading skills...</p>
-									) : jobSkills.length === 0 ? (
-										<p className="text-xs text-[#1A1A1A]/55">No skills attached yet.</p>
-									) : (
-										<div className="flex flex-wrap gap-2">
-											{jobSkills.map((item) => (
-												<span
-													key={item.skillId}
-													className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
-														item.isRequired
-															? "bg-[#1A1A1A] text-white border-[#1A1A1A]"
-															: "bg-white text-[#1A1A1A] border-[#D4D4D4]"
-													}`}
-												>
-													<span>{item.skill.name}</span>
-													<span className="opacity-70 text-[10px]">
-														{item.isRequired ? "Req" : "Pref"}
-													</span>
-													<button
-														type="button"
-														disabled={skillActionBusy}
-														onClick={() => void handleRemoveSkill(item.skillId)}
-														aria-label={`Remove ${item.skill.name}`}
-														className="ml-0.5 hover:opacity-75 disabled:opacity-40 cursor-pointer"
-													>
-														✕
-													</button>
-												</span>
-											))}
-										</div>
-									)}
-
-									<div className="flex flex-wrap gap-2">
-										<select
-											value={selectedSkillId}
-											onChange={(e) => setSelectedSkillId(e.target.value)}
-											disabled={skillActionBusy}
-											className="flex-1 min-w-[180px] h-10 rounded-[10px] border border-[#DEDEDE] px-3 text-xs bg-white outline-none focus:border-[#1A1A1A]"
-										>
-											<option value="">Select skill from catalog...</option>
-											{skillCatalog
-												.filter((s) => !jobSkills.some((js) => js.skillId === s.id))
-												.map((s) => (
-													<option key={s.id} value={s.id}>
-														{s.name}
-													</option>
-												))}
-										</select>
-										<button
-											type="button"
-											disabled={!selectedSkillId || skillActionBusy}
-											onClick={() => void handleAttachSelectedSkill()}
-											className="px-3.5 h-10 rounded-[10px] bg-[#1A1A1A] text-white text-xs font-semibold hover:bg-black disabled:opacity-40 cursor-pointer"
-										>
-											+ Attach
-										</button>
-									</div>
-
-									<div className="flex flex-wrap gap-2">
-										<input
-											type="text"
-											maxLength={100}
-											value={newSkillName}
-											onChange={(e) => setNewSkillName(e.target.value)}
-											placeholder="Or create a new skill (e.g. Kubernetes)..."
-											className="flex-1 min-w-[180px] h-10 rounded-[10px] border border-[#DEDEDE] bg-white px-3 text-xs outline-none focus:border-[#1A1A1A]"
-										/>
-										<button
-											type="button"
-											disabled={!newSkillName.trim() || skillActionBusy}
-											onClick={() => void handleCreateAndAttachSkill()}
-											className="px-3.5 h-10 rounded-[10px] bg-[#EDEDED] text-[#1A1A1A] text-xs font-semibold hover:bg-[#DFDFDF] disabled:opacity-40 cursor-pointer"
-										>
-											+ Create &amp; attach
-										</button>
-									</div>
-
-									{skillError && <p className="text-xs text-red-600">{skillError}</p>}
-								</div>
-
-								{formError && <p className="text-sm text-red-600">{formError}</p>}
-
-								<div className="flex justify-end gap-2 pt-2">
-									<button
-										type="button"
-										disabled={saving}
-										onClick={() => setModalOpen(false)}
-										className="px-5 py-2.5 rounded-[12px] bg-[#EDEDED] hover:bg-[#DFDFDF] text-sm font-semibold text-[#1A1A1A] disabled:opacity-50 cursor-pointer"
-									>
-										Cancel
-									</button>
-									<button
-										type="submit"
-										disabled={saving || aiBusy}
-										className="px-6 py-2.5 rounded-[12px] bg-[#1A1A1A] hover:bg-black text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
-									>
-										{saving
-											? "Saving..."
-											: editingJob
-												? "Save changes"
-												: "Create posting"}
-									</button>
-								</div>
-							</form>
+							<div className="grid items-center gap-2 sm:grid-cols-[1fr_auto]">
+								<Select
+									aria-label="Skill from catalog"
+									placeholder="Select skill from catalog..."
+									className={filterControl}
+									value={selectedSkillName}
+									onChange={(e) => setSelectedSkillName(e.target.value)}
+									disabled={skillsDisabled}
+									options={skillCatalog
+										.filter((skill) => !jobSkills.some((item) => item.name.toLowerCase() === skill.name.toLowerCase()))
+										.map((skill) => ({ value: skill.name, label: skill.name }))}
+								/>
+								<Button type="button" size="sm" disabled={!selectedSkillName || skillsDisabled} onClick={() => attachSkill(selectedSkillName)}>
+									+ Attach
+								</Button>
+								<Input compact label="New skill" disabled={skillsDisabled} maxLength={100} value={newSkillName}
+									onChange={(e) => setNewSkillName(e.target.value)} placeholder="New skill (e.g. Kubernetes)" />
+								<Button type="button" size="sm" variant="outline" disabled={!newSkillName.trim() || skillsDisabled}
+									onClick={() => attachSkill(newSkillName)}>
+									+ Create &amp; attach
+								</Button>
+							</div>
+							<FeedbackMessage>{skillError}</FeedbackMessage>
 						</div>
-					</div>,
-					document.body
-				)}
+						<FeedbackMessage>{formError}</FeedbackMessage>
+						<div className="flex flex-wrap justify-end gap-2 pt-2">
+							<Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => setModalOpen(false)}>Cancel</Button>
+							<Button type="submit" size="sm" disabled={skillsDisabled}>
+								{saving ? "Saving..." : editingJob ? "Save changes" : "Create posting"}
+							</Button>
+						</div>
+					</form>
+				</Modal>
+			)}
 		</div>
 	);
 }

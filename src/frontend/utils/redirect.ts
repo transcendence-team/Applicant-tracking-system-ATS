@@ -27,7 +27,7 @@ function parseValidOrigin(proto: string, host: string): string | null {
 	}
 }
 
-export function getPublicOrigin(request: NextRequest): string {
+function getPublicOrigin(request: NextRequest): string {
 	const forwardedProto = getFirstHeaderValue(
 		request.headers.get("x-forwarded-proto"),
 	)?.toLowerCase();

@@ -12,7 +12,7 @@ export function getToken(): string | null {
 	return cookie ? decodeURIComponent(cookie.slice(COOKIE_NAME.length + 1)) : null;
 }
 
-export function setToken(token: string, maxAgeSeconds = DEFAULT_MAX_AGE_SECONDS) {
+function setToken(token: string, maxAgeSeconds = DEFAULT_MAX_AGE_SECONDS) {
 	if (typeof document === "undefined") return;
 	document.cookie = `${COOKIE_NAME}=${token}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax; Secure`;
 }

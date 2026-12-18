@@ -5,11 +5,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError, apiFetch, type UserProfile } from "@/utils/api";
-
-const inputClass =
-	"h-11 w-full rounded-[12px] border border-[#DEDEDE] bg-white px-4 text-sm outline-none transition-colors focus:border-[#1A1A1A] disabled:opacity-60";
-
-type Feedback = { kind: "success" | "error"; message: string };
+import Badge, { type BadgeTone } from "@/components/ui/Badge";
+import Button from "@/components/ui/Button";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage";
+import Input from "@/components/ui/Input";
+import SectionCard from "@/components/ui/SectionCard";
 
 type GdprRequestType = "EXPORT" | "DELETE";
 type GdprRequestStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "REJECTED";
@@ -45,6 +46,13 @@ type AtsGdprExportResponse = {
 	gdprRequests: GdprRequestRecord[];
 };
 
+const gdprStatusMeta: Record<GdprRequestStatus, { label: string; tone: BadgeTone }> = {
+	COMPLETED: { label: "Completed", tone: "success" },
+	REJECTED: { label: "Rejected", tone: "danger" },
+	PROCESSING: { label: "Processing", tone: "warning" },
+	PENDING: { label: "Pending", tone: "warning" },
+};
+
 function formatGdprDate(iso: string | null): string {
 	if (!iso) return "—";
 	const date = new Date(iso);
@@ -57,43 +65,6 @@ function formatGdprDate(iso: string | null): string {
 
 function formatGdprType(type: GdprRequestType): string {
 	return type === "EXPORT" ? "Data export" : "Account deletion";
-}
-
-function formatGdprStatus(status: GdprRequestStatus): string {
-	switch (status) {
-		case "COMPLETED":
-			return "Completed";
-		case "PROCESSING":
-			return "Processing";
-		case "PENDING":
-			return "Pending";
-		case "REJECTED":
-			return "Rejected";
-	}
-}
-
-function gdprStatusBadgeClass(status: GdprRequestStatus): string {
-	switch (status) {
-		case "COMPLETED":
-			return "border-emerald-200 bg-emerald-50 text-emerald-700";
-		case "REJECTED":
-			return "border-red-200 bg-red-50 text-red-700";
-		case "PROCESSING":
-		case "PENDING":
-			return "border-amber-200 bg-amber-50 text-amber-800";
-	}
-}
-
-function FeedbackMessage({ feedback }: { feedback: Feedback | null }) {
-	if (!feedback) return null;
-	return (
-		<p
-			role={feedback.kind === "error" ? "alert" : "status"}
-			className={`text-sm ${feedback.kind === "success" ? "text-emerald-700" : "text-red-600"}`}
-		>
-			{feedback.message}
-		</p>
-	);
 }
 
 export default function SettingsPanel() {
@@ -147,15 +118,6 @@ export default function SettingsPanel() {
 			cancelled = true;
 		};
 	}, [gdprHistoryReloadKey]);
-
-	useEffect(() => {
-		if (!deleteOpen) return;
-		function handleKeyDown(event: KeyboardEvent) {
-			if (event.key === "Escape" && !deleteBusy) setDeleteOpen(false);
-		}
-		document.addEventListener("keydown", handleKeyDown);
-		return () => document.removeEventListener("keydown", handleKeyDown);
-	}, [deleteBusy, deleteOpen]);
 
 	async function changeEmail(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -274,8 +236,7 @@ export default function SettingsPanel() {
 		}
 	}
 
-	async function deleteAccount(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
+	async function deleteAccount() {
 		setDeleteBusy(true);
 		setDeleteError("");
 		try {
@@ -297,71 +258,61 @@ export default function SettingsPanel() {
 				subtitle="Manage your sign-in email, password, data privacy, and account."
 			/>
 
-			<section className="space-y-4 rounded-[20px] border border-[#E5E5E5] bg-white p-6">
-				<div>
-					<h2 className="text-lg font-bold text-[#1A1A1A]">Email address</h2>
-					<p className="text-sm text-[#1A1A1A]/60">
-						Current email: <span className="font-semibold text-[#1A1A1A]">{user?.email ?? "Loading..."}</span>
-					</p>
-				</div>
+			<SectionCard
+				title="Email address"
+				description={<>Current email: <span className="font-semibold text-primary-dark">{user?.email ?? "Loading..."}</span></>}
+			>
 				<form onSubmit={changeEmail} className="space-y-4">
 					<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-						<input
-							aria-label="New email address"
+						<Input
+							compact
+							label="New email address"
 							type="email"
 							autoComplete="email"
 							required
 							value={newEmail}
 							onChange={(event) => setNewEmail(event.target.value)}
 							placeholder="New email address"
-							className={inputClass}
 							disabled={emailBusy}
 						/>
-						<input
-							aria-label="Current password"
+						<Input
+							compact
+							label="Current password"
 							type="password"
 							autoComplete="current-password"
 							required
 							value={emailPassword}
 							onChange={(event) => setEmailPassword(event.target.value)}
 							placeholder="Confirm with current password"
-							className={inputClass}
 							disabled={emailBusy}
 						/>
 					</div>
-					<FeedbackMessage feedback={emailFeedback} />
+					<FeedbackMessage kind={emailFeedback?.kind}>{emailFeedback?.message}</FeedbackMessage>
 					<div className="flex justify-end">
-						<button
-							type="submit"
-							disabled={emailBusy || !user}
-							className="h-10 cursor-pointer rounded-[12px] bg-[#1A1A1A] px-5 text-sm font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
-						>
+						<Button size="sm" type="submit" disabled={emailBusy || !user}>
 							{emailBusy ? "Updating..." : "Update email"}
-						</button>
+						</Button>
 					</div>
 				</form>
-			</section>
+			</SectionCard>
 
-			<section className="space-y-4 rounded-[20px] border border-[#E5E5E5] bg-white p-6">
-				<div>
-					<h2 className="text-lg font-bold text-[#1A1A1A]">Change password</h2>
-					<p className="text-sm text-[#1A1A1A]/60">Choose a new password of at least 6 characters.</p>
-				</div>
+			<SectionCard title="Change password" description="Choose a new password of at least 6 characters.">
 				<form onSubmit={changePassword} className="space-y-4">
 					<div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-						<input
-							aria-label="Current password"
+						<Input
+							compact
+							label="Current password"
 							type="password"
 							autoComplete="current-password"
 							required
 							value={currentPassword}
 							onChange={(event) => setCurrentPassword(event.target.value)}
 							placeholder="Current password"
-							className={inputClass}
 							disabled={passwordBusy}
 						/>
-						<input
-							aria-label="New password"
+						<Input
+							compact
+							label="New password"
 							type="password"
 							autoComplete="new-password"
 							minLength={6}
@@ -369,11 +320,11 @@ export default function SettingsPanel() {
 							value={newPassword}
 							onChange={(event) => setNewPassword(event.target.value)}
 							placeholder="New password"
-							className={inputClass}
 							disabled={passwordBusy}
 						/>
-						<input
-							aria-label="Confirm new password"
+						<Input
+							compact
+							label="Confirm new password"
 							type="password"
 							autoComplete="new-password"
 							minLength={6}
@@ -381,104 +332,88 @@ export default function SettingsPanel() {
 							value={confirmPassword}
 							onChange={(event) => setConfirmPassword(event.target.value)}
 							placeholder="Confirm new password"
-							className={inputClass}
 							disabled={passwordBusy}
 						/>
 					</div>
-					<FeedbackMessage feedback={passwordFeedback} />
+					<FeedbackMessage kind={passwordFeedback?.kind}>{passwordFeedback?.message}</FeedbackMessage>
 					<div className="flex justify-end">
-						<button
-							type="submit"
-							disabled={passwordBusy}
-							className="h-10 cursor-pointer rounded-[12px] bg-[#1A1A1A] px-5 text-sm font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
-						>
+						<Button size="sm" type="submit" disabled={passwordBusy}>
 							{passwordBusy ? "Saving..." : "Change password"}
-						</button>
+						</Button>
 					</div>
 				</form>
-			</section>
+			</SectionCard>
 
-			<section className="space-y-4 rounded-[20px] border border-[#E5E5E5] bg-white p-6">
-				<div className="flex flex-wrap items-start justify-between gap-4">
-					<div className="max-w-xl space-y-1">
-						<h2 className="text-lg font-bold text-[#1A1A1A]">Data privacy &amp; export</h2>
-						<p className="text-sm text-[#1A1A1A]/60">
-							Download a readable JSON copy of your personal account profile, job applications, cover letters, resume
-							metadata, notifications, and GDPR request history. Passwords, session tokens, and internal recruiter
-							evaluations are never included. Read our{" "}
-							<Link
-								href="/privacy"
-								className="font-semibold text-[#1A1A1A] underline underline-offset-2 hover:opacity-80"
-							>
-								Privacy Policy
-							</Link>
-							.
-						</p>
-					</div>
-					<button
-						type="button"
-						onClick={downloadMyData}
-						disabled={exportBusy || !user}
-						className="h-10 shrink-0 cursor-pointer rounded-[12px] bg-[#1A1A1A] px-5 text-sm font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
-					>
+			<SectionCard
+				title="Data privacy & export"
+				description={
+					<>
+						Download a readable JSON copy of your personal account profile, job applications, cover letters, resume
+						metadata, notifications, and GDPR request history. Passwords, session tokens, and internal recruiter
+						evaluations are never included. Read our{" "}
+						<Link href="/privacy" className="font-semibold text-primary underline underline-offset-2 hover:opacity-80">
+							Privacy Policy
+						</Link>
+						.
+					</>
+				}
+				action={
+					<Button size="sm" type="button" onClick={downloadMyData} disabled={exportBusy || !user} className="shrink-0">
 						{exportBusy ? "Preparing export..." : "Download My Data (JSON)"}
-					</button>
-				</div>
+					</Button>
+				}
+			>
+				<FeedbackMessage kind={exportFeedback?.kind}>{exportFeedback?.message}</FeedbackMessage>
 
-				<FeedbackMessage feedback={exportFeedback} />
-
-				<div className="space-y-3 border-t border-[#EDEDED] pt-4">
-					<h3 className="text-sm font-semibold text-[#1A1A1A]">Recent GDPR requests</h3>
+				<div className="space-y-3 border-t border-primary/15 pt-4">
+					<h3 className="text-sm font-semibold text-primary-dark">Recent GDPR requests</h3>
 					{gdprHistoryLoading ? (
-						<p className="text-sm text-[#1A1A1A]/60">Loading GDPR request history...</p>
+						<FeedbackMessage kind="info">Loading GDPR request history...</FeedbackMessage>
 					) : gdprHistoryError ? (
-						<div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-red-200 bg-red-50/50 px-4 py-3">
-							<p role="alert" className="text-sm text-red-600">
-								{gdprHistoryError}
-							</p>
-							<button
+						<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/50 px-4 py-3">
+							<FeedbackMessage>{gdprHistoryError}</FeedbackMessage>
+							<Button
+								size="xs"
+								variant="dangerOutline"
 								type="button"
 								onClick={() => {
 									setGdprHistoryLoading(true);
 									setGdprHistoryError("");
 									setGdprHistoryReloadKey((key) => key + 1);
 								}}
-								className="h-8 cursor-pointer rounded-[10px] border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50"
 							>
 								Retry
-							</button>
+							</Button>
 						</div>
 					) : gdprHistory.length === 0 ? (
-						<p className="text-sm text-[#1A1A1A]/60">
+						<p className="text-sm text-primary-dark/70">
 							No data export or privacy requests yet. Your completed exports will appear here.
 						</p>
 					) : (
-						<ul className="divide-y divide-[#EDEDED] rounded-[12px] border border-[#E5E5E5]">
-							{gdprHistory.map((item) => (
-								<li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-									<div className="space-y-0.5">
-										<p className="font-semibold text-[#1A1A1A]">{formatGdprType(item.requestType)}</p>
-										<p className="text-xs text-[#1A1A1A]/60">
-											Requested {formatGdprDate(item.requestedAt)}
-											{item.completedAt ? ` · Completed ${formatGdprDate(item.completedAt)}` : ""}
-										</p>
-									</div>
-									<span
-										className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${gdprStatusBadgeClass(item.status)}`}
-									>
-										{formatGdprStatus(item.status)}
-									</span>
-								</li>
-							))}
+						<ul className="divide-y divide-primary/15 rounded-xl border border-primary/20">
+							{gdprHistory.map((item) => {
+								const meta = gdprStatusMeta[item.status];
+								return (
+									<li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+										<div className="space-y-0.5">
+											<p className="font-semibold text-primary-dark">{formatGdprType(item.requestType)}</p>
+											<p className="text-xs text-primary-dark/70">
+												Requested {formatGdprDate(item.requestedAt)}
+												{item.completedAt ? ` · Completed ${formatGdprDate(item.completedAt)}` : ""}
+											</p>
+										</div>
+										<Badge tone={meta.tone}>{meta.label}</Badge>
+									</li>
+								);
+							})}
 						</ul>
 					)}
 				</div>
-			</section>
+			</SectionCard>
 
-			<section className="space-y-4 rounded-[20px] border border-red-200 bg-red-50/50 p-6">
+			<SectionCard title="Delete account" danger>
 				<div className="flex flex-wrap items-start justify-between gap-4">
 					<div className="max-w-xl space-y-2">
-						<h2 className="text-lg font-bold text-red-700">Delete account</h2>
 						<p className="text-sm text-red-900/75">
 							Permanently erase your account and personal data under GDPR. This action cannot be undone, and a
 							confirmation email will be sent once completed.
@@ -496,78 +431,52 @@ export default function SettingsPanel() {
 							</li>
 						</ul>
 					</div>
-					<button
+					<Button
+						size="sm"
+						variant="danger"
 						type="button"
+						className="shrink-0"
 						onClick={() => {
 							setDeletePassword("");
 							setDeleteError("");
 							setDeleteOpen(true);
 						}}
-						className="h-10 shrink-0 cursor-pointer rounded-[12px] bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700"
 					>
 						Delete my account
-					</button>
+					</Button>
 				</div>
-			</section>
+			</SectionCard>
 
 			{deleteOpen && (
-				<div
-					role="presentation"
-					onMouseDown={(event) => {
-						if (event.target === event.currentTarget && !deleteBusy) setDeleteOpen(false);
-					}}
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+				<ConfirmDialog
+					title="Confirm account deletion"
+					description={
+						<>
+							Enter your current password to permanently delete{" "}
+							<span className="font-semibold">{user?.email}</span>, including your resumes, applications, avatar,
+							and notifications. Audit and activity logs will be anonymized.
+						</>
+					}
+					confirmLabel="Permanently delete"
+					busyLabel="Deleting..."
+					busy={deleteBusy}
+					error={deleteError}
+					onClose={() => setDeleteOpen(false)}
+					onConfirm={deleteAccount}
 				>
-					<section
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="delete-account-title"
-						className="w-full max-w-md space-y-4 rounded-[24px] bg-white p-6"
-					>
-						<div>
-							<h2 id="delete-account-title" className="text-xl font-bold text-[#1A1A1A]">
-								Confirm account deletion
-							</h2>
-							<p className="mt-2 text-sm text-[#1A1A1A]/70">
-								Enter your current password to permanently delete <span className="font-semibold">{user?.email}</span>,
-								including your resumes, applications, avatar, and notifications. Audit and activity logs will be
-								anonymized.
-							</p>
-						</div>
-						<form onSubmit={deleteAccount} className="space-y-4">
-							<input
-								aria-label="Current password"
-								type="password"
-								autoComplete="current-password"
-								required
-								autoFocus
-								value={deletePassword}
-								onChange={(event) => setDeletePassword(event.target.value)}
-								placeholder="Current password"
-								className={inputClass}
-								disabled={deleteBusy}
-							/>
-							{deleteError && <p role="alert" className="text-sm text-red-600">{deleteError}</p>}
-							<div className="flex justify-end gap-3">
-								<button
-									type="button"
-									onClick={() => setDeleteOpen(false)}
-									disabled={deleteBusy}
-									className="h-10 cursor-pointer rounded-[12px] bg-[#EDEDED] px-4 text-sm font-medium hover:bg-[#DEDEDE] disabled:opacity-50"
-								>
-									Cancel
-								</button>
-								<button
-									type="submit"
-									disabled={deleteBusy}
-									className="h-10 cursor-pointer rounded-[12px] bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-								>
-									{deleteBusy ? "Deleting..." : "Permanently delete"}
-								</button>
-							</div>
-						</form>
-					</section>
-				</div>
+					<Input
+						compact
+						label="Current password"
+						type="password"
+						autoComplete="current-password"
+						required
+						autoFocus
+						value={deletePassword}
+						onChange={(event) => setDeletePassword(event.target.value)}
+						placeholder="Current password"
+						disabled={deleteBusy}
+					/>
+				</ConfirmDialog>
 			)}
 		</div>
 	);

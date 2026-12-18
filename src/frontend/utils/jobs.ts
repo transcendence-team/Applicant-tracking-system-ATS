@@ -1,7 +1,4 @@
-
-
-import { authFetch } from "@/utils/auth";
-import { apiFetch } from "@/utils/api";
+import { ApiError, apiFetch } from "@/utils/api";
 import type { JobStatus } from "@/hooks/useSocket";
 
 export type EmploymentType =
@@ -41,6 +38,8 @@ export type Job = {
 	updatedAt?: string;
 };
 
+export type DraftSkill = { name: string; isRequired: boolean };
+
 export type JobPayload = {
 	title?: string;
 	description?: string | null;
@@ -64,7 +63,7 @@ export const EMPLOYMENT_TYPES: EmploymentType[] = [
 
 export const JOB_STATUSES: JobStatus[] = ["DRAFT", "OPEN", "CLOSED", "ARCHIVED"];
 
-export type JobsPageResponse = {
+type JobsPageResponse = {
 	items: Job[];
 	total: number;
 	page: number;
@@ -77,33 +76,23 @@ export async function getJobsPage(
 	options?: { auth?: boolean },
 ): Promise<JobsPageResponse> {
 	const query = new URLSearchParams(params);
+	if (!query.has("page")) query.set("page", "1");
 	if (!query.has("limit")) query.set("limit", "12");
 	if (!query.has("sortBy")) query.set("sortBy", "createdAt");
 	if (!query.has("order")) query.set("order", "desc");
-	return apiFetch<JobsPageResponse>(`/api/ats/jobs?${query}`, {
-		auth: options?.auth ?? false,
-	});
+	return apiFetch<JobsPageResponse>(`/api/ats/jobs?${query}`, { auth: options?.auth ?? false });
 }
 
-export async function getJobs(options?: { auth?: boolean }): Promise<Job[]> {
+export async function getJobs(options?: { auth?: boolean }, params?: URLSearchParams): Promise<Job[]> {
 	const jobs: Job[] = [];
-	let page = 1;
-
-	while (true) {
-		const data = await apiFetch<JobsPageResponse>(`/api/ats/jobs?page=${page}&limit=100`, {
-			auth: options?.auth ?? false,
-		});
+	const query = new URLSearchParams(params);
+	query.set("limit", "100");
+	for (let page = 1; ; page++) {
+		query.set("page", String(page));
+		const data = await apiFetch<JobsPageResponse>(`/api/ats/jobs?${query}`, { auth: options?.auth ?? false });
 		jobs.push(...data.items);
-
-		if (data.items.length === 0 || jobs.length >= data.total) break;
-		page++;
+		if (data.items.length === 0 || jobs.length >= data.total) return jobs;
 	}
-
-	return jobs;
-}
-
-export async function getJobById(id: number, options?: { auth?: boolean }): Promise<Job> {
-	return apiFetch<Job>(`/api/ats/jobs/${id}`, { auth: options?.auth ?? true });
 }
 
 export async function createJob(payload: JobPayload): Promise<Job> {
@@ -125,10 +114,9 @@ export async function deleteJob(id: number): Promise<void> {
 }
 
 export async function getJobSkills(jobId: number): Promise<JobSkill[]> {
-	const res = await authFetch(`/api/ats/jobs/${jobId}/skills`);
-	if (!res.ok) return [];
-	const data = await res.json();
-	return Array.isArray(data) ? data : [];
+	const data = await apiFetch<JobSkill[]>(`/api/ats/jobs/${jobId}/skills`);
+	if (!Array.isArray(data)) throw new Error("Could not load job skills.");
+	return data;
 }
 
 type SkillsResponse = { items: Skill[]; total: number; page: number; limit: number };
@@ -147,27 +135,41 @@ export async function getSkills(): Promise<Skill[]> {
 	return skills;
 }
 
-export async function createSkill(name: string): Promise<Skill> {
-	return apiFetch<Skill>("/api/ats/skills", {
-		method: "POST",
-		body: JSON.stringify({ name }),
-	});
+async function resolveSkill(name: string, catalog: Skill[]): Promise<Skill> {
+	const matches = (skill: Skill) => skill.name.toLowerCase() === name.toLowerCase();
+	const existing = catalog.find(matches);
+	if (existing) return existing;
+	try {
+		return await apiFetch<Skill>("/api/ats/skills", { method: "POST", body: JSON.stringify({ name }) });
+	} catch (err) {
+		if (err instanceof ApiError && err.code === "SKILL_EXISTS") {
+			const created = (await getSkills()).find(matches);
+			if (created) return created;
+		}
+		throw err;
+	}
 }
 
-export async function addJobSkill(
-	jobId: number,
-	payload: { skillId: number; isRequired?: boolean; importance?: number | null }
-): Promise<JobSkill> {
-	return apiFetch<JobSkill>(`/api/ats/jobs/${jobId}/skills`, {
-		method: "POST",
-		body: JSON.stringify(payload),
-	});
-}
-
-export async function removeJobSkill(jobId: number, skillId: number): Promise<void> {
-	return apiFetch<void>(`/api/ats/jobs/${jobId}/skills/${skillId}`, {
-		method: "DELETE",
-	});
+export async function saveJobSkills(jobId: number, original: JobSkill[], draft: DraftSkill[], catalog: Skill[]) {
+	const path = `/api/ats/jobs/${jobId}/skills`;
+	const remaining = new Map(original.map((item) => [item.skill.name.toLowerCase(), item]));
+	// Add or update before removing anything. The API locks the job for each write.
+	for (const { name, isRequired } of draft) {
+		const key = name.toLowerCase();
+		const saved = remaining.get(key);
+		remaining.delete(key);
+		if (saved) {
+			if (saved.isRequired !== isRequired) {
+				await apiFetch(`${path}/${saved.skillId}`, { method: "PATCH", body: JSON.stringify({ isRequired }) });
+			}
+		} else {
+			const skill = await resolveSkill(name, catalog);
+			await apiFetch(path, { method: "POST", body: JSON.stringify({ skillId: skill.id, isRequired }) });
+		}
+	}
+	for (const { skillId } of remaining.values()) {
+		await apiFetch(`${path}/${skillId}`, { method: "DELETE" });
+	}
 }
 
 export const workArrangementLabels = { HYBRID: "Hybrid", ON_SITE: "On-site", REMOTE: "Remote" } as const;
@@ -208,19 +210,4 @@ export function formatPostedDate(job: Job): string {
 	if (days === 1) return "1 day ago";
 	if (days < 30) return `${days} days ago`;
 	return date.toLocaleDateString();
-}
-
-export function jobStatusBadgeStyle(status?: JobStatus): string {
-	switch (status) {
-		case "OPEN":
-			return "bg-emerald-100 text-emerald-800 border-emerald-200";
-		case "DRAFT":
-			return "bg-amber-100 text-amber-800 border-amber-200";
-		case "CLOSED":
-			return "bg-neutral-200 text-neutral-700 border-neutral-300";
-		case "ARCHIVED":
-			return "bg-purple-100 text-purple-800 border-purple-200";
-		default:
-			return "bg-neutral-100 text-neutral-700 border-neutral-200";
-	}
 }

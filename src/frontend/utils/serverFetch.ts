@@ -43,7 +43,7 @@ type JobsResponse = {
 	limit: number;
 };
 
-export async function serverFetch(
+async function serverFetch(
 	service: "auth" | "ats",
 	path: string,
 	init: RequestInit = {},

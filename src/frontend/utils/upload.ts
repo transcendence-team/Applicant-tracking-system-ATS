@@ -1,6 +1,6 @@
 import { clearToken, getToken, refreshAccessToken } from "@/utils/auth";
 
-export type UploadResponse<T = unknown> = {
+type UploadResponse<T = unknown> = {
 	status: number;
 	data: T | null;
 	message?: string;

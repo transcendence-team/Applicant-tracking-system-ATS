@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
+import Textarea from "@/components/ui/Textarea";
 import { authFetch } from "@/utils/auth";
 import type { EmploymentType, Job } from "@/utils/jobs";
 
@@ -17,14 +20,11 @@ export type JobDraftFieldsPayload = {
 };
 
 type Props = {
-	heading: string;
-	onCloseModal: () => void;
 	currentJob: Record<string, string | string[]>;
 	availableSkills: string[];
 	disabled?: boolean;
 	onApplyFields: (fields: JobDraftFieldsPayload) => Promise<string[]>;
 	onDescriptionChunk: (token: string, isFirst: boolean) => void;
-	onPromptWindowChange?: (open: boolean) => void;
 	onBusyChange?: (busy: boolean) => void;
 };
 
@@ -59,14 +59,11 @@ function parseFrame(frame: string): Record<string, unknown> | null {
 }
 
 export default function AiJobAssistant({
-	heading,
-	onCloseModal,
 	currentJob,
 	availableSkills,
 	disabled = false,
 	onApplyFields,
 	onDescriptionChunk,
-	onPromptWindowChange,
 	onBusyChange,
 }: Props) {
 	const [promptOpen, setPromptOpen] = useState(false);
@@ -80,24 +77,13 @@ export default function AiJobAssistant({
 	const busy = phase !== "idle";
 
 	useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
-	useEffect(() => { onPromptWindowChange?.(promptOpen); }, [promptOpen, onPromptWindowChange]);
 	useEffect(() => {
 		const controller = controllerRef;
 		return () => controller.current?.abort();
 	}, []);
 
 	useEffect(() => {
-		if (!promptOpen) return;
-		inputRef.current?.focus();
-		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape") {
-				e.preventDefault();
-				e.stopPropagation();
-				setPromptOpen(false);
-			}
-		};
-		document.addEventListener("keydown", onKeyDown, true);
-		return () => document.removeEventListener("keydown", onKeyDown, true);
+		if (promptOpen) inputRef.current?.focus();
 	}, [promptOpen]);
 
 	async function runAssistant() {
@@ -199,148 +185,63 @@ export default function AiJobAssistant({
 	}
 
 	return (
-		<div className="space-y-2.5">
-			<div className="flex flex-wrap items-center justify-between gap-2.5">
-				<h2 className="text-xl sm:text-2xl font-bold text-[#1A1A1A]">{heading}</h2>
-				<div className="flex shrink-0 items-center gap-2">
-					{busy ? (
-						<div className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#DEDEDE] bg-[#FAFAFA] px-3 shadow-sm">
-							<span role="status" className="text-xs font-medium text-[#1A1A1A]/75">
-								{phase === "extracting" ? "Extracting…" : "Streaming…"}
-							</span>
-							<button
-								type="button"
-								onClick={() => controllerRef.current?.abort()}
-								className="cursor-pointer rounded-[8px] bg-[#1A1A1A] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-black"
-							>
-								Stop
-							</button>
-						</div>
-					) : (
-						<button
-							type="button"
-							disabled={disabled}
-							onClick={() => { setError(null); setPromptOpen(true); }}
-							className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#DEDEDE] bg-white px-3.5 text-xs font-semibold text-[#1A1A1A] shadow-sm transition hover:bg-[#F5F5F5] hover:shadow disabled:cursor-not-allowed disabled:opacity-50"
-						>
-							<span>✦</span>
-							<span>AI Assistant</span>
-						</button>
-					)}
-
-					<button
-						type="button"
-						disabled={disabled}
-						onClick={onCloseModal}
-						aria-label="Close"
-						className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#EDEDED] hover:bg-[#D9D9D9] disabled:opacity-50"
-					>
-						✕
-					</button>
+		<div className={`mt-3 space-y-2.5 ${busy ? "sticky top-0 z-10 bg-white py-2" : ""}`}>
+			{busy ? (
+				<div className="flex items-center gap-2">
+					<FeedbackMessage kind="info">
+						{phase === "extracting" ? "Extracting…" : "Streaming…"}
+					</FeedbackMessage>
+					<Button type="button" size="xs" onClick={() => controllerRef.current?.abort()}>Stop</Button>
 				</div>
-			</div>
-
+			) : (
+				<Button type="button" size="sm" variant="secondary" disabled={disabled}
+					onClick={() => { setError(null); setPromptOpen(true); }}>
+					✦ AI Assistant
+				</Button>
+			)}
 			{stopped && (
-				<p role="status" className="text-xs text-[#1A1A1A]/65">
-					Generation stopped. Any filled fields and partial description were kept.
-				</p>
+				<FeedbackMessage kind="info">Generation stopped. Any filled fields and partial description were kept.</FeedbackMessage>
 			)}
-
 			{summary && !error && (
-				<div role="status" className="flex items-start justify-between gap-2 rounded-[12px] border border-[#EAEAEA] bg-[#FAFAFA] px-3 py-2 text-xs text-[#1A1A1A]/80">
-					<span>{summary}</span>
-					<button
-						type="button"
-						onClick={() => setSummary(null)}
-						aria-label="Dismiss AI summary"
-						className="cursor-pointer text-[#1A1A1A]/50 hover:text-[#1A1A1A]"
-					>
-						✕
-					</button>
-				</div>
+				<FeedbackMessage kind="info" onDismiss={() => setSummary(null)}>{summary}</FeedbackMessage>
 			)}
-
 			{error && (
-				<div role="alert" className="rounded-[12px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
-					<p className="font-semibold">{error.retryAfter ? "AI rate limit reached" : "AI assistant failed"}</p>
-					<p className="mt-0.5">{error.message}</p>
-					{error.retryAfter && <p className="mt-0.5 text-[11px]">Try again in {error.retryAfter} seconds.</p>}
-				</div>
+				<FeedbackMessage>
+					<strong>{error.retryAfter ? "AI rate limit reached" : "AI assistant failed"}: </strong>
+					{error.message}
+					{error.retryAfter && ` Try again in ${error.retryAfter} seconds.`}
+				</FeedbackMessage>
 			)}
-
-			{promptOpen &&
-				createPortal(
-					<div
-						onClick={() => setPromptOpen(false)}
-						className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
-					>
-						<div
-							role="dialog"
-							aria-modal="true"
-							aria-labelledby="ai-job-assistant-title"
-							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-md rounded-[22px] border border-[#EAEAEA] bg-white p-5 shadow-xl"
-						>
-							<button
-								type="button"
-								onClick={() => setPromptOpen(false)}
-								aria-label="Close AI Assistant"
-								className="absolute right-3.5 top-3.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#EDEDED] text-xs text-[#1A1A1A] hover:bg-[#DFDFDF]"
-							>
-								✕
-							</button>
-
-							<h3 id="ai-job-assistant-title" className="pr-8 text-base font-bold text-[#1A1A1A]">
-								AI Assistant
-							</h3>
-							<p className="mt-1 text-xs text-[#1A1A1A]/60">
-								Describe the role or edits you want. Matching fields will be filled or updated; anything unspecified stays untouched.
-							</p>
-
-							<textarea
-								ref={inputRef}
-								id="ai-job-prompt"
-								aria-label="Prompt for AI job assistant"
-								rows={4}
-								maxLength={PROMPT_LIMIT}
-								value={prompt}
-								onChange={(e) => setPrompt(e.target.value)}
-								onKeyDown={(e) => {
-									if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-										e.preventDefault();
-										void runAssistant();
-									}
-								}}
-								placeholder="e.g. Full Stack Intern in Casablanca, hybrid, 2500-3500 MAD, Java & React, deadline Jan 2..."
-								className="mt-3 w-full rounded-[12px] border border-[#DEDEDE] bg-white p-3 text-sm outline-none focus:border-[#1A1A1A]"
-							/>
-
-							<div className="mt-3 flex items-center justify-between gap-3">
-								<span className="text-[11px] text-[#1A1A1A]/50">
-									{prompt.length}/{PROMPT_LIMIT} · Ctrl+Enter
-								</span>
-								<div className="flex items-center gap-2">
-									<button
-										type="button"
-										onClick={() => setPromptOpen(false)}
-										className="h-9 cursor-pointer rounded-[10px] bg-[#EDEDED] px-3.5 text-xs font-semibold text-[#1A1A1A] hover:bg-[#DFDFDF]"
-									>
-										Cancel
-									</button>
-									<button
-										type="button"
-										disabled={!prompt.trim()}
-										onClick={() => void runAssistant()}
-										className="h-9 cursor-pointer rounded-[10px] bg-[#1A1A1A] px-4 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
-									>
-										Generate
-									</button>
-								</div>
-							</div>
-						</div>
-					</div>,
-					document.body,
-				)}
+			{promptOpen && (
+				<Modal title="AI Assistant" onClose={() => setPromptOpen(false)}>
+					<p className="mt-2 text-sm text-primary-dark/75">
+						Describe the role or edits you want. Matching fields will be filled or updated; anything unspecified stays untouched.
+					</p>
+					<Textarea
+						compact
+						label="Prompt"
+						className="mt-3"
+						ref={inputRef}
+						id="ai-job-prompt"
+						rows={4}
+						maxLength={PROMPT_LIMIT}
+						value={prompt}
+						onChange={(e) => setPrompt(e.target.value)}
+						onKeyDown={(e) => {
+							if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+								e.preventDefault();
+								void runAssistant();
+							}
+						}}
+						placeholder="e.g. Full Stack Intern in Casablanca, hybrid, 2500-3500 MAD, Java & React, deadline Jan 2..."
+					/>
+					<div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+						<span className="mr-auto text-xs text-primary-dark/70">{prompt.length}/{PROMPT_LIMIT} · Ctrl+Enter</span>
+						<Button type="button" size="sm" variant="secondary" onClick={() => setPromptOpen(false)}>Cancel</Button>
+						<Button type="button" size="sm" disabled={!prompt.trim()} onClick={() => void runAssistant()}>Generate</Button>
+					</div>
+				</Modal>
+			)}
 		</div>
 	);
 }

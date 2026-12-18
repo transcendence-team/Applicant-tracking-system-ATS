@@ -9,8 +9,8 @@ import {
 	type ReactNode,
 } from "react";
 import { io, type Socket } from "socket.io-client";
-import { apiFetch, getToken } from "@/utils/api";
-import { refreshAccessToken } from "@/utils/auth";
+import { apiFetch } from "@/utils/api";
+import { getToken, refreshAccessToken } from "@/utils/auth";
 import { useAuth } from "@/hooks/useAuth";
 
 export type JobStatus = "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED";
@@ -30,7 +30,7 @@ export type NotificationType =
 	| "RESUME_DELETED"
 	| "APPLICATION_WITHDRAWN";
 
-export type JobEventPayload = {
+type JobEventPayload = {
 	jobId: number;
 	title?: string;
 	status?: JobStatus;
@@ -38,7 +38,7 @@ export type JobEventPayload = {
 	updatedAt: string;
 };
 
-export type ApplicationEventPayload = {
+type ApplicationEventPayload = {
 	applicationId: number;
 	jobId: number;
 	userId: string;
@@ -48,7 +48,14 @@ export type ApplicationEventPayload = {
 	timestamp: string;
 };
 
-export type ApplicationMovedPayload = {
+type ApplicationDeletedPayload = {
+	applicationId: number;
+	jobId: number;
+	userId: string;
+	deletedAt: string;
+};
+
+type ApplicationMovedPayload = {
 	applicationId: number;
 	jobId: number;
 	userId: string;
@@ -73,7 +80,7 @@ export type AiAnalysisEventPayload = {
 	timestamp: string;
 };
 
-export type NotificationPayload = {
+type NotificationPayload = {
 	id: number;
 	userId: string;
 	applicationId: number | null;
@@ -84,31 +91,32 @@ export type NotificationPayload = {
 	createdAt: string;
 };
 
-export type NotificationReadPayload = {
+type NotificationReadPayload = {
 	notificationId?: number;
 	all?: boolean;
 	readAt: string;
 };
 
-export type NotificationDeletedPayload = {
+type NotificationDeletedPayload = {
 	notificationId?: number;
 	allRead?: boolean;
 	deletedAt: string;
 };
 
-export type SubscribeAck = {
+type SubscribeAck = {
 	ok: boolean;
 	room?: string;
 	error?: "FORBIDDEN" | "VALIDATION_FAILED";
 	message?: string;
 };
 
-export interface ServerToClientEvents {
+interface ServerToClientEvents {
 	"job:created": (payload: JobEventPayload) => void;
 	"job:updated": (payload: JobEventPayload) => void;
 	"job:deleted": (payload: JobEventPayload) => void;
 	"application:created": (payload: ApplicationEventPayload) => void;
 	"application:moved": (payload: ApplicationMovedPayload) => void;
+	"application:deleted": (payload: ApplicationDeletedPayload) => void;
 	"application:withdrawn": (payload: ApplicationEventPayload) => void;
 	"ai:analysis_started": (payload: AiAnalysisEventPayload) => void;
 	"ai:analysis_ready": (payload: AiAnalysisEventPayload) => void;
@@ -118,7 +126,7 @@ export interface ServerToClientEvents {
 	"notification:deleted": (payload: NotificationDeletedPayload) => void;
 }
 
-export interface ClientToServerEvents {
+interface ClientToServerEvents {
 	"job:subscribe": (jobId: number, callback?: (ack: SubscribeAck) => void) => void;
 	"job:unsubscribe": (jobId: number, callback?: (ack: SubscribeAck) => void) => void;
 }
@@ -135,7 +143,6 @@ type SocketContextValue = {
 	connected: boolean;
 	unreadCount: number;
 	setUnreadCount: (updater: number | ((prev: number) => number)) => void;
-	refreshUnreadCount: () => Promise<void>;
 	onSocketEvent: <E extends keyof ServerToClientEvents>(
 		event: E,
 		handler: ServerToClientEvents[E]
@@ -207,7 +214,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 		if (!userId) return;
 		let cancelled = false;
 		let socket: AtsClientSocket | null = null;
-		let refreshingAuth = false;
+		let authRetryUsed = false;
 		let hasConnectedOnce = false;
 
 		const connect = async () => {
@@ -235,6 +242,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 			};
 
 			socket.on("connect", () => {
+				authRetryUsed = false;
 				setConnected(true);
 				for (const jobId of activeJobRoomsRef.current) {
 					socket?.emit("job:subscribe", jobId);
@@ -251,18 +259,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
 			socket.on("connect_error", (err) => {
 				setConnected(false);
-				if (err?.message === "UNAUTHORIZED" && !refreshingAuth) {
-					refreshingAuth = true;
-					void refreshAccessToken()
-						.then((fresh) => {
-							if (!fresh || cancelled) {
-								socket?.disconnect();
-							}
-						})
-						.finally(() => {
-							refreshingAuth = false;
-						});
-				}
+				if (cancelled || err.message !== "UNAUTHORIZED" || authRetryUsed) return;
+				// A rejected handshake does not automatically reconnect. Retry once per connection.
+				authRetryUsed = true;
+				void refreshAccessToken().then((fresh) => {
+					if (cancelled) return;
+					if (fresh) socket?.connect();
+					else socket?.disconnect();
+				});
 			});
 
 			const forwardedEvents: (keyof ServerToClientEvents)[] = [
@@ -272,6 +276,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 				"application:created",
 				"application:moved",
 				"application:withdrawn",
+				"application:deleted",
 				"ai:analysis_started",
 				"ai:analysis_ready",
 				"ai:analysis_failed",
@@ -369,7 +374,6 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 				connected,
 				unreadCount,
 				setUnreadCount,
-				refreshUnreadCount,
 				onSocketEvent,
 				subscribeJob,
 				unsubscribeJob,
@@ -381,10 +385,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 					{toasts.map((toast) => (
 						<div
 							key={toast.id}
-							className="pointer-events-auto rounded-[16px] bg-[#1A1A1A] text-white px-4 py-3 shadow-lg border border-white/10 flex items-start justify-between gap-3"
+							className="pointer-events-auto rounded-[16px] bg-primary-dark text-white px-4 py-3 shadow-lg border border-white/10 flex items-start justify-between gap-3"
 						>
 							<div className="min-w-0">
-								<p className="text-xs font-semibold uppercase tracking-wide text-emerald-400">
+								<p className="text-xs font-semibold uppercase tracking-wide text-primary-light">
 									Live update
 								</p>
 								<p className="text-sm font-semibold truncate">{toast.title}</p>
@@ -395,7 +399,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 							<button
 								type="button"
 								onClick={() => dismissToast(toast.id)}
-								className="text-xs text-white/60 hover:text-white cursor-pointer"
+								className="text-xs text-primary-light/80 hover:text-primary-light cursor-pointer"
 								aria-label="Dismiss notification"
 							>
 								✕

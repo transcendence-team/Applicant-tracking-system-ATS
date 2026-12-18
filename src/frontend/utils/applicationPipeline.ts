@@ -14,7 +14,7 @@ export type ApplicationStatusItem = {
 	isTerminal: boolean;
 };
 
-export type AiSkillMatchItem = {
+type AiSkillMatchItem = {
 	id?: number;
 	skillId: number;
 	matchType: SkillMatchType;
@@ -59,7 +59,7 @@ export type ApplicationItem = {
 	aiAnalyses?: AiAnalysisItem[];
 };
 
-export type ApplicationHistoryItem = {
+type ApplicationHistoryItem = {
 	id: number;
 	fromStatusId: number | null;
 	toStatusId: number;
@@ -72,7 +72,7 @@ export type ApplicationDetail = ApplicationItem & {
 	history: ApplicationHistoryItem[];
 };
 
-export type ApplicationsPageResponse = {
+type ApplicationsPageResponse = {
 	items: ApplicationItem[];
 	total: number;
 	page: number;
@@ -160,29 +160,6 @@ export async function fetchStatuses(): Promise<ApplicationStatusItem[]> {
 	return apiFetch<ApplicationStatusItem[]>("/api/ats/statuses");
 }
 
-export async function fetchAllApplications(params?: {
-	jobId?: number;
-	statusId?: number;
-}): Promise<ApplicationItem[]> {
-	const all: ApplicationItem[] = [];
-	let page = 1;
-
-	while (true) {
-		const qs = new URLSearchParams({ page: String(page), limit: "100" });
-		if (params?.jobId) qs.set("jobId", String(params.jobId));
-		if (params?.statusId) qs.set("statusId", String(params.statusId));
-
-		const data = await apiFetch<ApplicationsPageResponse>(
-			`/api/ats/applications?${qs.toString()}`
-		);
-		all.push(...data.items);
-		if (data.items.length === 0 || all.length >= data.total) break;
-		page++;
-	}
-
-	return all;
-}
-
 export async function fetchApplicationById(id: number): Promise<ApplicationDetail> {
 	return apiFetch<ApplicationDetail>(`/api/ats/applications/${id}`);
 }
@@ -195,25 +172,4 @@ export async function moveApplicationStatus(
 		method: "PATCH",
 		body: JSON.stringify(input),
 	});
-}
-
-export function statusBadgeStyle(statusName: string): string {
-	switch (statusName) {
-		case "Applied":
-			return "bg-blue-100 text-blue-800 border-blue-200";
-		case "Screening":
-			return "bg-indigo-100 text-indigo-800 border-indigo-200";
-		case "Interview":
-			return "bg-amber-100 text-amber-800 border-amber-200";
-		case "Offer":
-			return "bg-purple-100 text-purple-800 border-purple-200";
-		case "Hired":
-			return "bg-emerald-100 text-emerald-800 border-emerald-200";
-		case "Rejected":
-			return "bg-red-100 text-red-800 border-red-200";
-		case "Withdrawn":
-			return "bg-neutral-200 text-neutral-700 border-neutral-300";
-		default:
-			return "bg-neutral-100 text-neutral-800 border-neutral-200";
-	}
 }
