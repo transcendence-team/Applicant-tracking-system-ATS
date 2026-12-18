@@ -48,9 +48,120 @@ function parsePage(raw: string | null): number {
 	return Math.max(1, Number.parseInt(raw, 10));
 }
 
-function serializedValues(value: unknown): string {
-	if (value === null || value === undefined) return "—";
-	return JSON.stringify(value, null, 2);
+const ACRONYMS = new Set(["id", "gdpr", "ai", "url", "pdf"]);
+const ISO_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function formatFieldLabel(key: string): string {
+	const words = key
+		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+		.replace(/[_-]+/g, " ")
+		.trim()
+		.split(/\s+/);
+	return words
+		.map((word, index) => {
+			const lower = word.toLowerCase();
+			if (ACRONYMS.has(lower)) return lower.toUpperCase();
+			return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+		})
+		.join(" ");
+}
+
+function formatFieldValue(value: unknown): string {
+	if (value === null || value === undefined || value === "") return "—";
+	if (typeof value === "boolean") return value ? "Yes" : "No";
+	if (typeof value === "number") return value.toLocaleString();
+	if (typeof value === "string") {
+		if (ISO_TIMESTAMP_REGEX.test(value)) {
+			const parsed = new Date(value);
+			if (!Number.isNaN(parsed.getTime())) return parsed.toLocaleString();
+		}
+		return value;
+	}
+	if (Array.isArray(value)) {
+		return value.length === 0 ? "—" : value.map(formatFieldValue).join(", ");
+	}
+	if (isRecord(value)) {
+		const entries = Object.entries(value);
+		if (entries.length === 0) return "—";
+		return entries
+			.map(([k, v]) => `${formatFieldLabel(k)}: ${formatFieldValue(v)}`)
+			.join(" · ");
+	}
+	return String(value);
+}
+
+function AuditChanges({ oldValues, newValues }: { oldValues: unknown; newValues: unknown }) {
+	const hasOld = oldValues !== null && oldValues !== undefined;
+	const hasNew = newValues !== null && newValues !== undefined;
+
+	if (!hasOld && !hasNew) {
+		return <span className="text-xs text-primary-dark/50">—</span>;
+	}
+
+	return (
+		<details>
+			<summary className="cursor-pointer text-xs font-semibold text-primary">View changes</summary>
+			<div className="mt-2 max-h-56 overflow-auto rounded-xl border border-primary/15 bg-white p-2.5 text-xs">
+				{isRecord(oldValues) && isRecord(newValues) ? (
+					<dl className="space-y-1.5">
+						{[...new Set([...Object.keys(oldValues), ...Object.keys(newValues)])].map((key) => {
+							const before = formatFieldValue(oldValues[key]);
+							const after = formatFieldValue(newValues[key]);
+							const changed = before !== after;
+							return (
+								<div key={key} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+									<dt className="font-semibold text-primary-dark/70">{formatFieldLabel(key)}:</dt>
+									<dd className="min-w-0 wrap-anywhere">
+										{changed ? (
+											<>
+												<span className="text-red-600/80 line-through">{before}</span>
+												<span className="mx-1 text-primary-dark/50">→</span>
+												<span className="font-medium text-emerald-700">{after}</span>
+											</>
+										) : (
+											<span className="text-primary-dark">{after}</span>
+										)}
+									</dd>
+								</div>
+							);
+						})}
+					</dl>
+				) : hasOld && hasNew ? (
+					<p className="wrap-anywhere">
+						<span className="text-red-600/80 line-through">{formatFieldValue(oldValues)}</span>
+						<span className="mx-1 text-primary-dark/50">→</span>
+						<span className="font-medium text-emerald-700">{formatFieldValue(newValues)}</span>
+					</p>
+				) : (
+					<div className="space-y-1.5">
+						<p className="text-[11px] font-semibold uppercase tracking-wide text-primary-dark/60">
+							{hasNew ? "Created" : "Removed"}
+						</p>
+						{(() => {
+							const snapshot = hasNew ? newValues : oldValues;
+							const entries = isRecord(snapshot) ? Object.entries(snapshot) : null;
+							return entries && entries.length > 0 ? (
+								<dl className="space-y-1">
+									{entries.map(([key, value]) => (
+										<div key={key} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+											<dt className="font-semibold text-primary-dark/70">{formatFieldLabel(key)}:</dt>
+											<dd className="min-w-0 wrap-anywhere text-primary-dark">{formatFieldValue(value)}</dd>
+										</div>
+									))}
+								</dl>
+							) : (
+								<p className="wrap-anywhere text-primary-dark">{formatFieldValue(snapshot)}</p>
+							);
+						})()}
+					</div>
+				)}
+			</div>
+		</details>
+	);
 }
 
 export default function AuditLogsView() {
@@ -301,19 +412,7 @@ export default function AuditLogsView() {
 										{log.userId ?? "System"}
 									</td>
 									<td>
-										<details>
-											<summary className="cursor-pointer text-xs font-semibold text-primary">View changes</summary>
-											<div className="mt-2 grid gap-2 text-xs @lg:@max-4xl:grid-cols-2">
-												{(["Before", "After"] as const).map((label) => (
-													<div key={label} className="min-w-0">
-														<p className="mb-1 font-semibold">{label}</p>
-														<pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg bg-primary-light p-2">
-															{serializedValues(label === "Before" ? log.oldValues : log.newValues)}
-														</pre>
-													</div>
-												))}
-											</div>
-										</details>
+										<AuditChanges oldValues={log.oldValues} newValues={log.newValues} />
 									</td>
 								</tr>
 							))}
