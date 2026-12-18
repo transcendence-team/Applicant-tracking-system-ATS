@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import BottomSheet from "./BottomSheet";
+import Modal from "./Modal";
 
 const mobileQuery = "(width < 48rem)";
 
@@ -74,7 +74,8 @@ export default function FilterBar({
 				{actions}
 			</div>
 			{mobile ? (
-				<BottomSheet
+				<Modal
+					variant="sheet"
 					id={panelId}
 					title={label}
 					open={expanded}
@@ -91,7 +92,7 @@ export default function FilterBar({
 					}
 				>
 					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>
-				</BottomSheet>
+				</Modal>
 			) : (
 				<div
 					id={panelId}

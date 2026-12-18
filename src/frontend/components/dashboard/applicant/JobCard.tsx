@@ -1,5 +1,6 @@
-import Tag from "@/components/ui/Tag";
-import { formatEmploymentType, workArrangementLabels, formatSalary, type Job } from "@/utils/jobs";
+import Button from "@/components/ui/Button";
+import JobTags from "@/components/dashboard/JobTags";
+import { formatSalary, type Job } from "@/utils/jobs";
 
 type JobCardProps = {
 	job: Job;
@@ -20,21 +21,13 @@ export default function JobCard({ job, selected, onSelect }: JobCardProps) {
 				</p>
 			</div>
 
-			{(job.employmentType || job.workArrangement) && (
-				<div className="flex flex-wrap gap-2">
-					{job.employmentType && <Tag>{formatEmploymentType(job.employmentType)}</Tag>}
-					{job.workArrangement && <Tag>{workArrangementLabels[job.workArrangement]}</Tag>}
-				</div>
-			)}
+			<JobTags job={job} />
 
 			<div className="mt-auto flex items-center justify-between gap-2">
 				<span className="text-xs font-light">{formatSalary(job.salaryMin, job.salaryMax)}</span>
-				<button
-					onClick={() => onSelect(job)}
-					className="px-4 py-1 rounded-[10px] primary-action text-xs font-medium cursor-pointer"
-				>
+				<Button type="button" size="xs" onClick={() => onSelect(job)}>
 					view more
-				</button>
+				</Button>
 			</div>
 		</div>
 	);

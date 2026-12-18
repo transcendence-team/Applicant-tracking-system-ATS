@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react";
-import Image from "next/image";
+import Avatar from "@/components/ui/Avatar";
 import { authFetch } from "@/utils/auth";
 import { useCurrentUser, getInitials } from "@/utils/UserContext";
 import { useAvatar } from "@/hooks/useAvatar";
@@ -54,11 +54,7 @@ export default function TopBar() {
 						</button>
 					)
 				)}
-				<div className="size-8 shrink-0 sm:size-10 rounded-full bg-primary text-white text-sm flex items-center justify-center font-semibold overflow-hidden">
-					{avatarUrl
-						? <Image src={avatarUrl} alt="" width={40} height={40} unoptimized className="w-full h-full object-cover" />
-						: initials}
-				</div>
+				<Avatar src={avatarUrl} initials={initials} />
 			</div>
 		</header>
 	);

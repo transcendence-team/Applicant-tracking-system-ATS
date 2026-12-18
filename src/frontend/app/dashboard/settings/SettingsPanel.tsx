@@ -1,26 +1,14 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError, apiFetch, type UserProfile } from "@/utils/api";
-
-const inputClass =
-	"h-11 w-full rounded-[12px] border border-primary/25 bg-white px-4 text-sm outline-none transition-colors focus:border-primary disabled:opacity-60";
-
-type Feedback = { kind: "success" | "error"; message: string };
-
-function FeedbackMessage({ feedback }: { feedback: Feedback | null }) {
-	if (!feedback) return null;
-	return (
-		<p
-			role={feedback.kind === "error" ? "alert" : "status"}
-			className={`text-sm ${feedback.kind === "success" ? "text-emerald-700" : "text-red-600"}`}
-		>
-			{feedback.message}
-		</p>
-	);
-}
+import Button from "@/components/ui/Button";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage";
+import Input from "@/components/ui/Input";
+import SectionCard from "@/components/ui/SectionCard";
 
 export default function SettingsPanel() {
 	const { user, setUser, logout } = useAuth();
@@ -39,15 +27,6 @@ export default function SettingsPanel() {
 	const [deletePassword, setDeletePassword] = useState("");
 	const [deleteBusy, setDeleteBusy] = useState(false);
 	const [deleteError, setDeleteError] = useState("");
-
-	useEffect(() => {
-		if (!deleteOpen) return;
-		function handleKeyDown(event: KeyboardEvent) {
-			if (event.key === "Escape" && !deleteBusy) setDeleteOpen(false);
-		}
-		document.addEventListener("keydown", handleKeyDown);
-		return () => document.removeEventListener("keydown", handleKeyDown);
-	}, [deleteBusy, deleteOpen]);
 
 	async function changeEmail(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -109,8 +88,7 @@ export default function SettingsPanel() {
 		}
 	}
 
-	async function deleteAccount(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
+	async function deleteAccount() {
 		setDeleteBusy(true);
 		setDeleteError("");
 		try {
@@ -132,71 +110,65 @@ export default function SettingsPanel() {
 				subtitle="Manage your sign-in email, password, and account."
 			/>
 
-			<section className="space-y-4 rounded-[20px] border border-primary/20 bg-white p-6">
-				<div>
-					<h2 className="text-lg font-bold text-primary-dark">Email address</h2>
-					<p className="text-sm text-primary-dark/70">
-						Current email: <span className="font-semibold text-primary-dark">{user?.email ?? "Loading..."}</span>
-					</p>
-				</div>
+			<SectionCard
+				title="Email address"
+				description={<>Current email: <span className="font-semibold text-primary-dark">{user?.email ?? "Loading..."}</span></>}
+			>
 				<form onSubmit={changeEmail} className="space-y-4">
 					<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-						<input
-							aria-label="New email address"
+						<Input
+							compact
+							label="New email address"
 							type="email"
 							autoComplete="email"
 							required
 							value={newEmail}
 							onChange={(event) => setNewEmail(event.target.value)}
 							placeholder="New email address"
-							className={inputClass}
 							disabled={emailBusy}
 						/>
-						<input
-							aria-label="Current password"
+						<Input
+							compact
+							label="Current password"
 							type="password"
 							autoComplete="current-password"
 							required
 							value={emailPassword}
 							onChange={(event) => setEmailPassword(event.target.value)}
 							placeholder="Confirm with current password"
-							className={inputClass}
 							disabled={emailBusy}
 						/>
 					</div>
-					<FeedbackMessage feedback={emailFeedback} />
+					<FeedbackMessage kind={emailFeedback?.kind}>{emailFeedback?.message}</FeedbackMessage>
 					<div className="flex justify-end">
-						<button
+						<Button
+							size="sm"
 							type="submit"
 							disabled={emailBusy || !user}
-							className="h-10 cursor-pointer rounded-[12px] primary-action px-5 text-sm font-semibold"
 						>
 							{emailBusy ? "Updating..." : "Update email"}
-						</button>
+						</Button>
 					</div>
 				</form>
-			</section>
+			</SectionCard>
 
-			<section className="space-y-4 rounded-[20px] border border-primary/20 bg-white p-6">
-				<div>
-					<h2 className="text-lg font-bold text-primary-dark">Change password</h2>
-					<p className="text-sm text-primary-dark/70">Choose a new password of at least 6 characters.</p>
-				</div>
+			<SectionCard title="Change password" description="Choose a new password of at least 6 characters.">
 				<form onSubmit={changePassword} className="space-y-4">
 					<div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-						<input
-							aria-label="Current password"
+						<Input
+							compact
+							label="Current password"
 							type="password"
 							autoComplete="current-password"
 							required
 							value={currentPassword}
 							onChange={(event) => setCurrentPassword(event.target.value)}
 							placeholder="Current password"
-							className={inputClass}
 							disabled={passwordBusy}
 						/>
-						<input
-							aria-label="New password"
+						<Input
+							compact
+							label="New password"
 							type="password"
 							autoComplete="new-password"
 							minLength={6}
@@ -204,11 +176,11 @@ export default function SettingsPanel() {
 							value={newPassword}
 							onChange={(event) => setNewPassword(event.target.value)}
 							placeholder="New password"
-							className={inputClass}
 							disabled={passwordBusy}
 						/>
-						<input
-							aria-label="Confirm new password"
+						<Input
+							compact
+							label="Confirm new password"
 							type="password"
 							autoComplete="new-password"
 							minLength={6}
@@ -216,99 +188,66 @@ export default function SettingsPanel() {
 							value={confirmPassword}
 							onChange={(event) => setConfirmPassword(event.target.value)}
 							placeholder="Confirm new password"
-							className={inputClass}
 							disabled={passwordBusy}
 						/>
 					</div>
-					<FeedbackMessage feedback={passwordFeedback} />
+					<FeedbackMessage kind={passwordFeedback?.kind}>{passwordFeedback?.message}</FeedbackMessage>
 					<div className="flex justify-end">
-						<button
+						<Button
+							size="sm"
 							type="submit"
 							disabled={passwordBusy}
-							className="h-10 cursor-pointer rounded-[12px] primary-action px-5 text-sm font-semibold"
 						>
 							{passwordBusy ? "Saving..." : "Change password"}
-						</button>
+						</Button>
 					</div>
 				</form>
-			</section>
+			</SectionCard>
 
-			<section className="space-y-3 rounded-[20px] border border-red-200 bg-red-50/50 p-6">
-				<h2 className="text-lg font-bold text-red-700">Delete account</h2>
+			<SectionCard title="Delete account" danger>
 				<div className="flex flex-wrap items-center justify-between gap-4">
 					<p className="max-w-xl text-sm text-red-900/70">
 						Permanently delete your account from the authentication service. This action cannot be undone.
 					</p>
-					<button
+					<Button
+						size="sm"
+						variant="danger"
 						type="button"
 						onClick={() => {
 							setDeletePassword("");
 							setDeleteError("");
 							setDeleteOpen(true);
 						}}
-						className="h-10 cursor-pointer rounded-[12px] bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700"
 					>
 						Delete my account
-					</button>
+					</Button>
 				</div>
-			</section>
+			</SectionCard>
 
 			{deleteOpen && (
-				<div
-					role="presentation"
-					onMouseDown={(event) => {
-						if (event.target === event.currentTarget && !deleteBusy) setDeleteOpen(false);
-					}}
-					className="fixed inset-0 z-50 flex items-center justify-center bg-primary-dark/40 p-4 backdrop-blur-sm"
+				<ConfirmDialog
+					title="Confirm account deletion"
+					description={<>Enter your current password to permanently delete <span className="font-semibold">{user?.email}</span>.</>}
+					confirmLabel="Permanently delete"
+					busyLabel="Deleting..."
+					busy={deleteBusy}
+					error={deleteError}
+					onClose={() => setDeleteOpen(false)}
+					onConfirm={deleteAccount}
 				>
-					<section
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="delete-account-title"
-						className="w-full max-w-md space-y-4 rounded-[24px] bg-white p-6"
-					>
-						<div>
-							<h2 id="delete-account-title" className="text-xl font-bold text-primary-dark">
-								Confirm account deletion
-							</h2>
-							<p className="mt-2 text-sm text-primary-dark/70">
-								Enter your current password to permanently delete <span className="font-semibold">{user?.email}</span>.
-							</p>
-						</div>
-						<form onSubmit={deleteAccount} className="space-y-4">
-							<input
-								aria-label="Current password"
-								type="password"
-								autoComplete="current-password"
-								required
-								autoFocus
-								value={deletePassword}
-								onChange={(event) => setDeletePassword(event.target.value)}
-								placeholder="Current password"
-								className={inputClass}
-								disabled={deleteBusy}
-							/>
-							{deleteError && <p role="alert" className="text-sm text-red-600">{deleteError}</p>}
-							<div className="flex justify-end gap-3">
-								<button
-									type="button"
-									onClick={() => setDeleteOpen(false)}
-									disabled={deleteBusy}
-									className="h-10 cursor-pointer rounded-[12px] secondary-action px-4 text-sm font-medium"
-								>
-									Cancel
-								</button>
-								<button
-									type="submit"
-									disabled={deleteBusy}
-									className="h-10 cursor-pointer rounded-[12px] bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-								>
-									{deleteBusy ? "Deleting..." : "Permanently delete"}
-								</button>
-							</div>
-						</form>
-					</section>
-				</div>
+					<Input
+						compact
+						label="Current password"
+						type="password"
+						autoComplete="current-password"
+						required
+						autoFocus
+						value={deletePassword}
+						onChange={(event) => setDeletePassword(event.target.value)}
+						placeholder="Current password"
+						disabled={deleteBusy}
+					/>
+				</ConfirmDialog>
 			)}
 		</div>
 	);

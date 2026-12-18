@@ -8,6 +8,8 @@ import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import JobFilterBar from "@/components/dashboard/JobFilterBar";
 import JobGrid from "@/components/dashboard/applicant/JobGrid";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import Pagination from "@/components/ui/Pagination";
 
 const PAGE_LIMIT = 12;
@@ -138,11 +140,11 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 			<JobFilterBar view="browse" />
 			<div className="flex-1 min-h-0 overflow-y-auto">
 				{loading ? (
-					<p className="text-primary-dark/75">Loading jobs...</p>
+					<FeedbackMessage kind="info">Loading jobs...</FeedbackMessage>
 				) : error ? (
-					<p className="text-red-600">{error}</p>
+					<FeedbackMessage>{error}</FeedbackMessage>
 				) : jobs.length === 0 ? (
-					<p className="text-primary-dark/75">No jobs found.</p>
+					<EmptyState title="No jobs found." />
 				) : (
 					<JobGrid jobs={jobs} />
 				)}

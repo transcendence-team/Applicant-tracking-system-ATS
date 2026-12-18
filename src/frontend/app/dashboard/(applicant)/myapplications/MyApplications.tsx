@@ -5,6 +5,9 @@ import { getApplications, withdrawApplication, type Application } from "@/utils/
 import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import AppRow from "@/components/dashboard/applicant/AppRow";
+import { buttonStyles } from "@/components/ui/Button";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import FilterTabs from "@/components/ui/FilterTabs";
 import Link from "next/link";
 
@@ -103,7 +106,7 @@ export default function MyApplicationsPage({
 				/>
 			</div>
 
-			{error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+			<FeedbackMessage className="mb-4">{error}</FeedbackMessage>
 
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-2">
 				{filteredApplications.length > 0 ? (
@@ -121,20 +124,17 @@ export default function MyApplicationsPage({
 						</div>
 					))
 				) : (
-					<div className="flex flex-col items-center justify-center py-16 text-center">
-						<h2 className="text-xl font-semibold text-primary-dark">No applications found</h2>
-
-						<p className="mt-2 text-sm text-primary-dark/70">
-							You don&apos;t have any applications in this category yet.
-						</p>
-
+					<EmptyState
+						title="No applications found"
+						description="You don't have any applications in this category yet."
+					>
 						<Link
-							className="mt-5 rounded-xl primary-action px-5 py-3 text-sm font-medium"
+							className={`mt-5 ${buttonStyles("primary", "md")}`}
 							href="/dashboard"
 						>
 							Browse jobs
 						</Link>
-					</div>
+					</EmptyState>
 				)}
 			</div>
 		</div>
