@@ -78,10 +78,14 @@ export default function JobFilterBar({ view, children, actions }: JobFilterBarPr
 	const kanban = view === "kanban";
 	const sorts = kanban ? applicationSort : jobSort;
 	const dateLabel = kanban ? "Applications" : "Posted";
+	const rawPosted = params.get("posted") ?? "";
+	const postedValue = POSTED_DATE_PRESETS.some((preset) => preset.value === rawPosted)
+		? rawPosted
+		: "";
 	const keys = ["location", "employmentType", "workArrangement", "salaryMin", "salaryMax", "dateFrom", "dateTo"];
-	if (view === "browse") keys.push("posted");
 	if (kanban) keys.push("candidate", "jobId", "recommendation", "statusId");
 	const activeCount = keys.filter((key) => params.get(key)).length
+		+ Number(view === "browse" && Boolean(postedValue))
 		+ Number((params.get("sortBy") ?? sorts[0].value) !== sorts[0].value)
 		+ Number((params.get("order") ?? "desc") !== "desc");
 
@@ -119,7 +123,13 @@ export default function JobFilterBar({ view, children, actions }: JobFilterBarPr
 			<SalaryField name="salaryMax" value={params.get("salaryMax") ?? ""} />
 			{view === "browse" ? (
 				<FilterField label="Posted date">
-					<Select options={POSTED_DATE_PRESETS} placeholder="Posted any time" {...field("posted")} />
+					<Select
+						options={POSTED_DATE_PRESETS}
+						placeholder="Posted any time"
+						value={postedValue}
+						onChange={(event) => setJobFilter("posted", event.target.value)}
+						className={filterControl}
+					/>
 				</FilterField>
 			) : (
 				<>
