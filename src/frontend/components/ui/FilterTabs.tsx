@@ -2,7 +2,7 @@
 
 type FilterTabsProps<T extends string> = {
 	label: string;
-	options: readonly { value: T; label: string }[];
+	options: readonly { value: T; label: React.ReactNode }[];
 	value: T;
 	onChange: (value: T) => void;
 	balanceRows?: boolean;

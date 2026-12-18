@@ -135,7 +135,7 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 		<div className="h-full flex flex-col text-primary-dark">
 			<PageHeader
 				title="Browse jobs"
-				subtitle={error ? "" : `${total} available`}
+				subtitle={error ? "" : `Available: ${total}`}
 			/>
 			<JobFilterBar view="browse" />
 			<div className="flex-1 min-h-0 overflow-y-auto">

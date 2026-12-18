@@ -101,7 +101,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 				)}
 				{item.label}
 				{count > 0 && (
-					<span className="min-w-5 h-5 px-1 rounded-full bg-primary-light text-primary text-xs font-bold flex items-center justify-center">
+					<span className="min-w-5 h-5 px-1 rounded-full bg-primary-light text-primary-dark text-xs font-bold flex items-center justify-center">
 						{count > 9 ? "+9" : count}
 					</span>
 				)}

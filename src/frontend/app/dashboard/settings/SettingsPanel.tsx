@@ -105,10 +105,7 @@ export default function SettingsPanel() {
 
 	return (
 		<div className="max-w-3xl space-y-6">
-			<PageHeader
-				title="Account settings"
-				subtitle="Manage your sign-in email, password, and account."
-			/>
+			<PageHeader title="Account settings"/>
 
 			<SectionCard
 				title="Email address"

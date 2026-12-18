@@ -207,14 +207,7 @@ export default function NotificationsCenter() {
 
 	return (
 		<div className="@container flex h-full flex-col">
-			<PageHeader
-				title="Notifications"
-				subtitle={
-					unreadCount > 0
-						? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
-						: "All caught up"
-				}
-			/>
+			<PageHeader title="Notifications"/>
 
 			<div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-1.5 @xl:mb-5">
 				<FilterTabs<FilterMode>
