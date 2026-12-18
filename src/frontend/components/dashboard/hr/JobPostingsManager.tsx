@@ -8,7 +8,7 @@ import FilterTabs from "@/components/ui/FilterTabs";
 import Input from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
-import Tag from "@/components/ui/Tag";
+import Badge, { type BadgeTone } from "@/components/ui/Badge";
 import Textarea from "@/components/ui/Textarea";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -32,7 +32,6 @@ import {
 	getJobSkills,
 	getSkills,
 	JOB_STATUSES,
-	jobStatusBadgeStyle,
 	removeJobSkill,
 	updateJob,
 	workArrangementLabels,
@@ -59,6 +58,13 @@ const JOB_QUERY_KEYS = [
 	"sortBy",
 	"order",
 ] as const;
+
+const jobTones: Record<JobStatus, BadgeTone> = {
+	DRAFT: "warning",
+	OPEN: "success",
+	CLOSED: "neutral",
+	ARCHIVED: "neutral",
+};
 
 type StatusFilter = "ALL" | JobStatus;
 const statusOptions = JOB_STATUSES.map((value) => ({ value, label: value }));
@@ -691,7 +697,7 @@ function ManageJobsPage() {
 												<h2 className="text-lg font-bold text-primary-dark">
 													{job.title}
 												</h2>
-												<Tag variant="badge" className={jobStatusBadgeStyle(job.status)}>{job.status ?? "OPEN"}</Tag>
+												<Badge tone={jobTones[job.status ?? "OPEN"]}>{job.status ?? "OPEN"}</Badge>
 											</div>
 											<p className="text-xs text-primary-dark/65 mt-1">
 												{[
@@ -834,14 +840,7 @@ function ManageJobsPage() {
 							) : (
 								<div className="flex flex-wrap gap-2">
 									{jobSkills.map((item) => (
-										<span
-											key={item.skillId}
-											className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
-												item.isRequired
-													? "bg-primary text-white border-primary"
-													: "bg-white text-primary-dark border-primary/25"
-											}`}
-										>
+										<Badge key={item.skillId} tone={item.isRequired ? "primary" : "outline"}>
 											<span className="min-w-0 [overflow-wrap:anywhere]">{item.skill.name}</span>
 											<span className="opacity-70 text-[10px]">
 												{item.isRequired ? "Req" : "Pref"}
@@ -855,7 +854,7 @@ function ManageJobsPage() {
 											>
 												✕
 											</button>
-										</span>
+										</Badge>
 									))}
 								</div>
 							)}

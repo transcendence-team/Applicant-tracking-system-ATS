@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react";
+import Badge from "@/components/ui/Badge";
 import Avatar from "@/components/ui/Avatar";
 import { authFetch } from "@/utils/auth";
 import { useCurrentUser, getInitials } from "@/utils/UserContext";
@@ -36,9 +37,7 @@ export default function TopBar() {
 				{user?.email && <span className="hidden sm:block max-w-60 truncate text-sm text-primary-dark" title={user.email}>{user.email}</span>}
 				{user && user.emailVerified === false && (
 					verifyStatus === "sent" ? (
-						<span className="text-xs font-medium text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
-							Verification sent
-						</span>
+						<Badge tone="success">Verification sent</Badge>
 					) : (
 						<button
 							type="button"

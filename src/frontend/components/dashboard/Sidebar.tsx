@@ -1,17 +1,17 @@
 "use client"
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { CountBadge } from "@/components/ui/Badge";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from "@/hooks/useSocket";
-import { logout } from "@/utils/auth";
 import type { UserRole } from "@/utils/roles";
-import { useCurrentUser } from "@/utils/UserContext";
 import LegalLinks from "../legal/LegalLinks";
 
 type MenuItem = {
 	label: string;
 	href: string;
-	count?: number;
 };
 
 const menuItem = "relative flex min-h-11 items-center gap-2 transition-colors";
@@ -48,9 +48,9 @@ const adminMenu: MenuItem[] = [
 ];
 
 export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
-	const router = useRouter();
 	const path = usePathname();
-	const { user } = useCurrentUser();
+	const { user, logout } = useAuth();
+	const [logoutState, setLogoutState] = useState<"closed" | "confirm" | "busy">("closed");
 	const { unreadCount } = useSocket();
 	const role = user?.role ?? initialRole ?? "ROLE_APPLICANT";
 	const drawer = useRef<HTMLDialogElement>(null);
@@ -67,10 +67,10 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 
 	useEffect(closeDrawer, [path]);
 
-	async function HandleLogout() {
+	async function handleLogout() {
+		setLogoutState("busy");
 		await logout();
-		router.push("/login");
-		router.refresh();
+		setLogoutState("closed");
 	}
 
 	const primaryMenu =
@@ -86,7 +86,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 			item.href === "/dashboard"
 				? path === "/dashboard" || (role === "ROLE_HR" && path === "/dashboard/jobs")
 				: path === item.href || path.startsWith(`${item.href}/`);
-		const count = item.href === "/dashboard/notifications" ? unreadCount : (item.count ?? 0);
+		const count = item.href === "/dashboard/notifications" ? unreadCount : 0;
 
 		return (
 			<Link
@@ -100,11 +100,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 					<span aria-hidden="true" className="absolute -left-6 h-7 w-1.5 rounded-r-full bg-white" />
 				)}
 				{item.label}
-				{count > 0 && (
-					<span className="min-w-5 h-5 px-1 rounded-full bg-primary-light text-primary-dark text-xs font-bold flex items-center justify-center">
-						{count > 9 ? "+9" : count}
-					</span>
-				)}
+				{count > 0 && <CountBadge count={count} max={9} />}
 			</Link>
 		);
 	}
@@ -127,7 +123,12 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 			</nav>
 			<div className="mt-auto flex flex-col gap-1 pt-4">
 				{renderMenuItem({ label: "Settings", href: "/dashboard/settings" })}
-				<button className={`${menuItem} ${inactiveItem} cursor-pointer`} onClick={HandleLogout}>
+				<button
+					type="button"
+					aria-haspopup="dialog"
+					className={`${menuItem} text-white cursor-pointer`}
+					onClick={() => setLogoutState("confirm")}
+				>
 					Logout
 				</button>
 				<LegalLinks className="text-white/65 [&_a:hover]:text-white max-lg:[&_a]:py-3" />
@@ -183,6 +184,17 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 					{menu}
 				</div>
 			</dialog>
+			{logoutState !== "closed" && (
+				<ConfirmDialog
+					title="Log out?"
+					description="Are you sure you want to log out of your account?"
+					confirmLabel="Log out"
+					busyLabel="Logging out..."
+					busy={logoutState === "busy"}
+					onConfirm={handleLogout}
+					onClose={() => setLogoutState("closed")}
+				/>
+			)}
 		</>
 	);
 }

@@ -10,7 +10,7 @@ import Textarea from "@/components/ui/Textarea";
 import JobTags from "@/components/dashboard/JobTags";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Tag from "@/components/ui/Tag";
+import Badge from "@/components/ui/Badge";
 import { submitApplication } from "@/utils/applications";
 import {
 	formatPostedDate,
@@ -117,7 +117,7 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 					<h3 className="text-sm font-semibold">Skills</h3>
 					<div className="flex flex-wrap gap-2 mt-2">
 						{skills.map((item) => (
-							<Tag key={item.skillId}>{item.skill.name}</Tag>
+							<Badge key={item.skillId}>{item.skill.name}</Badge>
 						))}
 					</div>
 				</div>

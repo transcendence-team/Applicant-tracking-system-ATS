@@ -1,4 +1,4 @@
-import Tag from "@/components/ui/Tag";
+import Badge from "@/components/ui/Badge";
 import { formatEmploymentType, workArrangementLabels, type Job } from "@/utils/jobs";
 
 type JobTagsProps = {
@@ -10,16 +10,16 @@ type JobTagsProps = {
 
 export default function JobTags({ job, compact, className = "", children }: JobTagsProps) {
 	if (!job.employmentType && !job.workArrangement && !children) return null;
-	const variant = compact ? "compact" : "default";
+	const tone = compact ? "outline" : "primary";
 
 	return (
 		<div className={`flex flex-wrap items-center gap-2 ${className}`}>
 			{job.employmentType && (
-				<Tag variant={variant}>
-					{compact ? job.employmentType.replaceAll("_", " ") : formatEmploymentType(job.employmentType)}
-				</Tag>
+				<Badge tone={tone}>
+					{formatEmploymentType(job.employmentType)}
+				</Badge>
 			)}
-			{job.workArrangement && <Tag variant={variant}>{workArrangementLabels[job.workArrangement]}</Tag>}
+			{job.workArrangement && <Badge tone={tone}>{workArrangementLabels[job.workArrangement]}</Badge>}
 			{children}
 		</div>
 	);
