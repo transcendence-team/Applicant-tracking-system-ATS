@@ -6,10 +6,11 @@ type FilterTabsProps<T extends string> = {
 	value: T;
 	onChange: (value: T) => void;
 	balanceRows?: boolean;
+	compact?: boolean;
 };
 
 export default function FilterTabs<T extends string>({
-	label, options, value, onChange, balanceRows = false,
+	label, options, value, onChange, balanceRows = false, compact = false,
 }: FilterTabsProps<T>) {
 	return (
 		<div className={balanceRows ? "@container w-full" : "max-w-full"}>
@@ -28,7 +29,7 @@ export default function FilterTabs<T extends string>({
 							balanceRows
 								? "px-1 @max-xl:grow @max-xl:basis-[30%] @max-xl:text-[13px] @xl:px-4"
 								: "px-3 md:px-4"
-						}`}
+						} ${compact ? "@max-xl:min-h-9 @max-xl:px-1.5 @max-xl:text-xs" : ""}`}
 					>
 						{option.label}
 					</button>

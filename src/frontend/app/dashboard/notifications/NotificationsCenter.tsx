@@ -29,12 +29,11 @@ type NotificationsResponse = {
 	totalPages: number;
 };
 
-type FilterMode = "ALL" | "UNREAD" | "READ";
+type FilterMode = "ALL" | "UNREAD";
 
 const emptyTitles = {
 	ALL: "No notifications yet",
 	UNREAD: "No unread notifications",
-	READ: "No read notifications",
 };
 
 const PAGE_LIMIT = 20;
@@ -104,7 +103,7 @@ export default function NotificationsCenter() {
 				page: String(page),
 				limit: String(PAGE_LIMIT),
 			});
-			if (filter !== "ALL") query.set("isRead", String(filter === "READ"));
+			if (filter === "UNREAD") query.set("isRead", "false");
 			const data = await apiFetch<NotificationsResponse>(`/api/ats/notifications?${query}`);
 			if (requestId.current !== currentRequest) return;
 			if (page > Math.max(1, data.totalPages)) {
@@ -115,7 +114,6 @@ export default function NotificationsCenter() {
 			setTotal(data.total);
 			setUnreadCount(data.unreadCount);
 			if (data.readCount !== undefined) setReadCount(data.readCount);
-			else if (filter === "READ") setReadCount(data.total);
 			else if (filter === "ALL") setReadCount(Math.max(0, data.total - data.unreadCount));
 			setError("");
 		} catch (err) {
@@ -203,9 +201,10 @@ export default function NotificationsCenter() {
 	const buttonClass = "px-3.5 py-2 rounded-[10px] text-xs font-semibold cursor-pointer";
 	const outlinedButton = `${buttonClass} border border-primary/20 disabled:opacity-50 disabled:cursor-not-allowed`;
 	const neutralButton = `${outlinedButton} bg-white text-primary enabled:hover:bg-primary-light`;
+	const bulkSize = "min-h-9 @max-xl:px-1.5 @max-xl:py-1 @xl:min-h-10";
 
 	return (
-		<div className="h-full flex flex-col">
+		<div className="@container flex h-full flex-col">
 			<PageHeader
 				title="Notifications"
 				subtitle={
@@ -213,35 +212,15 @@ export default function NotificationsCenter() {
 						? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
 						: "All caught up"
 				}
-				action={
-					<div className="flex flex-wrap gap-2">
-						<button
-							type="button"
-							onClick={() => void handleMarkAllRead()}
-							disabled={busyAction !== null || unreadCount === 0}
-							className={`${buttonClass} primary-action`}
-						>
-							{busyAction === "read-all" ? "Marking..." : "Mark all as read"}
-						</button>
-						<button
-							type="button"
-							onClick={() => void handleClearRead()}
-							disabled={busyAction !== null || readCount === 0}
-							className={neutralButton}
-						>
-							{busyAction === "clear-read" ? "Clearing..." : "Clear read"}
-						</button>
-					</div>
-				}
 			/>
 
-			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+			<div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-1.5 @xl:mb-5">
 				<FilterTabs<FilterMode>
 					label="Notification status"
+					compact
 					options={[
 						{ value: "ALL", label: "All" },
 						{ value: "UNREAD", label: `Unread (${unreadCount})` },
-						{ value: "READ", label: "Read" },
 					]}
 					value={filter}
 					onChange={(mode) => {
@@ -250,29 +229,28 @@ export default function NotificationsCenter() {
 					}}
 				/>
 
-				{totalPages > 1 && (
-					<div className="flex items-center gap-2 text-xs">
-						<button
-							type="button"
-							disabled={page <= 1 || isLoading}
-							onClick={() => setPage((current) => Math.max(1, current - 1))}
-							className={neutralButton}
-						>
-							← Previous
-						</button>
-						<span className="text-primary-dark/70 font-medium">
-							Page {page} of {totalPages}
-						</span>
-						<button
-							type="button"
-							disabled={page >= totalPages || isLoading}
-							onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-							className={neutralButton}
-						>
-							Next →
-						</button>
-					</div>
-				)}
+				<div
+					role="group"
+					aria-label="Notification actions"
+					className="flex flex-wrap gap-1.5 @xl:grid @xl:w-68 @xl:grid-cols-2 @xl:gap-2"
+				>
+					<button
+						type="button"
+						onClick={() => void handleMarkAllRead()}
+						disabled={busyAction !== null || unreadCount === 0}
+						className={`${buttonClass} ${bulkSize} primary-action`}
+					>
+						{busyAction === "read-all" ? "Marking..." : "Mark all as read"}
+					</button>
+					<button
+						type="button"
+						onClick={() => void handleClearRead()}
+						disabled={busyAction !== null || readCount === 0}
+						className={`${neutralButton} ${bulkSize}`}
+					>
+						{busyAction === "clear-read" ? "Clearing..." : "Clear read"}
+					</button>
+				</div>
 			</div>
 
 			{error && (
@@ -359,6 +337,29 @@ export default function NotificationsCenter() {
 				)}
 			</div>
 
+			{totalPages > 1 && (
+				<nav aria-label="Notification pages" className="flex shrink-0 items-center justify-center gap-2 border-t border-primary/15 pt-3 text-xs">
+					<button
+						type="button"
+						disabled={page <= 1 || isLoading}
+						onClick={() => setPage((current) => Math.max(1, current - 1))}
+						className={neutralButton}
+					>
+						← Previous
+					</button>
+					<span className="text-primary-dark/70 font-medium">
+						Page {page} of {totalPages}
+					</span>
+					<button
+						type="button"
+						disabled={page >= totalPages || isLoading}
+						onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+						className={neutralButton}
+					>
+						Next →
+					</button>
+				</nav>
+			)}
 		</div>
 	);
 }
