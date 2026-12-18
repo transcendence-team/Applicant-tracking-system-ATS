@@ -5,6 +5,7 @@ import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.AtsCleanupService;
 import com.ats.auth.service.AuthHelper;
+import com.ats.auth.service.EmailService;
 import com.ats.auth.service.TokenService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -29,6 +30,7 @@ public class Me {
     private final AuthHelper authHelper;
     private final TokenService tokenService;
     private final AtsCleanupService atsCleanupService;
+    private final EmailService emailService;
 
     public record UpdateAccountRequest(
             String password,
@@ -133,6 +135,7 @@ public class Me {
         atsCleanupService.purgeUserData(user.getId());
         tokenService.revokeAllTokens(user.getId());
         userRepository.delete(user);
+        emailService.sendAccountDeletedEmail(user.getEmail(), user.getFirstName());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, tokenService.clearRefreshCookie().toString())
                 .body("User deleted successfully");
