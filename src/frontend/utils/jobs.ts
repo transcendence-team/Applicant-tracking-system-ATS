@@ -172,6 +172,18 @@ export async function removeJobSkill(jobId: number, skillId: number): Promise<vo
 
 export const workArrangementLabels = { HYBRID: "Hybrid", ON_SITE: "On-site", REMOTE: "Remote" } as const;
 
+export const POSTED_DATE_PRESETS = [
+	{ value: "24h", label: "Last 24 hours", days: 1 },
+	{ value: "7d", label: "Last 7 days", days: 7 },
+	{ value: "30d", label: "Last 30 days", days: 30 },
+] as const;
+
+export function getPostedDateFrom(preset: string | null): string | null {
+	const match = POSTED_DATE_PRESETS.find((item) => item.value === preset);
+	if (!match) return null;
+	return new Date(Date.now() - match.days * 86_400_000).toISOString();
+}
+
 export function formatEmploymentType(type: string): string {
 	const text = type.replace(/_/g, " ").toLowerCase();
 	return text.charAt(0).toUpperCase() + text.slice(1);

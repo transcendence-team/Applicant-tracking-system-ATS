@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { getJobsPage, type Job } from "@/utils/jobs";
+import { getJobsPage, getPostedDateFrom, type Job } from "@/utils/jobs";
 import { buildCleanSearchParams } from "@/utils/pagination";
 import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
@@ -53,6 +53,12 @@ export default function BrowseJobsPage({ initialJobs, initialError = "" }: Brows
 				setError(validationError);
 				setLoading(false);
 				return;
+			}
+
+			const postedDateFrom = getPostedDateFrom(currentParams.get("posted"));
+			if (postedDateFrom) {
+				params.set("dateFrom", postedDateFrom);
+				params.delete("dateTo");
 			}
 
 			params.set("limit", String(PAGE_LIMIT));

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
 	EMPLOYMENT_TYPES,
+	POSTED_DATE_PRESETS,
 	formatEmploymentType,
 	workArrangementLabels,
 } from "@/utils/jobs";
@@ -48,6 +49,22 @@ export default function FilterBar() {
 		else setMaxInput(clean);
 		setParam(key, clean);
 	}
+
+	function setPostedPreset(value: string) {
+		const params = new URLSearchParams(searchParams.toString());
+		if (value) params.set("posted", value);
+		else params.delete("posted");
+		params.delete("dateFrom");
+		params.delete("dateTo");
+		params.delete("page");
+		const qs = params.toString();
+		router.replace(qs ? `${pathname}?${qs}` : pathname);
+	}
+
+	const rawPosted = searchParams.get("posted") ?? "";
+	const postedValue = POSTED_DATE_PRESETS.some((preset) => preset.value === rawPosted)
+		? rawPosted
+		: "";
 
 	function handleReset() {
 		setMinInput("");
@@ -124,21 +141,17 @@ export default function FilterBar() {
 				/>
 			))}
 
-			<input
-				type="date"
-				value={searchParams.get("dateFrom") ?? ""}
-				onChange={(event) => setParam("dateFrom", event.target.value)}
-				aria-label="Jobs posted from date"
+			<select
+				value={postedValue}
+				onChange={(event) => setPostedPreset(event.target.value)}
+				aria-label="Filter by posted date"
 				className={field}
-			/>
-
-			<input
-				type="date"
-				value={searchParams.get("dateTo") ?? ""}
-				onChange={(event) => setParam("dateTo", event.target.value)}
-				aria-label="Jobs posted through date"
-				className={field}
-			/>
+			>
+				<option value="">Posted any time</option>
+				{POSTED_DATE_PRESETS.map((preset) => (
+					<option key={preset.value} value={preset.value}>{preset.label}</option>
+				))}
+			</select>
 
 			<select
 				value={searchParams.get("sortBy") ?? "createdAt"}

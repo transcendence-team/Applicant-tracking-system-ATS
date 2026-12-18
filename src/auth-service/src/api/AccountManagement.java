@@ -3,6 +3,7 @@ package com.ats.auth.api;
 import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
+import com.ats.auth.service.AtsCleanupService;
 import com.ats.auth.service.AuthHelper;
 import com.ats.auth.service.TokenService;
 import io.jsonwebtoken.Claims;
@@ -22,6 +23,7 @@ public class AccountManagement {
     private final UserRepository userRepository;
     private final AuthHelper authHelper;
     private final TokenService tokenService;
+    private final AtsCleanupService atsCleanupService;
 
     public record AdminUpdateUserRequest(
             @Pattern(
@@ -83,7 +85,8 @@ public class AccountManagement {
         authHelper.requireAdmin(authHeader);
         User user = authHelper.requireUserById(id);
 
-        tokenService.revokeAllRefreshTokens(user.getId());
+        atsCleanupService.purgeUserData(user.getId());
+        tokenService.revokeAllTokens(user.getId());
         userRepository.delete(user);
         return "User deleted successfully";
     }

@@ -12,7 +12,7 @@ export default function PhotoPic() {
 	const [progress, setProgress] = useState(0);
 	const [error, setError] = useState("");
 	const busy = operation !== null;
-	const { avatarUrl, hasAvatar, refresh } = useAvatar(user?.id);
+	const { avatarUrl, hasAvatar, refresh, clear } = useAvatar();
 
 	async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
 		const file = event.target.files?.[0];
@@ -37,7 +37,7 @@ export default function PhotoPic() {
 		setOperation("delete");
 		try {
 			await deleteAvatar();
-			refresh();
+			clear();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not delete image.");
 		} finally {

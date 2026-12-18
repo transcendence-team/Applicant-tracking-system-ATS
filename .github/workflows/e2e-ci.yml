@@ -1,0 +1,58 @@
+name: Multi-Container E2E & AI Worker CI
+
+on:
+  push:
+    branches: [ "dev", "main" ]
+  pull_request:
+    branches: [ "dev", "main" ]
+  workflow_dispatch:
+
+jobs:
+  test-ai-worker:
+    name: Build & Test AI Worker
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build AI Worker Docker image
+        run: docker build -t ats-ai-worker:ci ./src/ai-worker
+
+      - name: Run AI Worker unit tests inside container
+        run: docker run --rm --network none ats-ai-worker:ci python -m unittest discover -s /app -p "test_*.py" -v
+
+  e2e-compose-smoke:
+    name: Docker Compose E2E Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      DOCKER_BUILDKIT: 1
+      COMPOSE_DOCKER_CLI_BUILD: 1
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare .env from .env.example
+        run: |
+          cp .env.example .env
+          SECRET=$(openssl rand -hex 32)
+          sed -i "s|^INTERNAL_API_SECRET=.*|INTERNAL_API_SECRET=${SECRET}|" .env
+
+      - name: Build and start Docker Compose stack
+        run: docker compose up -d --build
+
+      - name: Run multi-container E2E smoke tests via NGINX
+        run: python3 scripts/e2e-smoke.py
+
+      - name: Dump container status and logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=60 nginx auth-api ats-api ai-worker
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v
