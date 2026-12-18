@@ -6,6 +6,7 @@ import com.ats.auth.document.User;
 import com.ats.auth.repository.AuthTokenRepository;
 import com.ats.auth.repository.UserRepository;
 import com.ats.auth.service.AtsCleanupService;
+import com.ats.auth.service.EmailService;
 import com.ats.auth.service.TokenService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -33,7 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -58,6 +62,9 @@ class AuthServiceApplicationTests {
     @MockitoBean
     private AtsCleanupService atsCleanupService;
 
+    @MockitoSpyBean
+    private EmailService emailService;
+
     @Value("${admin.email}")
     private String adminEmail;
 
@@ -74,7 +81,7 @@ class AuthServiceApplicationTests {
     @BeforeEach
     void setUp() {
         this.mockMvc = MockMvcBuilders.webAppContextSetup(this.context).build();
-        reset(atsCleanupService);
+        reset(atsCleanupService, emailService);
     }
 
     private static String extractJsonField(String json, String field) {
@@ -689,6 +696,7 @@ class AuthServiceApplicationTests {
                 .andExpect(content().string("User deleted successfully"));
 
         verify(atsCleanupService).purgeUserData(UUID.fromString(hrUserId));
+        verify(emailService).sendAccountDeletedEmail("hr@example.com", "Bob");
     }
 
     @Test
@@ -706,6 +714,7 @@ class AuthServiceApplicationTests {
                 .andExpect(content().string("User deleted successfully"));
 
         verify(atsCleanupService).purgeUserData(UUID.fromString(candidateId));
+        verify(emailService).sendAccountDeletedEmail("candidate@example.com", "Jane");
         authTokenRepository.deleteAll();
     }
 
@@ -1209,9 +1218,117 @@ class AuthServiceApplicationTests {
                     .andExpect(status().isBadGateway())
                     .andExpect(jsonPath("$.error").value("ATS_CLEANUP_FAILED"));
             assertTrue(userRepository.findById(tempUser.getId()).isPresent());
+            verify(emailService, never()).sendAccountDeletedEmail(any(), any());
         } finally {
             userRepository.deleteById(tempUser.getId());
             authTokenRepository.deleteByUserId(tempUser.getId());
+        }
+    }
+
+    @Test
+    @Order(37)
+    void exportAccountDataRequiresAuthExcludesSecretsAndSendsConfirmationEmail() throws Exception {
+        // Missing token -> 401
+        mockMvc.perform(get("/api/auth/me/export"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+
+        // Invalid token -> 401
+        mockMvc.perform(get("/api/auth/me/export")
+                        .header("Authorization", "Bearer invalid.token.value"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+
+        User existing = userRepository.findByEmail("gdpr-export@example.com");
+        if (existing != null) {
+            userRepository.delete(existing);
+        }
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "firstName": "Ada",
+                                  "lastName": "Lovelace",
+                                  "email": "gdpr-export@example.com",
+                                  "password": "exportPassword123"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        User exportUser = userRepository.findByEmail("gdpr-export@example.com");
+        assertNotNull(exportUser);
+
+        try {
+            MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "email": "gdpr-export@example.com",
+                                      "password": "exportPassword123"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            String exportToken = extractJsonField(loginResult.getResponse().getContentAsString(), "accessToken");
+
+            mockMvc.perform(patch("/api/auth/me")
+                            .header("Authorization", "Bearer " + exportToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone": "+44-20-7946-0958",
+                                      "location": "London, UK",
+                                      "bio": "Analytical Engine pioneer."
+                                    }
+                                    """))
+                    .andExpect(status().isOk());
+
+            MvcResult exportResult = mockMvc.perform(get("/api/auth/me/export")
+                            .header("Authorization", "Bearer " + exportToken))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                    .andExpect(jsonPath("$.exportedAt").isNotEmpty())
+                    .andExpect(jsonPath("$.id").value(exportUser.getId().toString()))
+                    .andExpect(jsonPath("$.email").value("gdpr-export@example.com"))
+                    .andExpect(jsonPath("$.role").value("ROLE_APPLICANT"))
+                    .andExpect(jsonPath("$.firstName").value("Ada"))
+                    .andExpect(jsonPath("$.lastName").value("Lovelace"))
+                    .andExpect(jsonPath("$.phone").value("+44-20-7946-0958"))
+                    .andExpect(jsonPath("$.location").value("London, UK"))
+                    .andExpect(jsonPath("$.bio").value("Analytical Engine pioneer."))
+                    .andExpect(jsonPath("$.active").value(true))
+                    .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                    .andExpect(jsonPath("$.auth_tokens").doesNotExist())
+                    .andExpect(jsonPath("$.authTokens").doesNotExist())
+                    .andExpect(jsonPath("$.tokens").doesNotExist())
+                    .andReturn();
+
+            String exportBody = exportResult.getResponse().getContentAsString();
+            assertFalse(exportBody.contains("passwordHash"));
+            assertFalse(exportBody.contains("auth_tokens"));
+            assertFalse(exportBody.contains(exportUser.getPasswordHash()));
+
+            verify(emailService).sendDataExportConfirmationEmail("gdpr-export@example.com", "Ada");
+
+            // Account deletion also succeeds cleanly with email notification wired when SMTP is unconfigured
+            mockMvc.perform(delete("/api/auth/me")
+                            .header("Authorization", "Bearer " + exportToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "password": "exportPassword123"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string("User deleted successfully"));
+
+            verify(atsCleanupService).purgeUserData(exportUser.getId());
+            verify(emailService).sendAccountDeletedEmail("gdpr-export@example.com", "Ada");
+            assertFalse(userRepository.findById(exportUser.getId()).isPresent());
+        } finally {
+            userRepository.deleteById(exportUser.getId());
+            authTokenRepository.deleteByUserId(exportUser.getId());
         }
     }
 }
