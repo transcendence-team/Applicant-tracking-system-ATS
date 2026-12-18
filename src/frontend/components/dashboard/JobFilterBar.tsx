@@ -13,8 +13,8 @@ type JobFilterBarProps = {
 	actions?: ReactNode;
 };
 
-const employmentOptions = EMPLOYMENT_TYPES.map((value) => ({ value, label: formatEmploymentType(value) }));
-const arrangementOptions = Object.entries(workArrangementLabels).map(([value, label]) => ({ value, label }));
+export const employmentOptions = EMPLOYMENT_TYPES.map((value) => ({ value, label: formatEmploymentType(value) }));
+export const arrangementOptions = Object.entries(workArrangementLabels).map(([value, label]) => ({ value, label }));
 const orderOptions = [
 	{ value: "desc", label: "Descending" },
 	{ value: "asc", label: "Ascending" },

@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
+type TextareaProps = React.ComponentPropsWithRef<"textarea"> & {
 	label: React.ReactNode;
 	compact?: boolean;
 };
