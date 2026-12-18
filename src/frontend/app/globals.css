@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #2563EB;
+  --color-primary-hover: #172554;
+  --color-primary-light: #EFF6FF;
+  --color-primary-dark: #172554;
+  --color-background: #FFFFFF;
+  --color-foreground: var(--color-primary-dark);
+
+  --animate-fade-in: fade-in 0.6s ease-out;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-poppins);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+
+  input, select, textarea {
+    @apply accent-primary outline-primary;
+  }
+
+  input::placeholder, textarea::placeholder {
+    @apply text-primary-dark/65;
+  }
+}
+
+@utility primary-action {
+  @apply bg-primary text-white transition-colors focus-visible:outline-primary;
+  @apply disabled:opacity-50 disabled:cursor-not-allowed;
+  @variant hover {
+    &:not(:disabled) {
+      @apply bg-primary-hover;
+    }
+  }
+}
+
+@utility secondary-action {
+  @apply bg-primary-light text-primary transition-colors focus-visible:outline-primary;
+  @apply disabled:opacity-50 disabled:cursor-not-allowed;
+  @variant hover {
+    &:not(:disabled) {
+      @apply inset-ring inset-ring-primary;
+    }
+  }
+}

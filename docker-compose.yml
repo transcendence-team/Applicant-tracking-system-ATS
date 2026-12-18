@@ -1,0 +1,231 @@
+services:
+
+  nginx:
+    build: ./src/nginx
+    restart: always
+    container_name: nginx
+    ports:
+      - "443:443"
+    networks:
+      - frontend_net
+    depends_on:
+      - frontend
+      - auth-api
+      - ats-api
+      - adminer
+      - grafana
+
+  frontend:
+    build: ./src/frontend
+    restart: always
+    container_name: frontend
+    environment:
+      AUTH_API_URL: ${AUTH_API_URL:-http://auth-api:8080}
+      ATS_API_URL: ${ATS_API_URL:-http://ats-api:3000}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY}
+    volumes:
+      - ./src/frontend/app:/app/app:ro
+      - ./src/frontend/components:/app/components:ro
+      - ./src/frontend/hooks:/app/hooks:ro
+      - ./src/frontend/utils:/app/utils:ro
+    networks:
+      - frontend_net
+    depends_on:
+      - auth-api
+      - ats-api
+
+  auth-api:
+    build: ./src/auth-service
+    container_name: auth-api
+    restart: always
+    environment:
+      AUTH_DB_HOST: ${AUTH_DB_HOST:-auth_db}
+      AUTH_DB_PORT: ${AUTH_DB_PORT:-27017}
+      AUTH_DB_NAME: ${AUTH_DB_NAME}
+      AUTH_DB_USER: ${AUTH_DB_USER}
+      AUTH_DB_PASS: ${AUTH_DB_PASS}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
+      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      FT_CLIENT_ID: ${FT_CLIENT_ID:-}
+      FT_CLIENT_SECRET: ${FT_CLIENT_SECRET:-}
+      FT_REDIRECT_URI: ${FT_REDIRECT_URI:-https://localhost/login}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      APP_BASE_URL: ${APP_BASE_URL:-https://localhost}
+      ATS_API_URL: ${ATS_API_URL:-http://ats-api:3000}
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
+    networks:
+      - frontend_net
+      - backend_net
+    depends_on:
+      auth_db:
+        condition: service_healthy
+        restart: true
+
+  ats-api:
+    build:
+      context: ./src/ats-service
+      additional_contexts:
+        ats_schema: ./src/postgres/ats-db/prisma
+    container_name: ats-api
+    restart: always
+    networks:
+      - backend_net
+      - frontend_net
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY}
+      ATS_SCHEMA_PATH: ${ATS_SCHEMA_PATH:-/ats-schema/schema.prisma}
+      RESUME_UPLOAD_DIR: ${RESUME_UPLOAD_DIR:-/resume-uploads}
+      AI_WORKER_URL: ${AI_WORKER_URL:-http://ai-worker:8000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
+    volumes:
+      - resume_uploads:${RESUME_UPLOAD_DIR:-/resume-uploads}
+    depends_on:
+      ats_db:
+        condition: service_healthy
+        restart: true
+
+  ai-worker:
+    build: ./src/ai-worker
+    container_name: ai-worker
+    restart: always
+    volumes:
+      - resume_uploads:${RESUME_UPLOAD_DIR:-/resume-uploads}:ro
+    environment:
+      RESUME_UPLOAD_DIR: ${RESUME_UPLOAD_DIR:-/resume-uploads}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen/qwen3.8-27b}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30.0}
+      MAX_CONCURRENT_EVALUATIONS: ${MAX_CONCURRENT_EVALUATIONS:-10}
+      MAX_CONCURRENT_STREAMS: ${MAX_CONCURRENT_STREAMS:-10}
+      QUEUE_TIMEOUT_SECONDS: ${QUEUE_TIMEOUT_SECONDS:-15}
+    networks:
+      - backend_net
+    depends_on:
+      - ats-api
+
+  ats_db:
+    image: postgres:18-alpine
+    restart: always
+    container_name: ats_db
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=50"
+    networks:
+      - backend_net
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - ats_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 30s
+      start_interval: 5s
+      retries: 5
+      start_period: 30s
+      timeout: 10s
+
+  auth_db:
+    image: mongo:8
+    restart: always
+    container_name: auth_db
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    networks:
+      - backend_net
+    environment:
+      MONGO_INITDB_DATABASE: ${AUTH_DB_NAME}
+      MONGO_INITDB_ROOT_USERNAME: ${AUTH_DB_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${AUTH_DB_PASS}
+    volumes:
+      - auth_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 60s
+      start_interval: 5s
+      retries: 5
+      start_period: 20s
+      timeout: 10s
+
+  adminer:
+    image: adminer
+    container_name: adminer
+    restart: always
+    networks:
+      - backend_net
+      - frontend_net
+    depends_on:
+      auth_db:
+        condition: service_healthy
+        restart: true
+      ats_db:
+        condition: service_healthy
+        restart: true
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: always
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    volumes:
+      - ./src/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./src/monitoring/prometheus/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - backend_net
+    depends_on:
+      - ats-api
+      - auth-api
+      - ai-worker
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: grafana
+    restart: always
+    environment:
+      GF_SERVER_HTTP_PORT: "3001"
+      GF_SERVER_ROOT_URL: https://localhost/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./src/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./src/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - frontend_net
+      - backend_net
+    depends_on:
+      - prometheus
+
+networks:
+  frontend_net:
+    driver: bridge
+  backend_net:
+    driver: bridge
+
+volumes:
+  auth_data:
+  ats_data:
+  resume_uploads:
+  prometheus_data:
+  grafana_data:

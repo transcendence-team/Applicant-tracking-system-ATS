@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.git/
+.gitignore
+.gitkeep
+.env*
+test/
+tests/
+sample_resume.pdf
+Dockerfile*
+.dockerignore
+*.md

@@ -1,0 +1,15 @@
+node_modules
+dist
+.env
+.env.*
+prisma/schema.prisma
+prisma/seed.ts
+src/generated
+uploads
+test
+**/*.test.ts
+**/*.spec.ts
+.git
+Dockerfile*
+.dockerignore
+README.md

@@ -1,0 +1,7 @@
+/node_modules
+/dist
+/prisma/schema.prisma
+/prisma/seed.ts
+/src/generated
+
+/uploads/
