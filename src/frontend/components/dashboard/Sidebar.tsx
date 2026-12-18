@@ -24,12 +24,12 @@ const hrViewMenu: MenuItem[] = [
 	{ label: "Job postings", href: "/dashboard/jobs" },
 	{ label: "Applications", href: "/dashboard/applications" },
 	{ label: "Candidates", href: "/dashboard/candidates" },
+	{ label: "Notifications", href: "/dashboard/notifications" },
 ];
 
 const hrMenu: MenuItem[] = [
 	{ label: "Dashboard", href: "/dashboard" },
 	...hrViewMenu,
-	{ label: "Notifications", href: "/dashboard/notifications" },
 	{ label: "Profile", href: "/dashboard/profile" },
 ];
 
@@ -37,7 +37,6 @@ const adminMenu: MenuItem[] = [
 	{ label: "Dashboard", href: "/dashboard" },
 	{ label: "Users", href: "/dashboard/users" },
 	{ label: "Audit logs", href: "/dashboard/audit" },
-	{ label: "Notifications", href: "/dashboard/notifications" },
 	{ label: "Profile", href: "/dashboard/profile" },
 ];
 
@@ -68,6 +67,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 			item.href === "/dashboard"
 				? path === "/dashboard"
 				: path === item.href || path.startsWith(`${item.href}/`);
+		const count = item.href === "/dashboard/notifications" ? unreadCount : (item.count ?? 0);
 
 		return (
 			<Link
@@ -76,9 +76,9 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 				href={item.href}
 			>
 				{item.label}
-				{(item.count ?? 0) > 0 && (
+				{count > 0 && (
 					<span className="min-w-5 h-5 px-1 rounded-full bg-background text-foreground text-xs font-bold flex items-center justify-center">
-						{item.count! > 9 ? "+9" : item.count}
+						{count > 9 ? "+9" : count}
 					</span>
 				)}
 			</Link>
@@ -88,11 +88,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	return (
 		<aside className="w-48 text-white p-6 flex flex-col">
 			<nav className="flex flex-col gap-4 w-fit mt-30">
-				{primaryMenu.map((item) =>
-					item.href === "/dashboard/notifications"
-						? renderMenuItem({ ...item, count: unreadCount })
-						: renderMenuItem(item)
-				)}
+				{primaryMenu.map(renderMenuItem)}
 
 				{showHrViewSection && (
 					<>
