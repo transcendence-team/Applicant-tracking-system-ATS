@@ -32,8 +32,10 @@ export default function Modal({
 	useLayoutEffect(() => {
 		const dialog = ref.current;
 		if (!open || !dialog) return;
-		dialog.showModal();
-		return () => dialog.close();
+		if (!dialog.open) dialog.showModal();
+		return () => {
+			if (dialog.open) dialog.close();
+		};
 	}, [open]);
 
 	return (

@@ -69,8 +69,11 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 
 	async function handleLogout() {
 		setLogoutState("busy");
-		await logout();
-		setLogoutState("closed");
+		try {
+			await logout();
+		} finally {
+			setLogoutState("closed");
+		}
 	}
 
 	const primaryMenu =
@@ -127,7 +130,10 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 					type="button"
 					aria-haspopup="dialog"
 					className={`${menuItem} text-white cursor-pointer`}
-					onClick={() => setLogoutState("confirm")}
+					onClick={() => {
+						closeDrawer();
+						setLogoutState("confirm");
+					}}
 				>
 					Logout
 				</button>
