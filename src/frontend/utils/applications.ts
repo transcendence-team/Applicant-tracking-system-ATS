@@ -20,7 +20,7 @@ export type Application = {
 	outcome: ApplicationOutcome;
 };
 
-export type ApiApplication = {
+type ApiApplication = {
 	id: number;
 	jobId: number;
 	resumeId: number | null;

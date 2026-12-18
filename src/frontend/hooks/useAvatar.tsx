@@ -14,14 +14,12 @@ import { useCurrentUser } from "@/utils/UserContext";
 
 type AvatarState = {
 	userId: string;
-	key: number;
 	url: string | null;
 };
 
 type AvatarContextValue = {
 	avatarUrl: string | null;
 	hasAvatar: boolean;
-	loading: boolean;
 	refresh: () => void;
 	clear: () => void;
 };
@@ -51,11 +49,11 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
 			.then((blob) => {
 				if (cancelled || requestIdRef.current !== requestId) return;
 				const nextUrl = blob ? URL.createObjectURL(blob) : null;
-				setAvatar({ userId, key: refreshKey, url: nextUrl });
+				setAvatar({ userId, url: nextUrl });
 			})
 			.catch(() => {
 				if (cancelled || requestIdRef.current !== requestId) return;
-				setAvatar({ userId, key: refreshKey, url: null });
+				setAvatar(null);
 			});
 
 		return () => {
@@ -76,8 +74,8 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
 
 	const clear = useCallback(() => {
 		requestIdRef.current += 1;
-		setAvatar(userId ? { userId, key: refreshKey, url: null } : null);
-	}, [userId, refreshKey]);
+		setAvatar(null);
+	}, []);
 
 	const currentAvatar = userId && avatar?.userId === userId ? avatar.url : null;
 
@@ -86,7 +84,6 @@ export function AvatarProvider({ children }: { children: ReactNode }) {
 			value={{
 				avatarUrl: currentAvatar,
 				hasAvatar: currentAvatar !== null,
-				loading: Boolean(userId) && (avatar?.userId !== userId || avatar?.key !== refreshKey),
 				refresh,
 				clear,
 			}}

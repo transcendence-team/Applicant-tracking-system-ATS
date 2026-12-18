@@ -63,7 +63,7 @@ export const EMPLOYMENT_TYPES: EmploymentType[] = [
 
 export const JOB_STATUSES: JobStatus[] = ["DRAFT", "OPEN", "CLOSED", "ARCHIVED"];
 
-export type JobsPageResponse = {
+type JobsPageResponse = {
 	items: Job[];
 	total: number;
 	page: number;
@@ -113,10 +113,6 @@ export async function getJobs(options?: { auth?: boolean }, params?: URLSearchPa
 		jobs.push(...data.items);
 		if (data.items.length === 0 || jobs.length >= data.total) return jobs;
 	}
-}
-
-export async function getJobById(id: number, options?: { auth?: boolean }): Promise<Job> {
-	return apiFetch<Job>(`/api/ats/jobs/${id}`, { auth: options?.auth ?? true });
 }
 
 export async function createJob(payload: JobPayload): Promise<Job> {

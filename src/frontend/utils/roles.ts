@@ -6,7 +6,7 @@ export const VALID_ROLES = new Set<string>([
 	"ROLE_ADMIN",
 ]);
 
-export const ROUTE_ROLES: ReadonlyArray<{
+const ROUTE_ROLES: ReadonlyArray<{
 	prefix: string;
 	roles: readonly UserRole[];
 }> = [

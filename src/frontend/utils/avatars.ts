@@ -4,7 +4,7 @@ import { authUploadFile } from "@/utils/upload";
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const AVATAR_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
-export function validateAvatarFile(file: File): string | null {
+function validateAvatarFile(file: File): string | null {
 	if (!AVATAR_TYPES.has(file.type)) {
 		return "Choose a PNG, JPEG, or WebP image.";
 	}

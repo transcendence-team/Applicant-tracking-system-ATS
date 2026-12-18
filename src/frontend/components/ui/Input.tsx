@@ -2,12 +2,11 @@ import { useId } from "react";
 
 type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {
 	label: string;
-	hint?: string;
 	compact?: boolean;
 	showLabel?: boolean;
 };
 
-export default function Input({ label, hint, required, id, className = "", compact, showLabel = !compact, ...props }: InputProps) {
+export default function Input({ label, required, id, className = "", compact, showLabel = !compact, ...props }: InputProps) {
 	const generatedId = useId();
 	const inputId = id ?? props.name ?? generatedId;
 	const styles = compact
@@ -25,7 +24,6 @@ export default function Input({ label, hint, required, id, className = "", compa
 				required={required}
 				{...props}
 			/>
-			{hint && <p className="text-xs text-primary-dark/70">{hint}</p>}
 		</div>
 	);
 }
