@@ -138,11 +138,12 @@ async function changeStatus(
         const recipients = withdrawing
             ? [...new Set([current.userId, ...jobRecipients(current.job)])]
             : [current.userId];
+        const statusLabel = destination.name === 'Screening' ? 'Reviewing' : destination.name;
         const notifications = await tx.notification.createManyAndReturn({
             data: recipients.map(userId => ({
                 userId, applicationId: id, type: withdrawing ? 'APPLICATION_WITHDRAWN' : 'STATUS_CHANGED',
                 title: withdrawing ? 'Application withdrawn' : 'Application status changed',
-                message: `${current.job.title}: ${destination.name}`,
+                message: `${current.job.title}: ${statusLabel}`,
             })),
         });
         await recordActivity(tx, {

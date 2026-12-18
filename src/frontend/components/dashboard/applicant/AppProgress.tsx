@@ -7,7 +7,7 @@ type AppProgressProps = {
 	statusName?: string;
 };
 
-const steps = ["Received", "AI analysis", "Interview", "Decision"];
+const steps = ["Received", "Reviewed", "Interview", "Decision"];
 
 export default function AppProgress({ stage, outcome, statusName }: AppProgressProps) {
 	const decisionStyles: Record<ApplicationOutcome, string> = {

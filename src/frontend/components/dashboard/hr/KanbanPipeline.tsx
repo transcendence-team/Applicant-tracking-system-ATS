@@ -80,8 +80,12 @@ const stageTones: Record<string, BadgeTone> = {
 	Withdrawn: "neutral",
 };
 
+function formatStageName(name: string): string {
+	return name === "Screening" ? "Reviewing" : name;
+}
+
 function StageBadge({ name }: { name: string }) {
-	return <Badge tone={stageTones[name] ?? "neutral"}>{name}</Badge>;
+	return <Badge tone={stageTones[name] ?? "neutral"}>{formatStageName(name)}</Badge>;
 }
 
 const ratings: Record<Recommendation, { label: string; tone: BadgeTone }> = {
@@ -463,7 +467,7 @@ function KanbanPipelineContent() {
 			void loadBoard(() => true, false);
 			setFeedback({
 				kind: "success",
-				message: `Moved application #${app.id} to ${targetStatus.name}.`,
+				message: `Moved application #${app.id} to ${formatStageName(targetStatus.name)}.`,
 			});
 		} catch (err) {
 			if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
@@ -583,7 +587,7 @@ function KanbanPipelineContent() {
 
 	const sortedStatuses = [...statuses].sort((a, b) => a.position - b.position);
 	const boardColumns = sortedStatuses.filter((status) => status.name !== "Withdrawn");
-	const statusNameById = new Map(sortedStatuses.map((status) => [status.id, status.name]));
+	const statusNameById = new Map(sortedStatuses.map((status) => [status.id, formatStageName(status.name)]));
 
 	const query = (searchParams.get("candidate") ?? "").trim().toLowerCase();
 	const filteredApplications = applications.filter((app) => {
@@ -602,7 +606,7 @@ function KanbanPipelineContent() {
 	const selectedJob =
 		selectedJobId !== null ? jobs.find((j) => j.id === selectedJobId) ?? null : null;
 
-	const stageOptions = boardColumns.map(({ id, name }) => ({ value: id, label: name }));
+	const stageOptions = boardColumns.map(({ id, name }) => ({ value: id, label: formatStageName(name) }));
 	const profile = drawerDetail && profiles[drawerDetail.userId];
 	const resume = drawerDetail?.resume;
 	const analysis = drawerDetail?.aiAnalyses?.[0];

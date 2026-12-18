@@ -6,6 +6,7 @@ import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import AppRow from "@/components/dashboard/applicant/AppRow";
 import { buttonStyles } from "@/components/ui/Button";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import EmptyState from "@/components/ui/EmptyState";
 import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import FilterTabs from "@/components/ui/FilterTabs";
@@ -34,6 +35,8 @@ export default function MyApplicationsPage({
 	const [applications, setApplications] = useState<Application[]>(initialApplications);
 	const [error, setError] = useState(initialError);
 	const [withdrawingId, setWithdrawingId] = useState<number | null>(null);
+	const [withdrawTarget, setWithdrawTarget] = useState<Application | null>(null);
+	const [withdrawError, setWithdrawError] = useState("");
 	const selectedApplicationId = searchParams.get("applicationId");
 
 	useEffect(() => {
@@ -64,15 +67,23 @@ export default function MyApplicationsPage({
 		};
 	}, [loadApplications, onSocketEvent]);
 
-	async function handleWithdraw(application: Application) {
-		setWithdrawingId(application.id);
-		setError("");
+	function requestWithdraw(application: Application) {
+		setWithdrawError("");
+		setWithdrawTarget(application);
+	}
+
+	async function handleConfirmWithdraw() {
+		if (!withdrawTarget) return;
+		const target = withdrawTarget;
+		setWithdrawingId(target.id);
+		setWithdrawError("");
 		try {
-			await withdrawApplication(application.id, application.version);
+			await withdrawApplication(target.id, target.version);
+			setWithdrawTarget(null);
 			await loadApplications();
 			router.refresh();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not withdraw application.");
+			setWithdrawError(err instanceof Error ? err.message : "Could not withdraw application.");
 		} finally {
 			setWithdrawingId(null);
 		}
@@ -119,7 +130,7 @@ export default function MyApplicationsPage({
 							<AppRow
 								application={application}
 								withdrawing={withdrawingId === application.id}
-								onWithdraw={handleWithdraw}
+								onWithdraw={requestWithdraw}
 							/>
 						</div>
 					))
@@ -137,6 +148,30 @@ export default function MyApplicationsPage({
 					</EmptyState>
 				)}
 			</div>
+
+			{withdrawTarget && (
+				<ConfirmDialog
+					title="Withdraw application"
+					description={
+						<>
+							Are you sure you want to withdraw your application for{" "}
+							<strong className="font-semibold text-primary-dark">{withdrawTarget.jobTitle}</strong>?
+							{" "}This action cannot be undone.
+						</>
+					}
+					confirmLabel="Withdraw application"
+					busyLabel="Withdrawing..."
+					busy={withdrawingId === withdrawTarget.id}
+					error={withdrawError}
+					onConfirm={() => void handleConfirmWithdraw()}
+					onClose={() => {
+						if (withdrawingId === null) {
+							setWithdrawTarget(null);
+							setWithdrawError("");
+						}
+					}}
+				/>
+			)}
 		</div>
 	);
 }
