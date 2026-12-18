@@ -13,6 +13,7 @@ import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage"
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
+import { useAvatar } from "@/hooks/useAvatar";
 import {
 	ApiError,
 	apiFetch,
@@ -49,6 +50,7 @@ function isSameUser(a?: string | null, b?: string | null): boolean {
 
 export default function AdminUsersPage() {
 	const { user: currentUser, loading: authLoading, isAdmin, setUser } = useAuth();
+	const { invalidateUserAvatar } = useAvatar();
 	const [users, setUsers] = useState<UserProfile[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
@@ -213,6 +215,7 @@ export default function AdminUsersPage() {
 			await apiFetch<void>(`/api/auth/users/${target.id}`, {
 				method: "DELETE",
 			});
+			invalidateUserAvatar(target.id);
 			setUsers((prev) => prev.filter((u) => u.id !== target.id));
 			setDeleteTarget(null);
 			setFeedback({
@@ -336,7 +339,7 @@ export default function AdminUsersPage() {
 							className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-primary/15 bg-white p-4 sm:p-5"
 						>
 							<div className="flex min-w-0 flex-1 basis-full items-center gap-3 @xl:basis-80">
-								<Avatar initials={userInitials(account)} />
+								<Avatar userId={account.id} initials={userInitials(account)} alt={userDisplayName(account)} />
 								<div className="min-w-0">
 									<div className="flex flex-wrap items-center gap-2">
 										<h2 className="truncate text-sm font-bold">{userDisplayName(account)}</h2>
@@ -383,9 +386,12 @@ export default function AdminUsersPage() {
 			{editor && (
 				<Modal title={createOpen ? "Create user account" : "Edit account"} onClose={closeForm} locked={saving}>
 					{editingUser && (
-						<p className="mt-1 break-words text-sm text-primary-dark/70">
-							{userDisplayName(editingUser)} ({editingUser.email})
-						</p>
+						<div className="mt-2 flex items-center gap-3">
+							<Avatar userId={editingUser.id} initials={userInitials(editingUser)} alt={userDisplayName(editingUser)} size="sm" />
+							<p className="min-w-0 break-words text-sm text-primary-dark/70">
+								{userDisplayName(editingUser)} ({editingUser.email})
+							</p>
+						</div>
 					)}
 					<form className="mt-5 space-y-4" onSubmit={createOpen ? handleCreateSubmit : handleEditSubmit}>
 						{createOpen && (

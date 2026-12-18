@@ -6,7 +6,7 @@ import multer from 'multer';
 import sharp from 'sharp';
 import { ApiError, createErrorHandler } from '../middleware/errorHandler.js';
 import { verifyToken, type AuthRequest } from '../middleware/verifyToken.js';
-import { isStaffUser, UUID_REGEX, validationError } from '../utils/validation.js';
+import { UUID_REGEX, validationError } from '../utils/validation.js';
 
 const upload = multer({ limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 } });
 const directory = () => join(process.env.RESUME_UPLOAD_DIR ?? 'uploads', 'avatars');
@@ -94,9 +94,6 @@ avatarsRouter.get('/:userId', async (req: AuthRequest, res) => {
         validationError('userId must be a UUID.');
     }
     const targetUserId = rawUserId.toLowerCase();
-    if (!isStaffUser(req.user) && req.user!.sub.toLowerCase() !== targetUserId) {
-        throw new ApiError(403, 'FORBIDDEN', 'HR or admin access is required.');
-    }
     await sendAvatar(res, targetUserId);
 });
 

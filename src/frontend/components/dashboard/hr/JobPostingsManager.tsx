@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Avatar from "@/components/ui/Avatar";
 import Button, { buttonStyles } from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import EmptyState from "@/components/ui/EmptyState";
@@ -572,6 +573,9 @@ function ManageJobsPage() {
 									<div className="flex flex-wrap items-start justify-between gap-4">
 										<div className="min-w-0 flex-auto sm:flex-[1_1_16rem]">
 											<div className="flex flex-wrap items-center gap-2.5">
+												{job.createdBy && (
+													<Avatar userId={job.createdBy} initials="HR" alt="Job poster avatar" size="xs" />
+												)}
 												<h2 className="text-lg font-bold text-primary-dark">
 													{job.title}
 												</h2>

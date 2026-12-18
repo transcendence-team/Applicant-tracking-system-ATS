@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/dashboard/PageHeader";
+import Avatar from "@/components/ui/Avatar";
 import EmptyState from "@/components/ui/EmptyState";
 import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import FilterBar, { FilterField, filterControl } from "@/components/ui/FilterBar";
@@ -409,7 +410,17 @@ export default function AuditLogsView() {
 									</td>
 									<td className="font-mono text-xs text-primary-dark/65">
 										<span className="font-sans @4xl:hidden">User ID: </span>
-										{log.userId ?? "System"}
+										{log.userId ? (
+											<div className="inline-flex items-center gap-2 align-middle">
+												<Avatar
+													userId={log.userId}
+													initials={log.userId.slice(0, 2).toUpperCase()}
+													alt="Actor avatar"
+													size="xs"
+												/>
+												<span className="break-all">{log.userId}</span>
+											</div>
+										) : "System"}
 									</td>
 									<td>
 										<AuditChanges oldValues={log.oldValues} newValues={log.newValues} />
