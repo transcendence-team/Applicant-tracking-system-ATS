@@ -5,8 +5,16 @@ import { getApplications, withdrawApplication, type Application } from "@/utils/
 import { useSocket } from "@/hooks/useSocket";
 import PageHeader from "@/components/dashboard/PageHeader";
 import AppRow from "@/components/dashboard/applicant/AppRow";
-import StatusTabs, { type ApplicationStatus } from "@/components/dashboard/applicant/StatusBar";
+import FilterTabs from "@/components/ui/FilterTabs";
 import Link from "next/link";
+
+const statusOptions = [
+	{ label: "All", value: "all", outcome: null },
+	{ label: "In progress", value: "in-progress", outcome: "pending" },
+	{ label: "Approved", value: "approved", outcome: "approved" },
+	{ label: "Rejected", value: "rejected", outcome: "rejected" },
+	{ label: "Withdrawn", value: "withdrawn", outcome: "withdrawn" },
+] as const;
 
 type MyApplicationsProps = {
 	initialApplications: Application[];
@@ -67,22 +75,17 @@ export default function MyApplicationsPage({
 		}
 	}
 
-	const status = searchParams.get("status") || "all";
+	const status = statusOptions.find((option) => option.value === searchParams.get("status")) ?? statusOptions[0];
+	const filteredApplications = status.outcome === null
+		? applications
+		: applications.filter((application) => application.outcome === status.outcome);
 
-	const filteredApplications = applications.filter((application) => {
-		switch (status as ApplicationStatus) {
-			case "in-progress":
-				return application.outcome === "pending";
-			case "approved":
-				return application.outcome === "approved";
-			case "rejected":
-				return application.outcome === "rejected";
-			case "withdrawn":
-				return application.outcome === "withdrawn";
-			default:
-				return true;
-		}
-	});
+	function changeStatus(value: (typeof statusOptions)[number]["value"]) {
+		const url = new URL(window.location.href);
+		if (value === "all") url.searchParams.delete("status");
+		else url.searchParams.set("status", value);
+		if (url.href !== window.location.href) window.history.pushState(null, "", url);
+	}
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
@@ -90,8 +93,14 @@ export default function MyApplicationsPage({
 				title="My applications"
 				subtitle={error ? "" : `Total: ${filteredApplications.length}`}
 			/>
-			<div className="mb-6">
-				<StatusTabs />
+			<div className="mb-5">
+				<FilterTabs
+					label="Application status"
+					options={statusOptions}
+					value={status.value}
+					onChange={changeStatus}
+					balanceRows
+				/>
 			</div>
 
 			{error && <p className="mb-4 text-sm text-red-600">{error}</p>}
