@@ -9,6 +9,7 @@ import { auditLogsRouter } from './routes/auditLogs.js';
 import { aiRouter } from './routes/ai.js';
 import { analyticsRouter, recentActivityRouter } from './routes/analytics.js';
 import { applicationsRouter } from './routes/applications.js';
+import { deleteInternalUser } from './routes/internalUsers.js';
 import { jobsRouter } from './routes/jobs.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { resumesRouter } from './routes/resumes.js';
@@ -26,6 +27,7 @@ app.use(cors({
     credentials: true,
 }));
 app.get('/metrics', metricsHandler);
+app.delete('/internal/users/:userId', deleteInternalUser);
 app.use('/api/ats/jobs', jobsRouter);
 app.use('/api/ats/skills', skillsRouter);
 app.use('/api/ats/audit-logs', auditLogsRouter);

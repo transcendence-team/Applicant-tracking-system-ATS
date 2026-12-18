@@ -67,6 +67,8 @@ public class OAuth42 {
 
     @GetMapping("/api/auth/oauth/42")
     public AuthorizeUrlResponse getAuthorizeUrl() {
+        requireConfigured();
+
         String url = UriComponentsBuilder
                 .fromUriString("https://api.intra.42.fr/oauth/authorize")
                 .queryParam("client_id", clientId)
@@ -82,6 +84,8 @@ public class OAuth42 {
 
     @PostMapping("/api/auth/oauth/42")
     public ResponseEntity<Login.LoginResponse> loginWith42(@Valid @RequestBody OAuth42Request req) {
+        requireConfigured();
+
         IntraUserProfile profile = fetchIntraProfile(req.code());
 
         String email = authHelper.normalizeEmail(profile.email());
@@ -101,6 +105,18 @@ public class OAuth42 {
         userRepository.save(user);
 
         return authHelper.issueSessionResponse(user);
+    }
+
+    private void requireConfigured() {
+        if (clientId == null || clientId.isBlank()
+                || clientSecret == null || clientSecret.isBlank()
+                || redirectUri == null || redirectUri.isBlank()) {
+            throw new ApiException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "OAUTH_NOT_CONFIGURED",
+                    "42 Intra login is not configured on this server."
+            );
+        }
     }
 
     private IntraUserProfile fetchIntraProfile(String code) {

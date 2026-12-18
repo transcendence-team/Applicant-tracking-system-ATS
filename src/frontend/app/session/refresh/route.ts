@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { buildRedirectUrl } from "@/utils/redirect";
 
 const AUTH_API_URL = process.env.AUTH_API_URL ?? "http://auth-api:8080";
 const DEFAULT_MAX_AGE_SECONDS = 900;
@@ -11,7 +12,7 @@ function resolveSafeNextPath(rawNext: string | null): string {
 }
 
 function redirectToLoginAndClear(request: NextRequest): NextResponse {
-	const response = NextResponse.redirect(new URL("/login", request.url));
+	const response = NextResponse.redirect(buildRedirectUrl("/login", request));
 	response.cookies.delete("token");
 	response.cookies.delete("refreshToken");
 	return response;
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
 	}
 
 	const nextPath = resolveSafeNextPath(request.nextUrl.searchParams.get("next"));
-	const response = NextResponse.redirect(new URL(nextPath, request.url));
+	const response = NextResponse.redirect(buildRedirectUrl(nextPath, request));
 
 	response.cookies.set("token", data.accessToken, {
 		path: "/",

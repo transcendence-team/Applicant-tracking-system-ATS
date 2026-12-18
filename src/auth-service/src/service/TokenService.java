@@ -112,6 +112,10 @@ public class TokenService {
         authTokenRepository.deleteByUserIdAndType(userId, AuthToken.TokenType.REFRESH);
     }
 
+    public void revokeAllTokens(UUID userId) {
+        authTokenRepository.deleteByUserId(userId);
+    }
+
     private String sha256(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

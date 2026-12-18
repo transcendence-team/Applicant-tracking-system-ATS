@@ -3,6 +3,7 @@ package com.ats.auth.api;
 import com.ats.auth.AuthServiceApplication.ApiException;
 import com.ats.auth.document.User;
 import com.ats.auth.repository.UserRepository;
+import com.ats.auth.service.AtsCleanupService;
 import com.ats.auth.service.AuthHelper;
 import com.ats.auth.service.TokenService;
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ public class Me {
     private final PasswordEncoder passwordEncoder;
     private final AuthHelper authHelper;
     private final TokenService tokenService;
+    private final AtsCleanupService atsCleanupService;
 
     public record UpdateAccountRequest(
             String password,
@@ -128,7 +130,8 @@ public class Me {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Current password is incorrect");
         }
 
-        tokenService.revokeAllRefreshTokens(user.getId());
+        atsCleanupService.purgeUserData(user.getId());
+        tokenService.revokeAllTokens(user.getId());
         userRepository.delete(user);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, tokenService.clearRefreshCookie().toString())

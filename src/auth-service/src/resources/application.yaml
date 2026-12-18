@@ -41,6 +41,12 @@ oauth:
 app:
   base-url: ${APP_BASE_URL:https://localhost}
 
+ats:
+  api-url: ${ATS_API_URL:http://ats-api:3000}
+
+internal:
+  api-secret: ${INTERNAL_API_SECRET:}
+
 management:
   endpoints:
     web:

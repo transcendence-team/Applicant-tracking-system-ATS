@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyServerJwt } from "@/utils/jwt";
+import { buildRedirectUrl } from "@/utils/redirect";
 import { isRouteAllowedForRole } from "@/utils/roles";
 
 export function proxy(request: NextRequest) {
@@ -12,17 +13,17 @@ export function proxy(request: NextRequest) {
 		request.nextUrl.searchParams.has("verifyToken");
 
 	if (claims && !isVerifyingEmail && isAuthPage) {
-		return NextResponse.redirect(new URL("/dashboard", request.url));
+		return NextResponse.redirect(buildRedirectUrl("/dashboard", request));
 	}
 
 	if (!claims && pathname.startsWith("/dashboard")) {
 		if (request.cookies.has("refreshToken")) {
 			const nextPath = `${pathname}${request.nextUrl.search}`;
-			const refreshUrl = new URL("/session/refresh", request.url);
+			const refreshUrl = buildRedirectUrl("/session/refresh", request);
 			refreshUrl.searchParams.set("next", nextPath);
 			return NextResponse.redirect(refreshUrl);
 		}
-		const response = NextResponse.redirect(new URL("/login", request.url));
+		const response = NextResponse.redirect(buildRedirectUrl("/login", request));
 		if (rawToken) {
 			response.cookies.delete("token");
 		}
@@ -30,7 +31,7 @@ export function proxy(request: NextRequest) {
 	}
 
 	if (claims && pathname.startsWith("/dashboard") && !isRouteAllowedForRole(pathname, claims.role)) {
-		return NextResponse.redirect(new URL("/dashboard", request.url));
+		return NextResponse.redirect(buildRedirectUrl("/dashboard", request));
 	}
 
 	const response = NextResponse.next();
