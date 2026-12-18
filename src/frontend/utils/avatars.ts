@@ -44,6 +44,13 @@ export async function fetchAvatar(): Promise<Blob | null> {
 	return res.blob();
 }
 
+export async function fetchUserAvatar(userId: string): Promise<Blob | null> {
+	const res = await authFetch(`/api/ats/avatars/${encodeURIComponent(userId)}`);
+	if (res.status === 204 || res.status === 404) return null;
+	if (!res.ok) throw await responseError(res, "Could not load user avatar");
+	return res.blob();
+}
+
 export async function deleteAvatar(): Promise<void> {
 	const res = await authFetch("/api/ats/avatars", { method: "DELETE" });
 	if (!res.ok) throw await responseError(res, "Could not delete avatar");

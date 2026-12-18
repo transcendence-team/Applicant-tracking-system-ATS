@@ -8,6 +8,7 @@ import {
 	type DragEvent,
 	type FormEvent,
 } from "react";
+import Avatar from "@/components/ui/Avatar";
 import Button, { buttonStyles } from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage";
@@ -30,6 +31,7 @@ import {
 	ApiError,
 	apiFetch,
 	userDisplayName,
+	userInitials,
 	type UserProfile,
 } from "@/utils/api";
 import {
@@ -754,9 +756,17 @@ function KanbanPipelineContent() {
 															className="cursor-pointer"
 														>
 															<div className="flex items-start justify-between gap-2">
-																<p className="text-sm font-bold text-primary-dark truncate">
-																	{candidateLabel}
-																</p>
+																<div className="flex min-w-0 items-center gap-2">
+																	<Avatar
+																		userId={app.userId}
+																		initials={candidate ? userInitials(candidate) : "AP"}
+																		alt={candidateLabel}
+																		size="xs"
+																	/>
+																	<p className="text-sm font-bold text-primary-dark truncate">
+																		{candidateLabel}
+																	</p>
+																</div>
 																<span className="text-[11px] text-primary-dark/70 shrink-0">
 																	#{app.id}
 																</span>
@@ -861,74 +871,84 @@ function KanbanPipelineContent() {
 						</div>
 						{notice}
 						{drawerLoading && <FeedbackMessage kind="info">Refreshing details...</FeedbackMessage>}
-						<section className="p-4 rounded-[18px] bg-primary-light space-y-1.5">
+						<section className="p-4 rounded-[18px] bg-primary-light space-y-2">
 							<h3 className="text-xs font-semibold uppercase tracking-wide text-primary-dark/70">
 								Candidate Profile
 							</h3>
-							{profile ? (
-								<>
-									<p className="text-sm font-semibold text-primary-dark">
-										{profile.email}
-									</p>
-									<p className="text-xs text-primary-dark/70">
-										{[
-											profile.phone,
-											profile.location,
-										]
-											.filter(Boolean)
-											.join(" · ") || "No phone or location listed"}
-									</p>
-									{profile.bio && (
-										<p className="text-xs text-primary-dark/80 pt-1">
-											{profile.bio}
+							<div className="flex items-start gap-3">
+								<Avatar
+									userId={drawerDetail.userId}
+									initials={profile ? userInitials(profile) : "AP"}
+									alt={profile ? userDisplayName(profile) : "Applicant"}
+									size="sm"
+								/>
+								<div className="min-w-0 flex-1 space-y-1.5">
+									{profile ? (
+										<>
+											<p className="text-sm font-semibold text-primary-dark">
+												{profile.email}
+											</p>
+											<p className="text-xs text-primary-dark/70">
+												{[
+													profile.phone,
+													profile.location,
+												]
+													.filter(Boolean)
+													.join(" · ") || "No phone or location listed"}
+											</p>
+											{profile.bio && (
+												<p className="text-xs text-primary-dark/80 pt-1">
+													{profile.bio}
+												</p>
+											)}
+											{(() => {
+												const linkedin = safeExternalUrl(profile.linkedinUrl);
+												const github = safeExternalUrl(profile.githubUrl);
+												const portfolio = safeExternalUrl(profile.portfolioUrl);
+												if (!linkedin && !github && !portfolio) return null;
+												return (
+													<div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
+														{linkedin && (
+															<a
+																href={linkedin}
+																target="_blank"
+																rel="noopener noreferrer"
+																className="text-primary hover:underline"
+															>
+																LinkedIn ↗
+															</a>
+														)}
+														{github && (
+															<a
+																href={github}
+																target="_blank"
+																rel="noopener noreferrer"
+																className="text-primary hover:underline"
+															>
+																GitHub ↗
+															</a>
+														)}
+														{portfolio && (
+															<a
+																href={portfolio}
+																target="_blank"
+																rel="noopener noreferrer"
+																className="text-primary hover:underline"
+															>
+																Portfolio ↗
+															</a>
+														)}
+													</div>
+												);
+											})()}
+										</>
+									) : (
+										<p className="text-xs text-primary-dark/65">
+											User ID: {drawerDetail.userId}
 										</p>
 									)}
-									{(() => {
-										const linkedin = safeExternalUrl(profile.linkedinUrl);
-										const github = safeExternalUrl(profile.githubUrl);
-										const portfolio = safeExternalUrl(profile.portfolioUrl);
-										if (!linkedin && !github && !portfolio) return null;
-										return (
-											<div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold">
-												{linkedin && (
-													<a
-														href={linkedin}
-														target="_blank"
-														rel="noopener noreferrer"
-														className="text-primary hover:underline"
-													>
-														LinkedIn ↗
-													</a>
-												)}
-												{github && (
-													<a
-														href={github}
-														target="_blank"
-														rel="noopener noreferrer"
-														className="text-primary hover:underline"
-													>
-														GitHub ↗
-													</a>
-												)}
-												{portfolio && (
-													<a
-														href={portfolio}
-														target="_blank"
-														rel="noopener noreferrer"
-														className="text-primary hover:underline"
-													>
-														Portfolio ↗
-													</a>
-												)}
-											</div>
-										);
-									})()}
-								</>
-							) : (
-								<p className="text-xs text-primary-dark/65">
-									User ID: {drawerDetail.userId}
-								</p>
-							)}
+								</div>
+							</div>
 						</section>
 
 						<section className="space-y-3 rounded-[18px] border border-primary/15 p-4">
@@ -1071,9 +1091,10 @@ function KanbanPipelineContent() {
 										const toName =
 											statusNameById.get(entry.toStatusId) ??
 											`Stage #${entry.toStatusId}`;
+										const actorProfile = entry.changedBy ? profiles[entry.changedBy] : undefined;
 										const actor = entry.changedBy
-											? profiles[entry.changedBy]
-												? userDisplayName(profiles[entry.changedBy])
+											? actorProfile
+												? userDisplayName(actorProfile)
 												: entry.changedBy.slice(0, 8)
 											: null;
 
@@ -1083,10 +1104,21 @@ function KanbanPipelineContent() {
 												<p className="text-sm font-semibold text-primary-dark">
 													{fromName ? `${fromName} → ${toName}` : `Applied (${toName})`}
 												</p>
-												<p className="text-xs text-primary-dark/70">
-													{new Date(entry.changedAt).toLocaleString()}
-													{actor ? ` · by ${actor}` : ""}
-												</p>
+												<div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-primary-dark/70">
+													<span>{new Date(entry.changedAt).toLocaleString()}</span>
+													{entry.changedBy && actor && (
+														<span className="inline-flex items-center gap-1.5">
+															<span>· by</span>
+															<Avatar
+																userId={entry.changedBy}
+																initials={actorProfile ? userInitials(actorProfile) : "ST"}
+																alt={actor}
+																size="xs"
+															/>
+															<span>{actor}</span>
+														</span>
+													)}
+												</div>
 												{entry.comment && (
 													<p className="text-xs text-primary-dark/80 mt-1 p-2.5 rounded-[10px] bg-primary-light">
 														{entry.comment}

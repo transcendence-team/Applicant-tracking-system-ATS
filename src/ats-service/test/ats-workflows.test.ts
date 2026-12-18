@@ -1217,7 +1217,9 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         const other = tokenFor(applicantBId, 'ROLE_APPLICANT');
         const hr = tokenFor(hrUserId, 'ROLE_HR');
         assert.equal((await api(path + '/not-a-uuid', { token: hr })).status, 400);
-        assert.equal((await api(path + '/' + applicantAId, { token: other })).status, 403);
+        const applicantView = await api(path + '/' + applicantAId, { token: other });
+        assert.equal(applicantView.status, 200);
+        assert.deepEqual(Buffer.from(await applicantView.arrayBuffer()), lastAvatarBytes);
         const staffView = await api(path + '/' + applicantAId, { token: hr });
         assert.equal(staffView.status, 200);
         assert.deepEqual(Buffer.from(await staffView.arrayBuffer()), lastAvatarBytes);

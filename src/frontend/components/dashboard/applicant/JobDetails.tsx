@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useState } from "react";
+import Avatar from "@/components/ui/Avatar";
 import Button, { buttonStyles } from "@/components/ui/Button";
 import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import FileUploadButton from "@/components/ui/FileUploadButton";
@@ -102,9 +103,14 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 
 	return (
 		<Modal title={job.title} locked={submitting || uploadProgress !== null} onClose={onClose}>
-			<p className="text-primary-dark/70">
-				{[job.location, formatPostedDate(job)].filter(Boolean).join(" · ")}
-			</p>
+			<div className="flex items-center gap-2 text-primary-dark/70">
+				{job.createdBy && (
+					<Avatar userId={job.createdBy} initials="HR" alt="Hiring team avatar" size="xs" />
+				)}
+				<p>
+					{[job.location, formatPostedDate(job)].filter(Boolean).join(" · ")}
+				</p>
+			</div>
 
 			<JobTags job={job} className="mt-4" />
 
