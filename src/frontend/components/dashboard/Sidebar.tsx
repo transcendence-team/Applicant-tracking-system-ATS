@@ -145,7 +145,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	return (
 		<>
 			<aside className="hidden w-48 shrink-0 flex-col text-white bg-primary-dark lg:flex">
-				<p className="mt-12 mb-9 flex h-[60px] shrink-0 items-center pl-6 text-2xl">LOGO</p>
+				<p className="mt-12 mb-9 flex h-[60px] shrink-0 items-center pl-6 text-2xl font-bold tracking-wide">ATS</p>
 				<div className="flex flex-1 flex-col overflow-y-auto px-6 pb-6">
 					{menu}
 				</div>
@@ -163,7 +163,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 					</svg>
 					{unreadCount > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}
 				</button>
-				<span className="text-lg sm:text-2xl">LOGO</span>
+				<span className="text-lg font-bold tracking-wide sm:text-2xl">ATS</span>
 			</div>
 			<dialog
 				ref={drawer}
