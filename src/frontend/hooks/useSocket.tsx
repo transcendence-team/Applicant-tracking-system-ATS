@@ -9,8 +9,8 @@ import {
 	type ReactNode,
 } from "react";
 import { io, type Socket } from "socket.io-client";
-import { apiFetch, getToken } from "@/utils/api";
-import { refreshAccessToken } from "@/utils/auth";
+import { apiFetch } from "@/utils/api";
+import { getToken, refreshAccessToken } from "@/utils/auth";
 import { useAuth } from "@/hooks/useAuth";
 
 export type JobStatus = "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED";
@@ -30,7 +30,7 @@ export type NotificationType =
 	| "RESUME_DELETED"
 	| "APPLICATION_WITHDRAWN";
 
-export type JobEventPayload = {
+type JobEventPayload = {
 	jobId: number;
 	title?: string;
 	status?: JobStatus;
@@ -38,7 +38,7 @@ export type JobEventPayload = {
 	updatedAt: string;
 };
 
-export type ApplicationEventPayload = {
+type ApplicationEventPayload = {
 	applicationId: number;
 	jobId: number;
 	userId: string;
@@ -55,7 +55,7 @@ type ApplicationDeletedPayload = {
 	deletedAt: string;
 };
 
-export type ApplicationMovedPayload = {
+type ApplicationMovedPayload = {
 	applicationId: number;
 	jobId: number;
 	userId: string;
@@ -80,7 +80,7 @@ export type AiAnalysisEventPayload = {
 	timestamp: string;
 };
 
-export type NotificationPayload = {
+type NotificationPayload = {
 	id: number;
 	userId: string;
 	applicationId: number | null;
@@ -91,26 +91,26 @@ export type NotificationPayload = {
 	createdAt: string;
 };
 
-export type NotificationReadPayload = {
+type NotificationReadPayload = {
 	notificationId?: number;
 	all?: boolean;
 	readAt: string;
 };
 
-export type NotificationDeletedPayload = {
+type NotificationDeletedPayload = {
 	notificationId?: number;
 	allRead?: boolean;
 	deletedAt: string;
 };
 
-export type SubscribeAck = {
+type SubscribeAck = {
 	ok: boolean;
 	room?: string;
 	error?: "FORBIDDEN" | "VALIDATION_FAILED";
 	message?: string;
 };
 
-export interface ServerToClientEvents {
+interface ServerToClientEvents {
 	"job:created": (payload: JobEventPayload) => void;
 	"job:updated": (payload: JobEventPayload) => void;
 	"job:deleted": (payload: JobEventPayload) => void;
@@ -126,7 +126,7 @@ export interface ServerToClientEvents {
 	"notification:deleted": (payload: NotificationDeletedPayload) => void;
 }
 
-export interface ClientToServerEvents {
+interface ClientToServerEvents {
 	"job:subscribe": (jobId: number, callback?: (ack: SubscribeAck) => void) => void;
 	"job:unsubscribe": (jobId: number, callback?: (ack: SubscribeAck) => void) => void;
 }
@@ -143,7 +143,6 @@ type SocketContextValue = {
 	connected: boolean;
 	unreadCount: number;
 	setUnreadCount: (updater: number | ((prev: number) => number)) => void;
-	refreshUnreadCount: () => Promise<void>;
 	onSocketEvent: <E extends keyof ServerToClientEvents>(
 		event: E,
 		handler: ServerToClientEvents[E]
@@ -375,7 +374,6 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 				connected,
 				unreadCount,
 				setUnreadCount,
-				refreshUnreadCount,
 				onSocketEvent,
 				subscribeJob,
 				unsubscribeJob,

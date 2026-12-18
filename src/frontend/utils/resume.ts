@@ -1,7 +1,7 @@
 import { authFetch } from "@/utils/auth";
 import { authUploadFile } from "@/utils/upload";
 
-export const MAX_RESUME_BYTES = 10 * 1024 * 1024;
+const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 
 export type Resume = {
 	id: number;
@@ -11,7 +11,7 @@ export type Resume = {
 	fileSize?: number;
 };
 
-export function validateResumeFile(file: File): string | null {
+function validateResumeFile(file: File): string | null {
 	if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== "application/pdf")) {
 		return "Only PDF files (.pdf) are allowed.";
 	}

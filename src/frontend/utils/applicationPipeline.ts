@@ -14,7 +14,7 @@ export type ApplicationStatusItem = {
 	isTerminal: boolean;
 };
 
-export type AiSkillMatchItem = {
+type AiSkillMatchItem = {
 	id?: number;
 	skillId: number;
 	matchType: SkillMatchType;
@@ -59,7 +59,7 @@ export type ApplicationItem = {
 	aiAnalyses?: AiAnalysisItem[];
 };
 
-export type ApplicationHistoryItem = {
+type ApplicationHistoryItem = {
 	id: number;
 	fromStatusId: number | null;
 	toStatusId: number;
@@ -72,7 +72,7 @@ export type ApplicationDetail = ApplicationItem & {
 	history: ApplicationHistoryItem[];
 };
 
-export type ApplicationsPageResponse = {
+type ApplicationsPageResponse = {
 	items: ApplicationItem[];
 	total: number;
 	page: number;
@@ -158,29 +158,6 @@ export async function reanalyzeApplication(applicationId: number): Promise<AiAna
 
 export async function fetchStatuses(): Promise<ApplicationStatusItem[]> {
 	return apiFetch<ApplicationStatusItem[]>("/api/ats/statuses");
-}
-
-export async function fetchAllApplications(params?: {
-	jobId?: number;
-	statusId?: number;
-}): Promise<ApplicationItem[]> {
-	const all: ApplicationItem[] = [];
-	let page = 1;
-
-	while (true) {
-		const qs = new URLSearchParams({ page: String(page), limit: "100" });
-		if (params?.jobId) qs.set("jobId", String(params.jobId));
-		if (params?.statusId) qs.set("statusId", String(params.statusId));
-
-		const data = await apiFetch<ApplicationsPageResponse>(
-			`/api/ats/applications?${qs.toString()}`
-		);
-		all.push(...data.items);
-		if (data.items.length === 0 || all.length >= data.total) break;
-		page++;
-	}
-
-	return all;
 }
 
 export async function fetchApplicationById(id: number): Promise<ApplicationDetail> {

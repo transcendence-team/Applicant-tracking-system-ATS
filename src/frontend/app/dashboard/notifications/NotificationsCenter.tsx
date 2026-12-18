@@ -63,7 +63,7 @@ function notificationHref(notification: NotificationItem, role?: UserRole): stri
 			? `/dashboard/applications?applicationId=${notification.applicationId}`
 			: `/dashboard/myapplications?applicationId=${notification.applicationId}`;
 	}
-	if (notification.type.startsWith("JOB_") || notification.type === "JOB_ASSIGNED") {
+	if (notification.type.startsWith("JOB_")) {
 		return role === "ROLE_ADMIN" ? "/dashboard/jobs" : "/dashboard";
 	}
 	if (notification.type.startsWith("RESUME_")) {
