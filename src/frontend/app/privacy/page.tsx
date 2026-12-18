@@ -29,7 +29,7 @@ const sections: LegalSection[] = [
   {
     title: "Automated analysis",
     paragraphs: [
-      "Applications may be analyzed automatically (the \"AI analysis\" step) to help HR teams review candidates. This analysis is an aid only: hiring decisions are made by people, and you can contact us to ask for a human review of your application.",
+      "Applications may be analyzed with AI tools to help HR teams review candidates. This analysis is an aid only: hiring decisions are made by people, and you can contact us to ask for a human review of your application.",
     ],
   },
   {

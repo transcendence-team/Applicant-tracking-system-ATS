@@ -110,6 +110,12 @@ export default function Login() {
 
 	async function HandleSubmit(e: SubmitEvent<HTMLFormElement>) {
 		e.preventDefault();
+		if (!email.trim() || !password) {
+			setError("Email and password are required.");
+			setMessage("");
+			setUnverified(false);
+			return;
+		}
 		setLoading(true);
 		setError("");
 		setMessage("");
@@ -119,7 +125,7 @@ export default function Login() {
 			const res = await fetch("/api/auth/login", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ email, password }),
+				body: JSON.stringify({ email: email.trim(), password }),
 			});
 
 			if (!res.ok) {
@@ -208,6 +214,7 @@ export default function Login() {
 					className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="Email"
 					type="email"
+					required
 					value={email}
 					onChange={(e) => setEmail(e.target.value)}
 				/>
@@ -215,6 +222,7 @@ export default function Login() {
 					className="w-full h-14 rounded-[20px] bg-primary-light px-6 focus:outline-2"
 					placeholder="Password"
 					type="password"
+					required
 					value={password}
 					onChange={(e) => setPassword(e.target.value)}
 				/>

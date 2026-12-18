@@ -1,6 +1,6 @@
 *This project has been created as part of the 42 curriculum by sbat, himousta, aboukent, nahilal.*
 
-# [PROJECT_NAME] — Enterprise Applicant Tracking System (ATS)
+# ATS — Enterprise Applicant Tracking System
 
 ---
 
@@ -22,7 +22,7 @@
 
 ## Description
 
-**[PROJECT_NAME]** is a full-stack, microservices-based **Enterprise Applicant Tracking System (ATS)** designed to streamline end-to-end hiring for recruiters, administrators, and job seekers.
+**ATS** is a full-stack, microservices-based **Enterprise Applicant Tracking System** designed to streamline end-to-end hiring for recruiters, administrators, and job seekers.
 
 The platform centralizes job publishing, candidate applications, PDF resume management, and real-time recruitment pipeline tracking inside a unified, HTTPS-secured web application. Multiple HR agents can collaborate simultaneously on a drag-and-drop Kanban board with optimistic concurrency control, receive live WebSocket updates without refreshing the page, leverage an isolated LLM microservice for structured resume screening and streaming job-description drafting, and audit system activity through built-in analytics and Prometheus/Grafana observability.
 
