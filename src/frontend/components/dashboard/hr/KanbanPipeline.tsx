@@ -18,7 +18,7 @@ import Textarea from "@/components/ui/Textarea";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/dashboard/PageHeader";
-import Tag from "@/components/ui/Tag";
+import Badge, { CountBadge, type BadgeTone } from "@/components/ui/Badge";
 import { useAuth } from "@/hooks/useAuth";
 import {
 	useSocket,
@@ -40,7 +40,6 @@ import {
 	moveApplicationStatus,
 	openOrDownloadResume,
 	reanalyzeApplication,
-	statusBadgeStyle,
 	type AiAnalysisItem,
 	type ApplicationDetail,
 	type ApplicationItem,
@@ -69,11 +68,25 @@ const BOARD_QUERY_KEYS = [
 	"order",
 ] as const;
 
-const ratings: Record<Recommendation, { label: string; className: string }> = {
-	STRONG_MATCH: { label: "Strong match", className: "bg-emerald-100 text-emerald-800 border-emerald-200" },
-	MATCH: { label: "Match", className: "bg-primary-light text-primary-dark border-primary/20" },
-	PARTIAL_MATCH: { label: "Partial match", className: "bg-amber-100 text-amber-800 border-amber-200" },
-	NO_MATCH: { label: "No match", className: "bg-red-100 text-red-800 border-red-200" },
+const stageTones: Record<string, BadgeTone> = {
+	Applied: "outline",
+	Screening: "primary",
+	Interview: "warning",
+	Offer: "success",
+	Hired: "success",
+	Rejected: "danger",
+	Withdrawn: "neutral",
+};
+
+function StageBadge({ name }: { name: string }) {
+	return <Badge tone={stageTones[name] ?? "neutral"}>{name}</Badge>;
+}
+
+const ratings: Record<Recommendation, { label: string; tone: BadgeTone }> = {
+	STRONG_MATCH: { label: "Strong match", tone: "success" },
+	MATCH: { label: "Match", tone: "primary" },
+	PARTIAL_MATCH: { label: "Partial match", tone: "warning" },
+	NO_MATCH: { label: "No match", tone: "danger" },
 };
 
 const recommendationOptions = [
@@ -97,16 +110,11 @@ function safeExternalUrl(raw?: string | null): string | null {
 	}
 }
 
-function skillMatchClass(matchType: SkillMatchType): string {
-	switch (matchType) {
-		case "EXACT":
-			return "bg-emerald-100 text-emerald-800 border-emerald-200";
-		case "RELATED":
-			return "bg-amber-100 text-amber-800 border-amber-200";
-		case "MISSING":
-			return "bg-red-100 text-red-700 border-red-200";
-	}
-}
+const skillTones: Record<SkillMatchType, BadgeTone> = {
+	EXACT: "success",
+	RELATED: "warning",
+	MISSING: "danger",
+};
 
 function numericScore(score: number | string | null | undefined): number | null {
 	if (score === null || score === undefined) return null;
@@ -689,14 +697,8 @@ function KanbanPipelineContent() {
 									}`}
 								>
 									<div className="flex items-center justify-between gap-2 px-1 mb-4">
-										<div className="flex items-center gap-2 min-w-0">
-											<Tag className={statusBadgeStyle(column.name)}>
-												{column.name}
-											</Tag>
-										</div>
-										<span className="text-xs font-bold text-primary-dark/70">
-											{columnApps.length}
-										</span>
+										<StageBadge name={column.name} />
+										<CountBadge count={columnApps.length} />
 									</div>
 
 									<div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
@@ -740,9 +742,7 @@ function KanbanPipelineContent() {
 																	#{app.id}
 																</span>
 															</div>
-															<Tag className={statusBadgeStyle(app.status.name)}>
-																{app.status.name}
-															</Tag>
+															<StageBadge name={app.status.name} />
 															{candidate?.email && (
 																<p className="text-xs text-primary-dark/70 truncate">
 																	{candidate.email}
@@ -780,7 +780,7 @@ function KanbanPipelineContent() {
 																		AI Score: {score !== null ? `${score}%` : "—"}
 																	</span>
 																	{recBadge && (
-																		<Tag variant="badge" className={recBadge.className}>{recBadge.label}</Tag>
+																		<Badge tone={recBadge.tone}>{recBadge.label}</Badge>
 																	)}
 																</div>
 															)}
@@ -835,7 +835,7 @@ function KanbanPipelineContent() {
 				>
 					<div className="mt-2 space-y-5 [overflow-wrap:anywhere]">
 						<div>
-							<Tag variant="badge" className={statusBadgeStyle(drawerDetail.status.name)}>{drawerDetail.status.name}</Tag>
+							<StageBadge name={drawerDetail.status.name} />
 							<p className="mt-2 text-xs text-primary-dark/70">
 								{drawerDetail.job.title} · Application #{drawerDetail.id} · Applied {new Date(drawerDetail.appliedAt).toLocaleString()}
 							</p>
@@ -943,16 +943,16 @@ function KanbanPipelineContent() {
 									) : (
 										<ProgressBar label="Match score" value={match} />
 									)}
-									{rating && <Tag variant="badge" className={rating.className}>{rating.label}</Tag>}
+									{rating && <Badge tone={rating.tone}>{rating.label}</Badge>}
 									{analysis.summary && <p className="text-sm leading-relaxed text-primary-dark/85">{analysis.summary}</p>}
 									{analysis.skillMatches && analysis.skillMatches.length > 0 && (
 										<div>
 											<h4 className="mb-2 text-xs font-semibold uppercase text-primary-dark/70">Skill matches</h4>
 											<div className="flex flex-wrap gap-1.5">
 												{analysis.skillMatches.map((skill, index) => (
-													<Tag key={`${skill.skillId}-${index}`} variant="badge" className={skillMatchClass(skill.matchType)}>
+													<Badge key={`${skill.skillId}-${index}`} tone={skillTones[skill.matchType]}>
 														{skill.skill?.name ?? skill.skillName ?? `Skill #${skill.skillId}`} · {skill.matchType.toLowerCase()}
-													</Tag>
+													</Badge>
 												))}
 											</div>
 										</div>

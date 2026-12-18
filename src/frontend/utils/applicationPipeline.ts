@@ -196,24 +196,3 @@ export async function moveApplicationStatus(
 		body: JSON.stringify(input),
 	});
 }
-
-export function statusBadgeStyle(statusName: string): string {
-	switch (statusName) {
-		case "Applied":
-			return "bg-primary-light text-primary-dark border-primary/20";
-		case "Screening":
-			return "bg-primary/15 text-primary-dark border-primary/30";
-		case "Interview":
-			return "bg-amber-100 text-amber-800 border-amber-200";
-		case "Offer":
-			return "bg-purple-100 text-purple-800 border-purple-200";
-		case "Hired":
-			return "bg-emerald-100 text-emerald-800 border-emerald-200";
-		case "Rejected":
-			return "bg-red-100 text-red-800 border-red-200";
-		case "Withdrawn":
-			return "bg-primary-dark/10 text-primary-dark/80 border-primary-dark/20";
-		default:
-			return "bg-primary-dark/5 text-primary-dark/80 border-primary-dark/15";
-	}
-}

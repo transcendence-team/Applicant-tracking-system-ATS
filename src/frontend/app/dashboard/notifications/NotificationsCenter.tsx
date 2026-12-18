@@ -7,7 +7,7 @@ import Button, { buttonStyles } from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import Pagination from "@/components/ui/Pagination";
-import Tag from "@/components/ui/Tag";
+import Badge, { CountBadge, type BadgeTone } from "@/components/ui/Badge";
 import FilterTabs from "@/components/ui/FilterTabs";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type NotificationType } from "@/hooks/useSocket";
@@ -43,32 +43,19 @@ const emptyTitles = {
 
 const PAGE_LIMIT = 20;
 
-function notificationTypeMeta(type: NotificationType): { label: string; badgeClass: string } {
-	switch (type) {
-		case "APPLICATION_RECEIVED":
-			return { label: "Application received", badgeClass: "bg-primary-light text-primary-dark border-primary/20" };
-		case "STATUS_CHANGED":
-			return { label: "Status updated", badgeClass: "bg-amber-100 text-amber-800 border-amber-200" };
-		case "NEW_APPLICANT":
-			return { label: "New applicant", badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200" };
-		case "AI_ANALYSIS_READY":
-			return { label: "AI analysis", badgeClass: "bg-purple-100 text-purple-800 border-purple-200" };
-		case "JOB_ASSIGNED":
-			return { label: "Job assigned", badgeClass: "bg-primary/15 text-primary-dark border-primary/30" };
-		case "JOB_CREATED":
-			return { label: "Job created", badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200" };
-		case "JOB_UPDATED":
-			return { label: "Job updated", badgeClass: "bg-primary-light text-primary-dark border-primary/20" };
-		case "JOB_DELETED":
-			return { label: "Job deleted", badgeClass: "bg-red-100 text-red-800 border-red-200" };
-		case "RESUME_UPLOADED":
-			return { label: "Resume uploaded", badgeClass: "bg-primary-light text-primary-dark border-primary/20" };
-		case "RESUME_DELETED":
-			return { label: "Resume deleted", badgeClass: "bg-red-100 text-red-800 border-red-200" };
-		case "APPLICATION_WITHDRAWN":
-			return { label: "Application withdrawn", badgeClass: "bg-orange-100 text-orange-800 border-orange-200" };
-	}
-}
+const notificationBadges: Record<NotificationType, { label: string; tone: BadgeTone }> = {
+	APPLICATION_RECEIVED: { label: "Application received", tone: "primary" },
+	STATUS_CHANGED: { label: "Status updated", tone: "primary" },
+	NEW_APPLICANT: { label: "New applicant", tone: "success" },
+	AI_ANALYSIS_READY: { label: "AI analysis", tone: "primary" },
+	JOB_ASSIGNED: { label: "Job assigned", tone: "primary" },
+	JOB_CREATED: { label: "Job created", tone: "success" },
+	JOB_UPDATED: { label: "Job updated", tone: "primary" },
+	JOB_DELETED: { label: "Job deleted", tone: "danger" },
+	RESUME_UPLOADED: { label: "Resume uploaded", tone: "success" },
+	RESUME_DELETED: { label: "Resume deleted", tone: "danger" },
+	APPLICATION_WITHDRAWN: { label: "Application withdrawn", tone: "warning" },
+};
 
 function notificationHref(notification: NotificationItem, role?: UserRole): string | null {
 	if (notification.applicationId !== null) {
@@ -215,7 +202,7 @@ export default function NotificationsCenter() {
 					compact
 					options={[
 						{ value: "ALL", label: "All" },
-						{ value: "UNREAD", label: `Unread (${unreadCount})` },
+						{ value: "UNREAD", label: <>Unread <CountBadge count={unreadCount} /></> },
 					]}
 					value={filter}
 					onChange={(mode) => {
@@ -267,7 +254,7 @@ export default function NotificationsCenter() {
 				) : (
 					<div className="space-y-3">
 						{items.map((notification) => {
-							const meta = notificationTypeMeta(notification.type);
+							const meta = notificationBadges[notification.type];
 							const href = notificationHref(notification, user?.role);
 							const busy = busyId !== null || busyAction !== null;
 
@@ -285,7 +272,7 @@ export default function NotificationsCenter() {
 											{!notification.isRead && (
 												<span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" aria-label="Unread" />
 											)}
-											<Tag variant="badge" className={meta.badgeClass}>{meta.label}</Tag>
+											<Badge tone={meta.tone}>{meta.label}</Badge>
 											<time className="text-xs text-primary-dark/70" dateTime={notification.createdAt}>
 												{new Date(notification.createdAt).toLocaleString()}
 											</time>

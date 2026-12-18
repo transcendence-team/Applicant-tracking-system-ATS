@@ -8,7 +8,7 @@ import FilterTabs from "@/components/ui/FilterTabs";
 import Input from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
-import Tag from "@/components/ui/Tag";
+import Badge, { type BadgeTone } from "@/components/ui/Badge";
 import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
@@ -37,16 +37,11 @@ const accountStatuses = [
 
 const emptyAccount = { firstName: "", lastName: "", email: "", password: "", role: "ROLE_HR" as UserRole };
 
-function roleBadgeStyle(role: UserRole): string {
-	switch (role) {
-		case "ROLE_ADMIN":
-			return "bg-purple-100 text-purple-800 border-purple-200";
-		case "ROLE_HR":
-			return "bg-primary-light text-primary-dark border-primary/20";
-		case "ROLE_APPLICANT":
-			return "bg-primary-dark/5 text-primary-dark/80 border-primary-dark/15";
-	}
-}
+const roleTones: Record<UserRole, BadgeTone> = {
+	ROLE_ADMIN: "primary",
+	ROLE_HR: "outline",
+	ROLE_APPLICANT: "neutral",
+};
 
 function isSameUser(a?: string | null, b?: string | null): boolean {
 	return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
@@ -345,18 +340,13 @@ export default function AdminUsersPage() {
 								<div className="min-w-0">
 									<div className="flex flex-wrap items-center gap-2">
 										<h2 className="truncate text-sm font-bold">{userDisplayName(account)}</h2>
-										{isSelf && <Tag variant="badge">You</Tag>}
-										<Tag variant="badge" className={roleBadgeStyle(account.role)}>
+										{isSelf && <Badge tone="outline">You</Badge>}
+										<Badge tone={roleTones[account.role]}>
 											{formatRoleLabel(account.role)}
-										</Tag>
-										<Tag
-											variant="badge"
-											className={account.active
-												? "border-emerald-200 bg-emerald-50 text-emerald-700"
-												: "border-red-200 bg-red-50 text-red-700"}
-										>
+										</Badge>
+										<Badge tone={account.active ? "success" : "danger"}>
 											{account.active ? "Active" : "Disabled"}
-										</Tag>
+										</Badge>
 									</div>
 									<p className="mt-0.5 break-words text-xs text-primary-dark/65">
 										{account.email}{position && ` · ${position}`}

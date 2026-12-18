@@ -209,18 +209,3 @@ export function formatPostedDate(job: Job): string {
 	if (days < 30) return `${days} days ago`;
 	return date.toLocaleDateString();
 }
-
-export function jobStatusBadgeStyle(status?: JobStatus): string {
-	switch (status) {
-		case "OPEN":
-			return "bg-emerald-100 text-emerald-800 border-emerald-200";
-		case "DRAFT":
-			return "bg-amber-100 text-amber-800 border-amber-200";
-		case "CLOSED":
-			return "bg-primary-dark/10 text-primary-dark/80 border-primary-dark/20";
-		case "ARCHIVED":
-			return "bg-purple-100 text-purple-800 border-purple-200";
-		default:
-			return "bg-primary-dark/5 text-primary-dark/80 border-primary-dark/15";
-	}
-}
