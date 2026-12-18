@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/dashboard/PageHeader";
+import EmptyState from "@/components/ui/EmptyState";
+import FeedbackMessage from "@/components/ui/FeedbackMessage";
+import FilterBar, { FilterField, filterControl } from "@/components/ui/FilterBar";
+import Select from "@/components/ui/Select";
 import Pagination from "@/components/ui/Pagination";
 import { ApiError, apiFetch } from "@/utils/api";
 
@@ -195,17 +199,10 @@ export default function AuditLogsView() {
 	const currentFetchError = fetchError?.query === queryString ? fetchError.message : "";
 	const activeError = validationError || currentFetchError;
 	const visibleResult = activeError ? null : result;
-	const hasFilters = Boolean(
-		urlEntityType ||
-			urlAction ||
-			urlUserId ||
-			urlDateFrom ||
-			urlDateTo ||
-			actionDraft.trim() ||
-			trimmedUserIdDraft,
-	);
-	const hasCustomEntityType =
-		Boolean(urlEntityType) && !ENTITY_TYPE_OPTIONS.some((option) => option.value === urlEntityType);
+	const activeCount = [urlEntityType, trimmedUserIdDraft, urlDateFrom, urlDateTo].filter(Boolean).length;
+	const entityOptions = urlEntityType && !ENTITY_TYPE_OPTIONS.some((option) => option.value === urlEntityType)
+		? [...ENTITY_TYPE_OPTIONS, { value: urlEntityType, label: urlEntityType }]
+		: ENTITY_TYPE_OPTIONS;
 
 	const subtitle = validationError
 		? "Invalid filter values"
@@ -217,51 +214,27 @@ export default function AuditLogsView() {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<PageHeader
-				title="Audit logs"
-				subtitle={subtitle}
-				action={
-					hasFilters ? (
-						<button
-							type="button"
-							onClick={clearFilters}
-							className="h-10 cursor-pointer rounded-[12px] secondary-action px-4 text-sm font-semibold"
-						>
-							Clear filters
-						</button>
-					) : undefined
-				}
-			/>
-
-			<section aria-label="Audit log filters" className="mb-5 grid grid-cols-1 gap-3 rounded-[20px] bg-primary-light p-4 sm:grid-cols-2 xl:grid-cols-5">
-				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
-					Entity type
-					<select
+			<PageHeader title="Audit logs" subtitle={subtitle} />
+			<FilterBar
+				label="Audit log filters"
+				searchLabel="Filter by action"
+				placeholder="Action, e.g. APPLICATION_CREATED"
+				search={actionDraft}
+				searchMaxLength={100}
+				onSearch={setActionDraft}
+				onSearchKeyDown={handleDraftKeyDown}
+				onReset={clearFilters}
+				activeCount={activeCount}
+			>
+				<FilterField label="Entity type">
+					<Select
+						options={entityOptions}
 						value={urlEntityType}
 						onChange={(event) => updateFilters({ entityType: event.target.value })}
-						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
-					>
-						{ENTITY_TYPE_OPTIONS.map((option) => (
-							<option key={option.value || "all"} value={option.value}>
-								{option.label}
-							</option>
-						))}
-						{hasCustomEntityType && <option value={urlEntityType}>{urlEntityType}</option>}
-					</select>
-				</label>
-				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
-					Action
-					<input
-						maxLength={100}
-						value={actionDraft}
-						onChange={(event) => setActionDraft(event.target.value)}
-						onKeyDown={handleDraftKeyDown}
-						placeholder="e.g. APPLICATION_CREATED"
-						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
+						className={filterControl}
 					/>
-				</label>
-				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
-					User ID
+				</FilterField>
+				<FilterField label="User ID">
 					<input
 						maxLength={36}
 						value={userIdDraft}
@@ -269,91 +242,92 @@ export default function AuditLogsView() {
 						onKeyDown={handleDraftKeyDown}
 						aria-invalid={userIdDraftInvalid || undefined}
 						placeholder="UUID"
-						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
+						className={filterControl}
 					/>
 					{userIdDraftInvalid && (
-						<span className="text-[11px] font-normal text-amber-700">
+						<span role="alert" className="text-xs font-normal text-amber-700">
 							Enter a valid UUID to filter by user.
 						</span>
 					)}
-				</label>
-				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
-					From
+				</FilterField>
+				<FilterField label="From">
 					<input
 						type="date"
 						value={urlDateFrom}
 						max={urlDateTo || undefined}
 						onChange={(event) => updateFilters({ dateFrom: event.target.value })}
-						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
+						className={filterControl}
 					/>
-				</label>
-				<label className="flex flex-col gap-1 text-xs font-semibold text-primary-dark/70">
-					To
+				</FilterField>
+				<FilterField label="To">
 					<input
 						type="date"
 						value={urlDateTo}
 						min={urlDateFrom || undefined}
 						onChange={(event) => updateFilters({ dateTo: event.target.value })}
-						className="h-10 rounded-[10px] border border-primary/20 bg-white px-3 text-sm font-normal text-primary-dark"
+						className={filterControl}
 					/>
-				</label>
-			</section>
+				</FilterField>
+			</FilterBar>
 
-			{activeError && (
-				<p role="alert" className="mb-4 rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-					{activeError}
-				</p>
-			)}
+			<FeedbackMessage className="mb-4 rounded-[14px] border border-red-200 bg-red-50 px-4 py-3">
+				{activeError}
+			</FeedbackMessage>
 
-			<div className="min-h-0 flex-1 overflow-auto rounded-[20px] border border-primary/20 bg-white">
-				<table className="w-full min-w-[850px] border-collapse text-left text-sm">
-					<thead className="sticky top-0 bg-primary-light text-xs uppercase tracking-wide text-primary-dark/70">
-						<tr>
-							<th className="px-4 py-3 font-semibold">Timestamp</th>
-							<th className="px-4 py-3 font-semibold">Action</th>
-							<th className="px-4 py-3 font-semibold">Entity</th>
-							<th className="px-4 py-3 font-semibold">User ID</th>
-							<th className="px-4 py-3 font-semibold">Details</th>
-						</tr>
-					</thead>
-					<tbody className="divide-y divide-primary/15">
-						{loading && !visibleResult ? (
-							<tr><td colSpan={5} className="px-4 py-12 text-center text-primary-dark/70">Loading audit logs…</td></tr>
-						) : visibleResult?.items.length ? visibleResult.items.map((log) => (
-							<tr key={log.id} className="align-top hover:bg-primary-light">
-								<td className="whitespace-nowrap px-4 py-4 text-xs text-primary-dark/70">
-									<time dateTime={log.createdAt}>{new Date(log.createdAt).toLocaleString()}</time>
-								</td>
-								<td className="px-4 py-4 font-semibold text-primary-dark">{log.action}</td>
-								<td className="px-4 py-4 text-primary-dark/75">
-									{log.entityType ?? "—"}{log.entityId !== null ? ` #${log.entityId}` : ""}
-								</td>
-								<td className="max-w-48 break-all px-4 py-4 font-mono text-xs text-primary-dark/65">{log.userId ?? "System"}</td>
-								<td className="px-4 py-4">
-									<details>
-										<summary className="cursor-pointer text-xs font-semibold text-primary">View changes</summary>
-										<div className="mt-2 grid max-w-xl gap-2 text-xs md:grid-cols-2">
-											<div>
-												<p className="mb-1 font-semibold">Before</p>
-												<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-primary-light p-2">{serializedValues(log.oldValues)}</pre>
-											</div>
-											<div>
-												<p className="mb-1 font-semibold">After</p>
-												<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-primary-light p-2">{serializedValues(log.newValues)}</pre>
-											</div>
-										</div>
-									</details>
-								</td>
-							</tr>
-						)) : (
+			<div className="@container min-h-0 flex-1 overflow-auto rounded-[20px] border border-primary/20 bg-white">
+				{loading && !visibleResult ? (
+					<FeedbackMessage kind="info" className="py-12 text-center">Loading audit logs…</FeedbackMessage>
+				) : !visibleResult?.items.length ? (
+					<div className="py-12 text-center">
+						<EmptyState title={activeError ? "Audit logs could not be loaded." : "No audit records match these filters."} />
+					</div>
+				) : (
+					<table className="w-full table-fixed text-left text-sm @max-4xl:block">
+						<thead className="sticky top-0 bg-primary-light text-xs uppercase tracking-wide text-primary-dark/70 @max-4xl:sr-only">
 							<tr>
-								<td colSpan={5} className="px-4 py-12 text-center text-primary-dark/70">
-									{activeError ? "Audit logs could not be loaded." : "No audit records match these filters."}
-								</td>
+								{["Timestamp", "Action", "Entity", "User ID", "Details"].map((column) => (
+									<th key={column} scope="col" className="px-4 py-3 font-semibold">{column}</th>
+								))}
 							</tr>
-						)}
-					</tbody>
-				</table>
+						</thead>
+						<tbody className="divide-y divide-primary/15 @max-4xl:block">
+							{visibleResult.items.map((log) => (
+								<tr
+									key={log.id}
+									className="align-top wrap-anywhere hover:bg-primary-light @max-4xl:grid @max-4xl:gap-2 @max-4xl:p-4 @4xl:[&>td]:p-4"
+								>
+									<td className="text-xs text-primary-dark/70">
+										<time dateTime={log.createdAt}>{new Date(log.createdAt).toLocaleString()}</time>
+									</td>
+									<td className="font-semibold">{log.action}</td>
+									<td className="text-primary-dark/75">
+										<span className="@4xl:hidden">Entity: </span>
+										{log.entityType ?? "—"}{log.entityId !== null ? ` #${log.entityId}` : ""}
+									</td>
+									<td className="font-mono text-xs text-primary-dark/65">
+										<span className="font-sans @4xl:hidden">User ID: </span>
+										{log.userId ?? "System"}
+									</td>
+									<td>
+										<details>
+											<summary className="cursor-pointer text-xs font-semibold text-primary">View changes</summary>
+											<div className="mt-2 grid gap-2 text-xs @lg:@max-4xl:grid-cols-2">
+												{(["Before", "After"] as const).map((label) => (
+													<div key={label} className="min-w-0">
+														<p className="mb-1 font-semibold">{label}</p>
+														<pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg bg-primary-light p-2">
+															{serializedValues(label === "Before" ? log.oldValues : log.newValues)}
+														</pre>
+													</div>
+												))}
+											</div>
+										</details>
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				)}
 			</div>
 
 			{visibleResult && (

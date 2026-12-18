@@ -1,6 +1,15 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
+import Avatar from "@/components/ui/Avatar";
+import Button from "@/components/ui/Button";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import EmptyState from "@/components/ui/EmptyState";
+import FilterTabs from "@/components/ui/FilterTabs";
+import Input from "@/components/ui/Input";
+import Modal from "@/components/ui/Modal";
+import Select from "@/components/ui/Select";
+import Tag from "@/components/ui/Tag";
+import FeedbackMessage, { type Feedback } from "@/components/ui/FeedbackMessage";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useAuth } from "@/hooks/useAuth";
@@ -17,7 +26,16 @@ import {
 type RoleFilter = "ALL" | UserRole;
 type ActiveFilter = "ALL" | "ACTIVE" | "DISABLED";
 
-const ROLES: UserRole[] = ["ROLE_APPLICANT", "ROLE_HR", "ROLE_ADMIN"];
+const roles: UserRole[] = ["ROLE_APPLICANT", "ROLE_HR", "ROLE_ADMIN"];
+const roleOptions = roles.map((value) => ({ value, label: formatRoleLabel(value) }));
+const roleFilters = [{ value: "ALL", label: "All roles" }, ...roleOptions] as const;
+const accountStatuses = [
+	{ value: "ALL", label: "All statuses" },
+	{ value: "ACTIVE", label: "Active only" },
+	{ value: "DISABLED", label: "Disabled only" },
+];
+
+const emptyAccount = { firstName: "", lastName: "", email: "", password: "", role: "ROLE_HR" as UserRole };
 
 function roleBadgeStyle(role: UserRole): string {
 	switch (role) {
@@ -43,115 +61,83 @@ export default function AdminUsersPage() {
 	const [roleFilter, setRoleFilter] = useState<RoleFilter>("ALL");
 	const [activeFilter, setActiveFilter] = useState<ActiveFilter>("ALL");
 
-	const [createOpen, setCreateOpen] = useState(false);
-	const [createForm, setCreateForm] = useState({
-		firstName: "",
-		lastName: "",
-		email: "",
-		password: "",
-		role: "ROLE_HR" as UserRole,
-	});
-	const [createError, setCreateError] = useState("");
-	const [creating, setCreating] = useState(false);
-
-	const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+	const [editor, setEditor] = useState<"create" | UserProfile | null>(null);
+	const createOpen = editor === "create";
+	const editingUser = createOpen ? null : editor;
+	const editingSelf = isSameUser(currentUser?.id, editingUser?.id);
+	const [saving, setSaving] = useState(false);
+	const [formError, setFormError] = useState("");
+	const [createForm, setCreateForm] = useState(emptyAccount);
 	const [editForm, setEditForm] = useState({
 		role: "ROLE_APPLICANT" as UserRole,
 		active: true,
 		department: "",
 		jobTitle: "",
 	});
-	const [editError, setEditError] = useState("");
-	const [savingEdit, setSavingEdit] = useState(false);
 
-	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-	const [deletingId, setDeletingId] = useState<string | null>(null);
-	const [feedback, setFeedback] = useState<{
-		type: "success" | "error";
-		text: string;
-	} | null>(null);
+	const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
+	const [deleting, setDeleting] = useState(false);
+	const [deleteError, setDeleteError] = useState("");
+	const [feedback, setFeedback] = useState<Feedback | null>(null);
 
-	const loadUsers = useCallback(async () => {
-		try {
-			const data = await apiFetch<UserProfile[]>("/api/auth/users");
-			setUsers(data);
-			setError("");
-		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load user accounts."
-			);
-		} finally {
-			setLoading(false);
-		}
+	const loadUsers = useCallback((signal?: AbortSignal) => {
+		return apiFetch<UserProfile[]>("/api/auth/users", { signal })
+			.then((data) => {
+				if (signal?.aborted) return;
+				setUsers(data);
+				setError("");
+			})
+			.catch((err: unknown) => {
+				if (!signal?.aborted) setError(err instanceof ApiError ? err.message : "Could not load user accounts.");
+			})
+			.finally(() => {
+				if (!signal?.aborted) setLoading(false);
+			});
 	}, []);
 
 	useEffect(() => {
 		if (authLoading || !isAdmin) return;
-		let cancelled = false;
+		const controller = new AbortController();
+		void loadUsers(controller.signal);
+		return () => controller.abort();
+	}, [authLoading, isAdmin, loadUsers]);
 
-		apiFetch<UserProfile[]>("/api/auth/users")
-			.then((data) => {
-				if (cancelled) return;
-				setUsers(data);
-				setError("");
-			})
-			.catch((err) => {
-				if (cancelled) return;
-				setError(
-					err instanceof ApiError
-						? err.message
-						: "Could not load user accounts."
-				);
-			})
-			.finally(() => {
-				if (!cancelled) setLoading(false);
-			});
-
-		return () => {
-			cancelled = true;
+	function createField(name: Exclude<keyof typeof emptyAccount, "role">) {
+		return {
+			name,
+			value: createForm[name],
+			onChange: (event: React.ChangeEvent<HTMLInputElement>) => setCreateForm({ ...createForm, [name]: event.target.value }),
 		};
-	}, [authLoading, isAdmin]);
-
-	useEffect(() => {
-		if (!createOpen && !editingUser) return;
-		function onKeyDown(e: KeyboardEvent) {
-			if (e.key === "Escape") {
-				if (!creating) setCreateOpen(false);
-				if (!savingEdit) setEditingUser(null);
-			}
-		}
-		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [createOpen, editingUser, creating, savingEdit]);
+	}
 
 	function openEditModal(target: UserProfile) {
-		setEditingUser(target);
+		setEditor(target);
 		setEditForm({
 			role: target.role,
 			active: target.active,
 			department: target.department ?? "",
 			jobTitle: target.jobTitle ?? "",
 		});
-		setEditError("");
+		setFormError("");
 	}
 
 	async function handleCreateSubmit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
-		setCreateError("");
+		setFormError("");
 
 		const firstName = createForm.firstName.trim();
 		const lastName = createForm.lastName.trim();
 		const email = createForm.email.trim();
 		if (!firstName || !lastName || !email) {
-			setCreateError("First name, last name, and email are required.");
+			setFormError("First name, last name, and email are required.");
 			return;
 		}
 		if (createForm.password.length < 6) {
-			setCreateError("Password must be at least 6 characters.");
+			setFormError("Password must be at least 6 characters.");
 			return;
 		}
 
-		setCreating(true);
+		setSaving(true);
 		try {
 			await apiFetch<string>("/api/auth/create-user", {
 				method: "POST",
@@ -164,33 +150,26 @@ export default function AdminUsersPage() {
 				}),
 			});
 			await loadUsers();
-			setCreateOpen(false);
-			setCreateForm({
-				firstName: "",
-				lastName: "",
-				email: "",
-				password: "",
-				role: "ROLE_HR",
-			});
+			setEditor(null);
+			setCreateForm(emptyAccount);
 			setFeedback({
-				type: "success",
-				text: `Created account for ${email} (${formatRoleLabel(createForm.role)}).`,
+				kind: "success",
+				message: `Created account for ${email} (${formatRoleLabel(createForm.role)}).`,
 			});
 		} catch (err) {
-			setCreateError(
+			setFormError(
 				err instanceof ApiError ? err.message : "Could not create user."
 			);
 		} finally {
-			setCreating(false);
+			setSaving(false);
 		}
 	}
 
 	async function handleEditSubmit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		if (!editingUser) return;
-		setEditError("");
-		setSavingEdit(true);
-		const editingSelf = isSameUser(currentUser?.id, editingUser.id);
+		setFormError("");
+		setSaving(true);
 
 		try {
 			const payload: Record<string, unknown> = {
@@ -213,47 +192,42 @@ export default function AdminUsersPage() {
 			if (editingSelf) {
 				setUser(updated);
 			}
-			setEditingUser(null);
+			setEditor(null);
 			setFeedback({
-				type: "success",
-				text: `Updated account for ${userDisplayName(updated)}.`,
+				kind: "success",
+				message: `Updated account for ${userDisplayName(updated)}.`,
 			});
 		} catch (err) {
-			setEditError(
+			setFormError(
 				err instanceof ApiError ? err.message : "Could not update user."
 			);
 		} finally {
-			setSavingEdit(false);
+			setSaving(false);
 		}
 	}
 
 	async function handleDelete(target: UserProfile) {
 		if (isSameUser(currentUser?.id, target.id)) {
-			setFeedback({
-				type: "error",
-				text: "You cannot delete your own admin account from this screen.",
-			});
+			setDeleteError("You cannot delete your own admin account from this screen.");
 			return;
 		}
-		setDeletingId(target.id);
+		setDeleting(true);
+		setDeleteError("");
 		setFeedback(null);
 		try {
 			await apiFetch<void>(`/api/auth/users/${target.id}`, {
 				method: "DELETE",
 			});
 			setUsers((prev) => prev.filter((u) => u.id !== target.id));
-			setConfirmDeleteId(null);
+			setDeleteTarget(null);
 			setFeedback({
-				type: "success",
-				text: `Deleted account ${target.email}.`,
+				kind: "success",
+				message: `Deleted account ${target.email}.`,
 			});
 		} catch (err) {
-			setFeedback({
-				type: "error",
-				text: err instanceof ApiError ? err.message : "Could not delete user.",
-			});
+			setDeleteError(err instanceof ApiError ? err.message : "Could not delete user.");
 		} finally {
-			setDeletingId(null);
+			setDeleting(false);
 		}
 	}
 
@@ -288,509 +262,235 @@ export default function AdminUsersPage() {
 		);
 	});
 
+	function closeForm() {
+		setEditor(null);
+		setCreateForm(emptyAccount);
+	}
+
 	return (
-		<div className="h-full flex flex-col">
+		<div className="@container flex h-full min-h-0 flex-col">
 			<PageHeader
 				title="Users & roles"
-				subtitle={
-					loading
-						? "Loading..."
-						: `${filteredUsers.length} of ${users.length} account${users.length === 1 ? "" : "s"}`
-				}
+				subtitle={loading ? "Loading..." : `${filteredUsers.length} of ${users.length} account${users.length === 1 ? "" : "s"}`}
 				action={
-					<button
+					<Button
 						type="button"
+						size="sm"
 						onClick={() => {
-							setCreateError("");
-							setCreateOpen(true);
+							setFormError("");
+							setEditor("create");
 						}}
-						className="px-5 py-2.5 rounded-[12px] primary-action text-sm font-semibold cursor-pointer"
 					>
 						+ Create user
-					</button>
+					</Button>
 				}
 			/>
 
-			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-				<div className="flex flex-wrap items-center gap-2">
-					<div className="inline-flex flex-wrap rounded-[14px] bg-white p-1 border border-primary/20">
-						{(["ALL", ...ROLES] as RoleFilter[]).map((role) => (
-							<button
-								key={role}
-								type="button"
-								onClick={() => setRoleFilter(role)}
-								className={`px-3 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
-									roleFilter === role
-										? "bg-primary text-white"
-										: "text-primary-dark/75 hover:bg-primary-light hover:text-primary"
-								}`}
-							>
-								{role === "ALL" ? "All roles" : formatRoleLabel(role)}
-							</button>
-						))}
-					</div>
-
-					<select
+			<div className="mb-5 flex shrink-0 flex-wrap items-center gap-2">
+				<FilterTabs<RoleFilter>
+					label="Filter by role"
+					options={roleFilters}
+					value={roleFilter}
+					onChange={setRoleFilter}
+					compact
+				/>
+				<div className="grid min-w-0 flex-1 basis-full grid-cols-[minmax(0,1fr)_auto] gap-2 @3xl:basis-80">
+					<Input
+						compact
+						type="search"
+						label="Search users by name, email, department or job title"
+						placeholder="Search users..."
+						value={search}
+						onChange={(e) => setSearch(e.target.value)}
+					/>
+					<Select
+						aria-label="Filter by account status"
+						options={accountStatuses}
 						value={activeFilter}
 						onChange={(e) => setActiveFilter(e.target.value as ActiveFilter)}
-						aria-label="Filter by account status"
-						className="h-10 rounded-[12px] bg-white border border-primary/20 px-3 text-xs font-semibold outline-none focus:border-primary"
-					>
-						<option value="ALL">All statuses</option>
-						<option value="ACTIVE">Active only</option>
-						<option value="DISABLED">Disabled only</option>
-					</select>
+						className="h-11 rounded-xl border border-primary/25 bg-white px-2 text-sm"
+					/>
 				</div>
-
-				<input
-					type="search"
-					value={search}
-					onChange={(e) => setSearch(e.target.value)}
-					placeholder="Search name, email, department..."
-					className="h-10 w-full sm:w-64 rounded-[12px] bg-white border border-primary/20 px-3.5 text-sm outline-none focus:border-primary"
-				/>
 			</div>
 
 			{feedback && (
-				<div
-					className={`mb-4 px-4 py-3 rounded-[14px] text-sm font-medium border flex items-center justify-between gap-3 ${
-						feedback.type === "success"
-							? "bg-emerald-50 text-emerald-800 border-emerald-200"
-							: "bg-red-50 text-red-700 border-red-200"
+				<FeedbackMessage
+					kind={feedback.kind}
+					className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+						feedback.kind === "success" ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
 					}`}
 				>
-					<span>{feedback.text}</span>
-					<button
-						type="button"
-						onClick={() => setFeedback(null)}
-						className="text-xs opacity-70 hover:opacity-100 cursor-pointer"
-					>
-						✕
-					</button>
-				</div>
+					<span className="min-w-0 break-words">{feedback.message}</span>
+					<button type="button" aria-label="Dismiss message" onClick={() => setFeedback(null)} className="cursor-pointer">✕</button>
+				</FeedbackMessage>
 			)}
 
-			<div className="flex-1 min-h-0 overflow-y-auto pr-1">
+			<div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
 				{loading ? (
-					<p className="text-primary-dark/70">Loading user accounts...</p>
+					<FeedbackMessage kind="info">Loading user accounts...</FeedbackMessage>
 				) : error ? (
-					<p className="text-red-600">{error}</p>
+					<FeedbackMessage>{error}</FeedbackMessage>
 				) : filteredUsers.length === 0 ? (
-					<div className="bg-white rounded-[24px] p-10 text-center border border-primary/15">
-						<h2 className="text-lg font-semibold text-primary-dark">
-							No users match your filters
-						</h2>
-					</div>
-				) : (
-					<div className="space-y-3">
-						{filteredUsers.map((account) => {
-							const isSelf = isSameUser(currentUser?.id, account.id);
-							const isDeleting = deletingId === account.id;
-
-							return (
-								<div
-									key={account.id}
-									className="bg-white rounded-[20px] p-5 border border-primary/15 flex flex-wrap items-center justify-between gap-4"
-								>
-									<div className="flex items-center gap-3.5 min-w-0 flex-1">
-										<div className="w-11 h-11 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold shrink-0">
-											{userInitials(account)}
-										</div>
-										<div className="min-w-0">
-											<div className="flex flex-wrap items-center gap-2">
-												<p className="text-sm font-bold text-primary-dark truncate">
-													{userDisplayName(account)}
-												</p>
-												{isSelf && (
-													<span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-light text-primary-dark">
-														You
-													</span>
-												)}
-												<span
-													className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${roleBadgeStyle(
-														account.role
-													)}`}
-												>
-													{formatRoleLabel(account.role)}
-												</span>
-												<span
-													className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-														account.active
-															? "bg-emerald-50 text-emerald-700 border-emerald-200"
-															: "bg-red-50 text-red-700 border-red-200"
-													}`}
-												>
-													{account.active ? "Active" : "Disabled"}
-												</span>
-											</div>
-											<p className="text-xs text-primary-dark/65 truncate mt-0.5">
-												{account.email}
-												{account.department || account.jobTitle
-													? ` · ${[account.jobTitle, account.department]
-															.filter(Boolean)
-															.join(" @ ")}`
-													: ""}
-											</p>
-											<p className="text-[11px] text-primary-dark/70 mt-0.5">
-												Joined {new Date(account.createdAt).toLocaleDateString()}
-												{account.lastLoginAt
-													? ` · Last login ${new Date(
-															account.lastLoginAt
-														).toLocaleString()}`
-													: ""}
-											</p>
-										</div>
-									</div>
-
-									<div className="flex items-center gap-2 shrink-0">
-										<button
-											type="button"
-											onClick={() => openEditModal(account)}
-											className="px-3.5 py-2 rounded-[10px] secondary-action text-xs font-semibold cursor-pointer"
+					<EmptyState bordered title="No users match your filters" />
+				) : filteredUsers.map((account) => {
+					const isSelf = isSameUser(currentUser?.id, account.id);
+					const position = [account.jobTitle, account.department].filter(Boolean).join(" @ ");
+					return (
+						<article
+							key={account.id}
+							className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-primary/15 bg-white p-4 sm:p-5"
+						>
+							<div className="flex min-w-0 flex-1 basis-full items-center gap-3 @xl:basis-80">
+								<Avatar initials={userInitials(account)} />
+								<div className="min-w-0">
+									<div className="flex flex-wrap items-center gap-2">
+										<h2 className="truncate text-sm font-bold">{userDisplayName(account)}</h2>
+										{isSelf && <Tag variant="badge">You</Tag>}
+										<Tag variant="badge" className={roleBadgeStyle(account.role)}>
+											{formatRoleLabel(account.role)}
+										</Tag>
+										<Tag
+											variant="badge"
+											className={account.active
+												? "border-emerald-200 bg-emerald-50 text-emerald-700"
+												: "border-red-200 bg-red-50 text-red-700"}
 										>
-											Edit
-										</button>
-
-										{!isSelf &&
-											(confirmDeleteId === account.id ? (
-												<div className="flex items-center gap-1.5">
-													<button
-														type="button"
-														disabled={isDeleting}
-														onClick={() => void handleDelete(account)}
-														className="px-3 py-2 rounded-[10px] bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-													>
-														{isDeleting ? "Deleting..." : "Confirm delete"}
-													</button>
-													<button
-														type="button"
-														onClick={() => setConfirmDeleteId(null)}
-														className="px-2.5 py-2 rounded-[10px] secondary-action text-xs font-medium cursor-pointer"
-													>
-														Cancel
-													</button>
-												</div>
-											) : (
-												<button
-													type="button"
-													onClick={() => setConfirmDeleteId(account.id)}
-													className="px-3.5 py-2 rounded-[10px] border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold cursor-pointer"
-												>
-													Delete
-												</button>
-											))}
+											{account.active ? "Active" : "Disabled"}
+										</Tag>
 									</div>
+									<p className="mt-0.5 break-words text-xs text-primary-dark/65">
+										{account.email}{position && ` · ${position}`}
+									</p>
+									<p className="mt-0.5 text-[11px] text-primary-dark/70">
+										Joined {new Date(account.createdAt).toLocaleDateString()}
+										{account.lastLoginAt && ` · Last login ${new Date(account.lastLoginAt).toLocaleString()}`}
+									</p>
 								</div>
-							);
-						})}
-					</div>
-				)}
+							</div>
+							<div className="ml-auto flex gap-2">
+								<Button type="button" size="xs" variant="secondary" onClick={() => openEditModal(account)}>
+									Edit
+								</Button>
+								{!isSelf && (
+									<Button
+										type="button"
+										size="xs"
+										variant="dangerOutline"
+										onClick={() => {
+											setDeleteError("");
+											setDeleteTarget(account);
+										}}
+									>
+										Delete
+									</Button>
+								)}
+							</div>
+						</article>
+					);
+				})}
 			</div>
 
-			{/* Create User Modal */}
-			{createOpen &&
-				createPortal(
-					<div
-						onClick={() => {
-							if (!creating) setCreateOpen(false);
-						}}
-						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary-dark/40 backdrop-blur-sm"
-					>
-						<div
-							role="dialog"
-							aria-modal="true"
-							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-[24px] sm:rounded-[30px] bg-white"
-						>
-							<button
-								type="button"
-								disabled={creating}
-								onClick={() => setCreateOpen(false)}
-								aria-label="Close"
-								className="absolute top-4 right-4 w-9 h-9 rounded-full secondary-action cursor-pointer"
-							>
-								✕
-							</button>
-
-							<h2 className="text-2xl font-bold text-primary-dark pr-10">
-								Create user account
-							</h2>
-
-							<form onSubmit={handleCreateSubmit} className="mt-6 space-y-4">
-								<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
-											First Name *
-										</label>
-										<input
-											type="text"
-											required
-											maxLength={100}
-											value={createForm.firstName}
-											onChange={(e) =>
-												setCreateForm((prev) => ({
-													...prev,
-													firstName: e.target.value,
-												}))
-											}
-											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
-										/>
-									</div>
-
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
-											Last Name *
-										</label>
-										<input
-											type="text"
-											required
-											maxLength={100}
-											value={createForm.lastName}
-											onChange={(e) =>
-												setCreateForm((prev) => ({
-													...prev,
-													lastName: e.target.value,
-												}))
-											}
-											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
-										/>
-									</div>
+			{editor && (
+				<Modal title={createOpen ? "Create user account" : "Edit account"} onClose={closeForm} locked={saving}>
+					{editingUser && (
+						<p className="mt-1 break-words text-sm text-primary-dark/70">
+							{userDisplayName(editingUser)} ({editingUser.email})
+						</p>
+					)}
+					<form className="mt-5 space-y-4" onSubmit={createOpen ? handleCreateSubmit : handleEditSubmit}>
+						{createOpen && (
+							<>
+								<div className="grid gap-4 sm:grid-cols-2">
+									<Input label="First name" required maxLength={100} {...createField("firstName")} />
+									<Input label="Last name" required maxLength={100} {...createField("lastName")} />
 								</div>
+								<Input type="email" label="Email" required {...createField("email")} />
+								<Input
+									type="password"
+									label="Temporary password (min 6 chars)"
+									required
+									minLength={6}
+									autoComplete="new-password"
+									{...createField("password")}
+								/>
+							</>
+						)}
 
-								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
-										Email *
-									</label>
+						<label className="flex flex-col gap-1 font-semibold">
+							Role{createOpen && " *"}
+							<Select
+								options={roleOptions}
+								value={createOpen ? createForm.role : editForm.role}
+								disabled={editingSelf}
+								onChange={(event) => {
+									const role = event.target.value as UserRole;
+									if (createOpen) setCreateForm({ ...createForm, role });
+									else setEditForm({ ...editForm, role });
+								}}
+							/>
+						</label>
+
+						{editingUser && (
+							<>
+								<label className="flex items-center justify-between gap-3 rounded-xl bg-primary-light p-3.5">
+									<span>
+										<span className="block text-sm font-semibold">Account active</span>
+										<span className="block text-xs text-primary-dark/70">
+											{editingSelf
+												? "You cannot change your own role or deactivate your own account."
+												: "Disabled accounts cannot log in."}
+										</span>
+									</span>
 									<input
-										type="email"
-										required
-										value={createForm.email}
-										onChange={(e) =>
-											setCreateForm((prev) => ({
-												...prev,
-												email: e.target.value,
-											}))
-										}
-										className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
+										type="checkbox"
+										checked={editForm.active}
+										disabled={editingSelf}
+										onChange={(e) => setEditForm({ ...editForm, active: e.target.checked })}
+										className="size-5 shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+									/>
+								</label>
+								<div className="grid gap-4 sm:grid-cols-2">
+									<Input
+										label="Department"
+										value={editForm.department}
+										onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
+										placeholder="e.g. Engineering"
+									/>
+									<Input
+										label="Job title"
+										value={editForm.jobTitle}
+										onChange={(e) => setEditForm({ ...editForm, jobTitle: e.target.value })}
+										placeholder="e.g. Talent Lead"
 									/>
 								</div>
+							</>
+						)}
 
-								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
-										Temporary Password (min 6 chars) *
-									</label>
-									<input
-										type="password"
-										required
-										minLength={6}
-										value={createForm.password}
-										onChange={(e) =>
-											setCreateForm((prev) => ({
-												...prev,
-												password: e.target.value,
-											}))
-										}
-										className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
-									/>
-								</div>
-
-								<div>
-									<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
-										Role *
-									</label>
-									<select
-										value={createForm.role}
-										onChange={(e) =>
-											setCreateForm((prev) => ({
-												...prev,
-												role: e.target.value as UserRole,
-											}))
-										}
-										className="w-full h-11 rounded-[12px] border border-primary/25 px-3 text-sm bg-white outline-none focus:border-primary"
-									>
-										{ROLES.map((role) => (
-											<option key={role} value={role}>
-												{formatRoleLabel(role)}
-											</option>
-										))}
-									</select>
-								</div>
-
-								{createError && (
-									<p className="text-sm text-red-600">{createError}</p>
-								)}
-
-								<div className="flex justify-end gap-2 pt-2">
-									<button
-										type="button"
-										onClick={() => setCreateOpen(false)}
-										className="px-5 py-2.5 rounded-[12px] secondary-action text-sm font-semibold cursor-pointer"
-									>
-										Cancel
-									</button>
-									<button
-										type="submit"
-										disabled={creating}
-										className="px-6 py-2.5 rounded-[12px] primary-action text-sm font-semibold cursor-pointer"
-									>
-										{creating ? "Creating..." : "Create user"}
-									</button>
-								</div>
-							</form>
+						<FeedbackMessage>{formError}</FeedbackMessage>
+						<div className="flex flex-wrap justify-end gap-2 pt-2">
+							<Button type="button" size="sm" variant="secondary" disabled={saving} onClick={closeForm}>
+								Cancel
+							</Button>
+							<Button type="submit" size="sm" disabled={saving}>
+								{createOpen ? (saving ? "Creating..." : "Create user") : (saving ? "Saving..." : "Save changes")}
+							</Button>
 						</div>
-					</div>,
-					document.body
-				)}
+					</form>
+				</Modal>
+			)}
 
-			{/* Edit User Modal */}
-			{editingUser &&
-				createPortal(
-					<div
-						onClick={() => {
-							if (!savingEdit) setEditingUser(null);
-						}}
-						className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary-dark/40 backdrop-blur-sm"
-					>
-						<div
-							role="dialog"
-							aria-modal="true"
-							onClick={(e) => e.stopPropagation()}
-							className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-[24px] sm:rounded-[30px] bg-white"
-						>
-							<button
-								type="button"
-								disabled={savingEdit}
-								onClick={() => setEditingUser(null)}
-								aria-label="Close"
-								className="absolute top-4 right-4 w-9 h-9 rounded-full secondary-action cursor-pointer"
-							>
-								✕
-							</button>
-
-							<h2 className="text-2xl font-bold text-primary-dark pr-10">
-								Edit account
-							</h2>
-							<p className="text-xs text-primary-dark/65 mt-1">
-								{userDisplayName(editingUser)} ({editingUser.email})
-							</p>
-
-							<form onSubmit={handleEditSubmit} className="mt-6 space-y-4">
-								{(() => {
-									const editingSelf = isSameUser(currentUser?.id, editingUser.id);
-									return (
-										<>
-											<div>
-												<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
-													Role
-												</label>
-												<select
-													value={editForm.role}
-													disabled={editingSelf}
-													onChange={(e) =>
-														setEditForm((prev) => ({
-															...prev,
-															role: e.target.value as UserRole,
-														}))
-													}
-													className="w-full h-11 rounded-[12px] border border-primary/25 px-3 text-sm bg-white outline-none focus:border-primary disabled:bg-primary-light disabled:text-primary-dark/70 disabled:cursor-not-allowed"
-												>
-													{ROLES.map((role) => (
-														<option key={role} value={role}>
-															{formatRoleLabel(role)}
-														</option>
-													))}
-												</select>
-											</div>
-
-											<div className="flex items-center justify-between p-3.5 rounded-[12px] bg-primary-light">
-												<div>
-													<p className="text-sm font-semibold text-primary-dark">
-														Account active
-													</p>
-													<p className="text-xs text-primary-dark/70">
-														{editingSelf
-															? "You cannot change your own role or deactivate your own account."
-															: "Disabled accounts cannot log in."}
-													</p>
-												</div>
-												<input
-													type="checkbox"
-													checked={editForm.active}
-													disabled={editingSelf}
-													onChange={(e) =>
-														setEditForm((prev) => ({
-															...prev,
-															active: e.target.checked,
-														}))
-													}
-													className="w-5 h-5 accent-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-												/>
-											</div>
-										</>
-									);
-								})()}
-
-								<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
-											Department
-										</label>
-										<input
-											type="text"
-											value={editForm.department}
-											onChange={(e) =>
-												setEditForm((prev) => ({
-													...prev,
-													department: e.target.value,
-												}))
-											}
-											placeholder="e.g. Engineering"
-											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
-										/>
-									</div>
-
-									<div>
-										<label className="block text-xs font-semibold uppercase tracking-wide text-primary-dark/70 mb-1.5">
-											Job Title
-										</label>
-										<input
-											type="text"
-											value={editForm.jobTitle}
-											onChange={(e) =>
-												setEditForm((prev) => ({
-													...prev,
-													jobTitle: e.target.value,
-												}))
-											}
-											placeholder="e.g. Talent Lead"
-											className="w-full h-11 rounded-[12px] border border-primary/25 px-3.5 text-sm outline-none focus:border-primary"
-										/>
-									</div>
-								</div>
-
-								{editError && <p className="text-sm text-red-600">{editError}</p>}
-
-								<div className="flex justify-end gap-2 pt-2">
-									<button
-										type="button"
-										onClick={() => setEditingUser(null)}
-										className="px-5 py-2.5 rounded-[12px] secondary-action text-sm font-semibold cursor-pointer"
-									>
-										Cancel
-									</button>
-									<button
-										type="submit"
-										disabled={savingEdit}
-										className="px-6 py-2.5 rounded-[12px] primary-action text-sm font-semibold cursor-pointer"
-									>
-										{savingEdit ? "Saving..." : "Save changes"}
-									</button>
-								</div>
-							</form>
-						</div>
-					</div>,
-					document.body
-				)}
+			{deleteTarget && (
+				<ConfirmDialog
+					title="Delete user?"
+					description={<>Permanently delete the account for <strong>{deleteTarget.email}</strong>?</>}
+					confirmLabel="Confirm delete"
+					busyLabel="Deleting..."
+					busy={deleting}
+					error={deleteError}
+					onConfirm={() => handleDelete(deleteTarget)}
+					onClose={() => setDeleteTarget(null)}
+				/>
+			)}
 		</div>
 	);
 }
