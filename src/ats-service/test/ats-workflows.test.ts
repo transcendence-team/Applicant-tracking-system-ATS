@@ -749,6 +749,12 @@ describe('ATS service API, RBAC, notifications, and live WebSocket integration',
         ).json();
         assert.equal(applicantList.total, 1);
         assert.equal(applicantList.items[0].aiAnalyses, undefined);
+        assert.deepEqual(
+            applicantList.items[0].history.map((entry: { toStatus: { name: string } }) => entry.toStatus.name),
+            ['Applied', 'Interview'],
+        );
+        assert.equal(applicantList.items[0].history[1].comment, undefined);
+        assert.equal(applicantList.items[0].history[1].changedBy, undefined);
 
         const applicantDetail = await (
             await api(`/api/ats/applications/${applicationAId}`, { token: tokenFor(applicantAId, 'ROLE_APPLICANT') })

@@ -41,6 +41,11 @@ type ApiApplication = {
 		workArrangement: Job["workArrangement"];
 		status: string;
 	};
+	history?: Array<{
+		toStatus?: {
+			name: string;
+		};
+	}>;
 };
 
 export type ApplicationsResponse = {
@@ -50,10 +55,25 @@ export type ApplicationsResponse = {
 	limit: number;
 };
 
-function mapStatus(status: ApiApplication["status"]): { stage: 0 | 1 | 2; outcome: ApplicationOutcome } {
+function reachedStageFromHistory(history?: ApiApplication["history"]): 0 | 1 | 2 {
+	if (!history?.length) return 0;
+	const reached = new Set(
+		history
+			.map((entry) => entry.toStatus?.name.trim().toLowerCase())
+			.filter((name): name is string => Boolean(name)),
+	);
+	if (reached.has("interview") || reached.has("offer") || reached.has("hired")) return 2;
+	if (reached.has("screening")) return 1;
+	return 0;
+}
+
+function mapStatus(
+	status: ApiApplication["status"],
+	history?: ApiApplication["history"],
+): { stage: 0 | 1 | 2; outcome: ApplicationOutcome } {
 	const name = status.name.trim().toLowerCase();
 	if (name === "hired" || name === "offer") return { stage: 2, outcome: "approved" };
-	if (name === "rejected") return { stage: 0, outcome: "rejected" };
+	if (name === "rejected") return { stage: reachedStageFromHistory(history), outcome: "rejected" };
 	if (name === "withdrawn") return { stage: 0, outcome: "withdrawn" };
 	if (name === "interview") return { stage: 2, outcome: "pending" };
 	if (name === "screening") return { stage: 1, outcome: "pending" };
@@ -61,7 +81,7 @@ function mapStatus(status: ApiApplication["status"]): { stage: 0 | 1 | 2; outcom
 }
 
 export function toApplication(item: ApiApplication): Application {
-	const { stage, outcome } = mapStatus(item.status);
+	const { stage, outcome } = mapStatus(item.status, item.history);
 	return {
 		id: item.id,
 		jobId: item.jobId,
@@ -78,27 +98,6 @@ export function toApplication(item: ApiApplication): Application {
 		stage,
 		outcome,
 	};
-}
-
-// The list response has no history. Only look up details for rejected applications.
-export async function resolveRejectedStages(applications: Application[], request: (path: string) => Promise<Response>) {
-	const rejected = applications.filter((app) => app.outcome === "rejected");
-	if (!rejected.length) return;
-	const response = await request("/api/ats/statuses").catch(() => null);
-	if (!response?.ok) return;
-	const statuses: { id: number; name: string }[] = await response.json();
-	const stages = new Map(statuses.map(({ id, name }) => [id, name]));
-	await Promise.all(rejected.map(async (app) => {
-		try {
-			const res = await request(`/api/ats/applications/${app.id}`);
-			if (!res.ok) return;
-			const { history }: { history: { toStatusId: number }[] } = await res.json();
-			const reached = new Set(history.map(({ toStatusId }) => stages.get(toStatusId)));
-			app.stage = reached.has("Interview") ? 2 : reached.has("Screening") ? 1 : 0;
-		} catch {
-			// Only mark stages confirmed by the history.
-		}
-	}));
 }
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
@@ -121,7 +120,6 @@ export async function getApplications(): Promise<Application[]> {
 		page++;
 	}
 
-	await resolveRejectedStages(results, authFetch);
 	return results;
 }
 
