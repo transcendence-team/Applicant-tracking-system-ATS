@@ -204,17 +204,9 @@ export default function AuditLogsView() {
 		? [...ENTITY_TYPE_OPTIONS, { value: urlEntityType, label: urlEntityType }]
 		: ENTITY_TYPE_OPTIONS;
 
-	const subtitle = validationError
-		? "Invalid filter values"
-		: loading
-			? "Loading audit records..."
-			: currentFetchError
-				? "Could not load audit records"
-				: `${(visibleResult?.total ?? 0).toLocaleString()} matching records`;
-
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<PageHeader title="Audit logs" subtitle={subtitle} />
+			<PageHeader title="Audit logs"/>
 			<FilterBar
 				label="Audit log filters"
 				searchLabel="Filter by action"

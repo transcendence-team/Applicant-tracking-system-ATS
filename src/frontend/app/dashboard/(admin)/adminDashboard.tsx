@@ -5,19 +5,15 @@ import Link from "next/link";
 import FeedbackMessage from "@/components/ui/FeedbackMessage";
 import SectionCard from "@/components/ui/SectionCard";
 import Select from "@/components/ui/Select";
-import { buttonStyles } from "@/components/ui/Button";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { ApiError, apiFetch, formatRoleLabel, type UserRole } from "@/utils/api";
-import { getJobs, type Job } from "@/utils/jobs";
 
 type Analytics = {
 	totalJobs: number;
 	totalApplications: number;
 	activeApplications: number;
 	terminalApplications: number;
-	pipeline: Array<{ id: number; name: string; isTerminal: boolean; count: number }>;
 	dailyApplications: Array<{ date: string; count: number }>;
-	recommendations: Array<{ recommendation: string; count: number }>;
 };
 
 type Activity = {
@@ -89,63 +85,32 @@ function MetricCard({ label, value, detail }: { label: string; value: string; de
 	);
 }
 
-function CountBreakdown({ items, empty }: {
-	items: { label: string; count: number }[];
-	empty: string;
-}) {
-	if (!items.length) return <FeedbackMessage kind="info" className="py-8">{empty}</FeedbackMessage>;
-	const max = Math.max(1, ...items.map((item) => item.count));
-
-	return (
-		<ul className="space-y-4">
-			{items.map(({ label, count }) => (
-				<li key={label}>
-					<div className="mb-1 flex justify-between gap-2 text-xs">
-						<span className="font-medium">{label}</span>
-						<span className="text-primary-dark/70">{count}</span>
-					</div>
-					<div aria-hidden="true" className="h-2 rounded-full bg-primary-light">
-						<div className="h-full rounded-full bg-primary" style={{ width: `${(count / max) * 100}%` }} />
-					</div>
-				</li>
-			))}
-		</ul>
-	);
-}
-
 export default function AdminDashboard() {
-	const [jobs, setJobs] = useState<Job[]>([]);
-	const [selectedJobId, setSelectedJobId] = useState("");
 	const [dateRange, setDateRange] = useState<DateRange>("30d");
 	const [analytics, setAnalytics] = useState<Analytics | null>(null);
 	const [activity, setActivity] = useState<Activity[]>([]);
 	const [platform, setPlatform] = useState<UserStatsResponse | null>(null);
-	const [loadedAnalyticsKey, setLoadedAnalyticsKey] = useState<string | null>(null);
-	const [loadedActivityKey, setLoadedActivityKey] = useState<string | null>(null);
-	const [jobsError, setJobsError] = useState("");
-	const [analyticsErrorState, setAnalyticsErrorState] = useState<{ key: string; message: string } | null>(null);
-	const [activityErrorState, setActivityErrorState] = useState<{ key: string; message: string } | null>(null);
+	const [analyticsError, setAnalyticsError] = useState("");
+	const [loadedActivityRange, setLoadedActivityRange] = useState<DateRange | null>(null);
+	const [activityError, setActivityError] = useState("");
 	const [platformError, setPlatformError] = useState("");
 
 	useEffect(() => {
 		let cancelled = false;
-		getJobs({ auth: true })
-			.then((items) => {
-				if (cancelled) return;
-				setJobs(items);
-				setJobsError("");
+
+		apiFetch<Analytics>("/api/ats/analytics")
+			.then((result) => {
+				if (!cancelled) setAnalytics(result);
 			})
 			.catch((err: unknown) => {
 				if (!cancelled) {
-					setJobsError(err instanceof ApiError ? err.message : "Could not load job postings.");
+					setAnalyticsError(err instanceof ApiError ? err.message : "Could not load recruiting analytics.");
 				}
 			});
 
 		apiFetch<UserStatsResponse>("/api/auth/stats")
 			.then((stats) => {
-				if (cancelled) return;
-				setPlatform(stats);
-				setPlatformError("");
+				if (!cancelled) setPlatform(stats);
 			})
 			.catch((err: unknown) => {
 				if (!cancelled) {
@@ -160,37 +125,7 @@ export default function AdminDashboard() {
 
 	useEffect(() => {
 		let cancelled = false;
-		const requestKey = selectedJobId;
-
-		apiFetch<Analytics>(`/api/ats/analytics${selectedJobId ? `?jobId=${selectedJobId}` : ""}`)
-			.then((result) => {
-				if (cancelled) return;
-				setAnalytics(result);
-				setAnalyticsErrorState(null);
-			})
-			.catch((err: unknown) => {
-				if (cancelled) return;
-				setAnalytics(null);
-				setAnalyticsErrorState({
-					key: requestKey,
-					message: err instanceof ApiError ? err.message : "Could not load recruiting analytics.",
-				});
-			})
-			.finally(() => {
-				if (!cancelled) setLoadedAnalyticsKey(requestKey);
-			});
-
-		return () => {
-			cancelled = true;
-		};
-	}, [selectedJobId]);
-
-	const activityKey = `${selectedJobId}:${dateRange}`;
-
-	useEffect(() => {
-		let cancelled = false;
 		const params = new URLSearchParams();
-		if (selectedJobId) params.set("jobId", selectedJobId);
 		const rangeDates = getRangeDates(dateRange);
 		if (rangeDates.dateFrom) params.set("dateFrom", rangeDates.dateFrom);
 		if (rangeDates.dateTo) params.set("dateTo", rangeDates.dateTo);
@@ -201,29 +136,24 @@ export default function AdminDashboard() {
 			.then((feed) => {
 				if (cancelled) return;
 				setActivity(feed.items);
-				setActivityErrorState(null);
+				setActivityError("");
 			})
 			.catch((err: unknown) => {
 				if (cancelled) return;
 				setActivity([]);
-				setActivityErrorState({
-					key: activityKey,
-					message: err instanceof ApiError ? err.message : "Could not load recent recruiting activity.",
-				});
+				setActivityError(err instanceof ApiError ? err.message : "Could not load recent recruiting activity.");
 			})
 			.finally(() => {
-				if (!cancelled) setLoadedActivityKey(activityKey);
+				if (!cancelled) setLoadedActivityRange(dateRange);
 			});
 
 		return () => {
 			cancelled = true;
 		};
-	}, [activityKey, dateRange, selectedJobId]);
+	}, [dateRange]);
 
-	const analyticsLoading = loadedAnalyticsKey !== selectedJobId;
-	const activityLoading = loadedActivityKey !== activityKey;
-	const analyticsError = analyticsErrorState?.key === selectedJobId ? analyticsErrorState.message : "";
-	const activityError = activityErrorState?.key === activityKey ? activityErrorState.message : "";
+	const analyticsLoading = !analytics && !analyticsError;
+	const activityLoading = loadedActivityRange !== dateRange;
 
 	const dailyApplications = useMemo(() => {
 		if (!analytics) return [];
@@ -236,29 +166,7 @@ export default function AdminDashboard() {
 
 	return (
 		<div className="flex flex-col gap-6">
-			<PageHeader
-				title="Admin Dashboard"
-				subtitle="Recruiting activity, pipeline health, and platform insights"
-				action={
-					<>
-						<Select
-							aria-label="Filter analytics by job posting"
-							placeholder="All job postings"
-							options={jobs.map((job) => ({ value: job.id, label: job.title }))}
-							value={selectedJobId}
-							onChange={(event) => setSelectedJobId(event.target.value)}
-							className="h-10 min-w-0 max-w-full rounded-xl border border-primary/20 bg-white px-3 text-sm sm:max-w-xs"
-						/>
-						<FeedbackMessage>{jobsError}</FeedbackMessage>
-						<Link href="/dashboard/jobs" className={buttonStyles("primary", "sm")}>
-							Manage jobs
-						</Link>
-						<Link href="/dashboard/applications" className={buttonStyles("secondary", "sm")}>
-							Open pipeline
-						</Link>
-					</>
-				}
-			/>
+			<PageHeader title="Admin Dashboard" />
 
 			<FeedbackMessage className="rounded-[14px] border border-red-200 bg-red-50 px-4 py-3">
 				{analyticsError}
@@ -277,101 +185,6 @@ export default function AdminDashboard() {
 						value={analyticsLoading ? "…" : analyticsError ? "—" : (metric.value ?? 0).toLocaleString()}
 					/>
 				))}
-			</section>
-
-			<section className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-				<div className="grid min-w-0 xl:col-span-2">
-					<SectionCard
-						title="Daily applications"
-						description="Application submissions over time"
-						action={
-							<label className="flex flex-wrap items-center gap-2 text-xs font-medium text-primary-dark/70">
-								Date range
-								<Select
-									value={dateRange}
-									options={Object.entries(DATE_RANGE_LABELS).map(([value, label]) => ({ value, label }))}
-									onChange={(event) => setDateRange(event.target.value as DateRange)}
-									className="h-9 rounded-[10px] border border-primary/20 bg-white px-2 text-sm text-primary-dark"
-								/>
-							</label>
-						}
-					>
-						{dailyApplications.length === 0 ? (
-							<p className="py-12 text-center text-sm text-primary-dark/70">
-								{analyticsLoading ? "Loading chart…" : "No application activity in this range."}
-							</p>
-						) : (
-							<div className="flex min-h-[160px] items-end gap-2 overflow-x-auto pb-2" role="img" aria-label="Daily application volume chart">
-								{dailyApplications.map((item) => (
-									<div key={item.date} title={`${item.date}: ${item.count}`} className="flex h-[150px] min-w-8 flex-col items-center gap-1">
-										<span className="shrink-0 text-[10px] text-primary-dark/70">{item.count || ""}</span>
-										<div className="flex w-full min-w-5 flex-1 items-end">
-											<div
-												className="w-full rounded-t bg-primary transition-[height]"
-												style={{ height: `${Math.max(4, (item.count / maxDaily) * 100)}%` }}
-											/>
-										</div>
-										<span className="shrink-0 text-[9px] text-primary-dark/70">{item.date.slice(5)}</span>
-									</div>
-								))}
-							</div>
-						)}
-					</SectionCard>
-				</div>
-
-				<SectionCard title="AI recommendations">
-					<CountBreakdown
-						items={analytics?.recommendations.map((item) => ({
-							label: formatEnumLabel(item.recommendation),
-							count: item.count,
-						})) ?? []}
-						empty={analyticsLoading ? "Loading recommendations…" : "No AI recommendations yet."}
-					/>
-				</SectionCard>
-			</section>
-
-			<section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-				<SectionCard title="Application pipeline">
-					<CountBreakdown
-						items={analytics?.pipeline.map((stage) => ({
-							label: stage.isTerminal ? `${stage.name} · terminal` : stage.name,
-							count: stage.count,
-						})) ?? []}
-						empty={analyticsLoading ? "Loading pipeline…" : "No pipeline stages found."}
-					/>
-				</SectionCard>
-
-				<SectionCard
-					title="Recent recruiting activity"
-					action={<span className="text-xs text-primary-dark/70">{DATE_RANGE_LABELS[dateRange]}</span>}
-				>
-					{activityError ? (
-						<FeedbackMessage className="rounded-xl border border-red-200 bg-red-50 px-3 py-2">
-							{activityError}
-						</FeedbackMessage>
-					) : activity.length === 0 ? (
-						<p className="py-8 text-sm text-primary-dark/70">
-							{activityLoading ? "Loading activity…" : "No recruiting activity found."}
-						</p>
-					) : (
-						<ol className="max-h-[360px] space-y-3 overflow-y-auto">
-							{activity.map((item) => (
-								<li key={item.id} className="flex flex-wrap items-start justify-between gap-2 border-b border-primary/15 pb-3 last:border-0">
-									<div>
-										<p className="text-sm font-medium text-primary-dark">{formatEnumLabel(item.eventType)}</p>
-										<p className="text-xs text-primary-dark/70">
-											{item.entityType ? `${item.entityType}${item.entityId ? ` #${item.entityId}` : ""}` : "Platform event"}
-											{item.jobId ? ` · Job #${item.jobId}` : ""}
-										</p>
-									</div>
-									<time className="shrink-0 text-[11px] text-primary-dark/70" dateTime={item.createdAt}>
-										{new Date(item.createdAt).toLocaleString()}
-									</time>
-								</li>
-							))}
-						</ol>
-					)}
-				</SectionCard>
 			</section>
 
 			<SectionCard
@@ -415,10 +228,80 @@ export default function AdminDashboard() {
 				) : (
 					<FeedbackMessage kind="info">Loading account summary…</FeedbackMessage>
 				)}
-				<div className="mt-4">
-					<Link href="/dashboard/audit" className="text-sm font-semibold text-primary underline">Review audit logs →</Link>
-				</div>
 			</SectionCard>
+
+			<section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+				<SectionCard
+					title="Daily applications"
+					description="Application submissions over time"
+					action={
+						<label className="flex flex-wrap items-center gap-2 text-xs font-medium text-primary-dark/70">
+							Date range
+							<Select
+								value={dateRange}
+								options={Object.entries(DATE_RANGE_LABELS).map(([value, label]) => ({ value, label }))}
+								onChange={(event) => setDateRange(event.target.value as DateRange)}
+								className="h-9 rounded-[10px] border border-primary/20 bg-white px-2 text-sm text-primary-dark"
+							/>
+						</label>
+					}
+				>
+					{dailyApplications.length === 0 ? (
+						<p className="py-12 text-center text-sm text-primary-dark/70">
+							{analyticsLoading ? "Loading chart…" : "No application activity in this range."}
+						</p>
+					) : (
+						<div className="flex min-h-[160px] items-end gap-2 overflow-x-auto pb-2" role="img" aria-label="Daily application volume chart">
+							{dailyApplications.map((item) => (
+								<div key={item.date} title={`${item.date}: ${item.count}`} className="flex h-[150px] min-w-8 flex-col items-center gap-1">
+									<span className="shrink-0 text-[10px] text-primary-dark/70">{item.count || ""}</span>
+									<div className="flex w-full min-w-5 flex-1 items-end">
+										<div
+											className="w-full rounded-t bg-primary transition-[height]"
+											style={{ height: `${Math.max(4, (item.count / maxDaily) * 100)}%` }}
+										/>
+									</div>
+									<span className="shrink-0 text-[9px] text-primary-dark/70">{item.date.slice(5)}</span>
+								</div>
+							))}
+						</div>
+					)}
+				</SectionCard>
+
+				<SectionCard
+					title="Recent recruiting activity"
+					action={<span className="text-xs text-primary-dark/70">{DATE_RANGE_LABELS[dateRange]}</span>}
+				>
+					{activityLoading ? (
+						<FeedbackMessage kind="info" className="py-8">Loading activity…</FeedbackMessage>
+					) : activityError ? (
+						<FeedbackMessage className="rounded-xl border border-red-200 bg-red-50 px-3 py-2">
+							{activityError}
+						</FeedbackMessage>
+					) : activity.length === 0 ? (
+						<p className="py-8 text-sm text-primary-dark/70">
+							No recruiting activity found.
+						</p>
+					) : (
+						<ol className="max-h-[360px] space-y-3 overflow-y-auto">
+							{activity.map((item) => (
+								<li key={item.id} className="flex flex-wrap items-start justify-between gap-2 border-b border-primary/15 pb-3 last:border-0">
+									<div>
+										<p className="text-sm font-medium text-primary-dark">{formatEnumLabel(item.eventType)}</p>
+										<p className="text-xs text-primary-dark/70">
+											{item.entityType ? `${item.entityType}${item.entityId ? ` #${item.entityId}` : ""}` : "Platform event"}
+											{item.jobId ? ` · Job #${item.jobId}` : ""}
+										</p>
+									</div>
+									<time className="shrink-0 text-[11px] text-primary-dark/70" dateTime={item.createdAt}>
+										{new Date(item.createdAt).toLocaleString()}
+									</time>
+								</li>
+							))}
+						</ol>
+					)}
+				</SectionCard>
+			</section>
 		</div>
 	);
 }
