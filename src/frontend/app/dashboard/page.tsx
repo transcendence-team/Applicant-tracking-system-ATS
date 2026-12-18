@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getServerSession } from "@/utils/serverFetch";
 import ApplicantDashboard from "./(applicant)/ApplicantDashboard";
-import AdminDashboard from "./(admin)/adminDashboard";
+import AdminDashboard from "./(admin)/AdminDashboard";
 import JobPostings from "@/components/dashboard/hr/JobPostingsManager";
 
 export async function generateMetadata(): Promise<Metadata> {
