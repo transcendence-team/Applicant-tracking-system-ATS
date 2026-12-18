@@ -16,6 +16,8 @@ type FilterBarProps = {
 	searchLabel: string;
 	placeholder: string;
 	search: string;
+	searchMaxLength?: number;
+	onSearchKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
 	onSearch: (value: string) => void;
 	onReset: () => void;
 	activeCount: number;
@@ -35,7 +37,8 @@ export function FilterField({ label, children }: { label: string; children: Reac
 }
 
 export default function FilterBar({
-	label, searchLabel, placeholder, search, onSearch, onReset, activeCount, actions, children,
+	label, searchLabel, placeholder, search, searchMaxLength = 250, onSearchKeyDown,
+	onSearch, onReset, activeCount, actions, children,
 }: FilterBarProps) {
 	const [expanded, setExpanded] = useState(false);
 	const mobile = useSyncExternalStore(subscribeToWidth, () => window.matchMedia(mobileQuery).matches, () => false);
@@ -51,7 +54,8 @@ export default function FilterBar({
 					placeholder={placeholder}
 					value={search}
 					onChange={(event) => onSearch(event.target.value)}
-					maxLength={250}
+					onKeyDown={onSearchKeyDown}
+					maxLength={searchMaxLength}
 					className={`${filterControl} basis-full @lg:flex-1`}
 				/>
 				<button
