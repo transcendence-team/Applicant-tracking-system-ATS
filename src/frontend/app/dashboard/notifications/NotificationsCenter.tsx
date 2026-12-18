@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
+import FilterTabs from "@/components/ui/FilterTabs";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type NotificationType } from "@/hooks/useSocket";
 import { ApiError, apiFetch } from "@/utils/api";
@@ -28,7 +29,13 @@ type NotificationsResponse = {
 	totalPages: number;
 };
 
-type FilterMode = "ALL" | "UNREAD";
+type FilterMode = "ALL" | "UNREAD" | "READ";
+
+const emptyTitles = {
+	ALL: "No notifications yet",
+	UNREAD: "No unread notifications",
+	READ: "No read notifications",
+};
 
 const PAGE_LIMIT = 20;
 
@@ -97,7 +104,7 @@ export default function NotificationsCenter() {
 				page: String(page),
 				limit: String(PAGE_LIMIT),
 			});
-			if (filter === "UNREAD") query.set("isRead", "false");
+			if (filter !== "ALL") query.set("isRead", String(filter === "READ"));
 			const data = await apiFetch<NotificationsResponse>(`/api/ats/notifications?${query}`);
 			if (requestId.current !== currentRequest) return;
 			if (page > Math.max(1, data.totalPages)) {
@@ -107,13 +114,9 @@ export default function NotificationsCenter() {
 			setItems(data.items);
 			setTotal(data.total);
 			setUnreadCount(data.unreadCount);
-			setReadCount(
-				typeof data.readCount === "number"
-					? data.readCount
-					: filter === "ALL"
-						? Math.max(0, data.total - data.unreadCount)
-						: 0
-			);
+			if (data.readCount !== undefined) setReadCount(data.readCount);
+			else if (filter === "READ") setReadCount(data.total);
+			else if (filter === "ALL") setReadCount(Math.max(0, data.total - data.unreadCount));
 			setError("");
 		} catch (err) {
 			if (requestId.current !== currentRequest) return;
@@ -233,26 +236,19 @@ export default function NotificationsCenter() {
 			/>
 
 			<div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-				<div className="inline-flex rounded-[14px] bg-white p-1 border border-primary/20">
-					{(["ALL", "UNREAD"] as const).map((mode) => (
-						<button
-							key={mode}
-							type="button"
-							onClick={() => {
-								setFilter(mode);
-								setPage(1);
-							}}
-							aria-pressed={filter === mode}
-							className={`px-4 py-1.5 rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
-								filter === mode
-									? "bg-primary text-white"
-									: "text-primary-dark/75 hover:bg-primary-light hover:text-primary"
-							}`}
-						>
-							{mode === "ALL" ? "All" : `Unread (${unreadCount})`}
-						</button>
-					))}
-				</div>
+				<FilterTabs<FilterMode>
+					label="Notification status"
+					options={[
+						{ value: "ALL", label: "All" },
+						{ value: "UNREAD", label: `Unread (${unreadCount})` },
+						{ value: "READ", label: "Read" },
+					]}
+					value={filter}
+					onChange={(mode) => {
+						setFilter(mode);
+						setPage(1);
+					}}
+				/>
 
 				{totalPages > 1 && (
 					<div className="flex items-center gap-2 text-xs">
@@ -291,7 +287,7 @@ export default function NotificationsCenter() {
 				) : items.length === 0 ? (
 					<div className="bg-white rounded-[24px] p-10 text-center border border-primary/15">
 						<h2 className="text-lg font-semibold text-primary-dark">
-							{filter === "UNREAD" ? "No unread notifications" : "No notifications yet"}
+							{emptyTitles[filter]}
 						</h2>
 						<p className="text-sm text-primary-dark/70 mt-1">
 							Updates about jobs, applications, resumes, and AI evaluations will appear here.
