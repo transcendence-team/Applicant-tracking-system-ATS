@@ -113,7 +113,7 @@ function CountBreakdown({ items, empty }: {
 	);
 }
 
-export default function HrDashboard({ isAdmin = false }: { isAdmin?: boolean }) {
+export default function AdminDashboard() {
 	const [jobs, setJobs] = useState<Job[]>([]);
 	const [selectedJobId, setSelectedJobId] = useState("");
 	const [dateRange, setDateRange] = useState<DateRange>("30d");
@@ -237,12 +237,8 @@ export default function HrDashboard({ isAdmin = false }: { isAdmin?: boolean }) 
 	return (
 		<div className="flex flex-col gap-6">
 			<PageHeader
-				title={isAdmin ? "Admin Dashboard" : "HR Dashboard"}
-				subtitle={
-					isAdmin
-						? "Recruiting activity, pipeline health, and platform insights"
-						: "Recruiting activity, pipeline health, and job insights"
-				}
+				title="Admin Dashboard"
+				subtitle="Recruiting activity, pipeline health, and platform insights"
 				action={
 					<>
 						<Select
@@ -381,7 +377,7 @@ export default function HrDashboard({ isAdmin = false }: { isAdmin?: boolean }) 
 			<SectionCard
 				title="Platform accounts"
 				description="Account totals, verification, signups, and recent login activity"
-				action={isAdmin && <Link href="/dashboard/users" className="text-sm font-semibold text-primary underline">Manage users →</Link>}
+				action={<Link href="/dashboard/users" className="text-sm font-semibold text-primary underline">Manage users →</Link>}
 			>
 				{platform ? (
 					<>
@@ -419,11 +415,9 @@ export default function HrDashboard({ isAdmin = false }: { isAdmin?: boolean }) 
 				) : (
 					<FeedbackMessage kind="info">Loading account summary…</FeedbackMessage>
 				)}
-				{isAdmin && (
-					<div className="mt-4">
-						<Link href="/dashboard/audit" className="text-sm font-semibold text-primary underline">Review audit logs →</Link>
-					</div>
-				)}
+				<div className="mt-4">
+					<Link href="/dashboard/audit" className="text-sm font-semibold text-primary underline">Review audit logs →</Link>
+				</div>
 			</SectionCard>
 		</div>
 	);

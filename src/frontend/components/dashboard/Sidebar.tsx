@@ -24,16 +24,19 @@ const applicantMenu: MenuItem[] = [
 	{ label: "Profile", href: "/dashboard/profile" },
 ];
 
-const hrViewMenu: MenuItem[] = [
-	{ label: "Job postings", href: "/dashboard/jobs" },
+const sharedStaffMenu: MenuItem[] = [
 	{ label: "Applications", href: "/dashboard/applications" },
-	{ label: "Candidates", href: "/dashboard/candidates" },
 	{ label: "Notifications", href: "/dashboard/notifications" },
 ];
 
+const hrViewMenu: MenuItem[] = [
+	{ label: "Job postings", href: "/dashboard/jobs" },
+	...sharedStaffMenu,
+];
+
 const hrMenu: MenuItem[] = [
-	{ label: "Dashboard", href: "/dashboard" },
-	...hrViewMenu,
+	{ label: "Job postings", href: "/dashboard" },
+	...sharedStaffMenu,
 	{ label: "Profile", href: "/dashboard/profile" },
 ];
 
@@ -81,7 +84,7 @@ export default function Sidebar({ initialRole }: { initialRole?: UserRole }) {
 	function renderMenuItem(item: MenuItem) {
 		const isActive =
 			item.href === "/dashboard"
-				? path === "/dashboard"
+				? path === "/dashboard" || (role === "ROLE_HR" && path === "/dashboard/jobs")
 				: path === item.href || path.startsWith(`${item.href}/`);
 		const count = item.href === "/dashboard/notifications" ? unreadCount : (item.count ?? 0);
 
