@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 
 const layouts = {
 	default: "max-w-2xl",
+	drawer: "inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-xl shadow-2xl backdrop:backdrop-blur-sm",
 	wide: "max-w-4xl",
 	confirm: "max-w-md",
 	sheet: "inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none rounded-t-3xl",
@@ -25,6 +26,7 @@ export default function Modal({
 }: ModalProps) {
 	const ref = useRef<HTMLDialogElement>(null);
 	const titleId = useId();
+	const drawer = variant === "drawer";
 	const sheet = variant === "sheet";
 
 	useLayoutEffect(() => {
@@ -47,7 +49,7 @@ export default function Modal({
 				if (!locked && event.target === event.currentTarget) onClose();
 			}}
 			className={`overflow-hidden bg-white p-0 text-primary-dark backdrop:bg-primary-dark/45 ${layouts[variant]} ${
-				sheet ? "" : "m-auto max-h-[90dvh] w-[calc(100%-2rem)] rounded-3xl backdrop:backdrop-blur-sm"
+				sheet || drawer ? "" : "m-auto max-h-[90dvh] w-[calc(100%-2rem)] rounded-3xl backdrop:backdrop-blur-sm"
 			}`}
 		>
 			<div className="flex max-h-[inherit] flex-col">
