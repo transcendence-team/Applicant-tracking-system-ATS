@@ -9,6 +9,7 @@ import { auditLogsRouter } from './routes/auditLogs.js';
 import { aiRouter } from './routes/ai.js';
 import { analyticsRouter, recentActivityRouter } from './routes/analytics.js';
 import { applicationsRouter } from './routes/applications.js';
+import { gdprRouter } from './routes/gdpr.js';
 import { deleteInternalUser } from './routes/internalUsers.js';
 import { jobsRouter } from './routes/jobs.js';
 import { notificationsRouter } from './routes/notifications.js';
@@ -38,6 +39,7 @@ app.use('/api/ats/avatars', avatarsRouter);
 app.use('/api/ats/resumes', resumesRouter);
 app.use('/api/ats/applications', applicationsRouter);
 app.use('/api/ats/notifications', notificationsRouter);
+app.use('/api/ats/gdpr', gdprRouter);
 
 app.get('/api/ats/statuses', async (_req, res) => {
     const statuses = await prisma.applicationStatus.findMany({
