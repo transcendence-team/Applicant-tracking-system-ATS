@@ -101,7 +101,7 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 	}
 
 	return (
-		<Modal title={job.title} onClose={onClose}>
+		<Modal title={job.title} locked={submitting || uploadProgress !== null} onClose={onClose}>
 			<p className="text-primary-dark/70">
 				{[job.location, formatPostedDate(job)].filter(Boolean).join(" · ")}
 			</p>
