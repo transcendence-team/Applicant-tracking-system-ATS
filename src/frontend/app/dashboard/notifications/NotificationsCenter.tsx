@@ -11,7 +11,7 @@ import Tag from "@/components/ui/Tag";
 import FilterTabs from "@/components/ui/FilterTabs";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket, type NotificationType } from "@/hooks/useSocket";
-import { ApiError, apiFetch } from "@/utils/api";
+import { ApiError, apiFetch, isStaffRole, type UserRole } from "@/utils/api";
 
 type NotificationItem = {
 	id: number;
@@ -70,14 +70,14 @@ function notificationTypeMeta(type: NotificationType): { label: string; badgeCla
 	}
 }
 
-function notificationHref(notification: NotificationItem, isStaff: boolean): string | null {
+function notificationHref(notification: NotificationItem, role?: UserRole): string | null {
 	if (notification.applicationId !== null) {
-		return isStaff
+		return isStaffRole(role)
 			? `/dashboard/applications?applicationId=${notification.applicationId}`
 			: `/dashboard/myapplications?applicationId=${notification.applicationId}`;
 	}
 	if (notification.type.startsWith("JOB_") || notification.type === "JOB_ASSIGNED") {
-		return isStaff ? "/dashboard/jobs" : "/dashboard";
+		return role === "ROLE_ADMIN" ? "/dashboard/jobs" : "/dashboard";
 	}
 	if (notification.type.startsWith("RESUME_")) {
 		return "/dashboard/profile";
@@ -86,7 +86,7 @@ function notificationHref(notification: NotificationItem, isStaff: boolean): str
 }
 
 export default function NotificationsCenter() {
-	const { user, loading: authLoading, isStaff } = useAuth();
+	const { user, loading: authLoading } = useAuth();
 	const { unreadCount, setUnreadCount, onSocketEvent } = useSocket();
 	const [items, setItems] = useState<NotificationItem[]>([]);
 	const [total, setTotal] = useState(0);
@@ -275,7 +275,7 @@ export default function NotificationsCenter() {
 					<div className="space-y-3">
 						{items.map((notification) => {
 							const meta = notificationTypeMeta(notification.type);
-							const href = notificationHref(notification, isStaff);
+							const href = notificationHref(notification, user?.role);
 							const busy = busyId !== null || busyAction !== null;
 
 							return (

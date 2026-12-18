@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Button, { buttonStyles } from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import EmptyState from "@/components/ui/EmptyState";
@@ -120,7 +120,15 @@ function formFromJob(job: Job): JobFormState {
 	};
 }
 
-export default function ManageJobsPage() {
+export default function JobPostings() {
+	return (
+		<Suspense fallback={<p className="text-primary-dark/70">Loading job postings...</p>}>
+			<ManageJobsPage />
+		</Suspense>
+	);
+}
+
+function ManageJobsPage() {
 	const { loading: authLoading, isStaff } = useAuth();
 	const { onSocketEvent } = useSocket();
 	const router = useRouter();
