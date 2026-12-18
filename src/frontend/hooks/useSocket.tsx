@@ -48,6 +48,13 @@ export type ApplicationEventPayload = {
 	timestamp: string;
 };
 
+type ApplicationDeletedPayload = {
+	applicationId: number;
+	jobId: number;
+	userId: string;
+	deletedAt: string;
+};
+
 export type ApplicationMovedPayload = {
 	applicationId: number;
 	jobId: number;
@@ -109,6 +116,7 @@ export interface ServerToClientEvents {
 	"job:deleted": (payload: JobEventPayload) => void;
 	"application:created": (payload: ApplicationEventPayload) => void;
 	"application:moved": (payload: ApplicationMovedPayload) => void;
+	"application:deleted": (payload: ApplicationDeletedPayload) => void;
 	"application:withdrawn": (payload: ApplicationEventPayload) => void;
 	"ai:analysis_started": (payload: AiAnalysisEventPayload) => void;
 	"ai:analysis_ready": (payload: AiAnalysisEventPayload) => void;
@@ -207,7 +215,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 		if (!userId) return;
 		let cancelled = false;
 		let socket: AtsClientSocket | null = null;
-		let refreshingAuth = false;
+		let authRetryUsed = false;
 		let hasConnectedOnce = false;
 
 		const connect = async () => {
@@ -235,6 +243,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 			};
 
 			socket.on("connect", () => {
+				authRetryUsed = false;
 				setConnected(true);
 				for (const jobId of activeJobRoomsRef.current) {
 					socket?.emit("job:subscribe", jobId);
@@ -251,18 +260,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
 			socket.on("connect_error", (err) => {
 				setConnected(false);
-				if (err?.message === "UNAUTHORIZED" && !refreshingAuth) {
-					refreshingAuth = true;
-					void refreshAccessToken()
-						.then((fresh) => {
-							if (!fresh || cancelled) {
-								socket?.disconnect();
-							}
-						})
-						.finally(() => {
-							refreshingAuth = false;
-						});
-				}
+				if (cancelled || err.message !== "UNAUTHORIZED" || authRetryUsed) return;
+				// A rejected handshake does not automatically reconnect. Retry once per connection.
+				authRetryUsed = true;
+				void refreshAccessToken().then((fresh) => {
+					if (cancelled) return;
+					if (fresh) socket?.connect();
+					else socket?.disconnect();
+				});
 			});
 
 			const forwardedEvents: (keyof ServerToClientEvents)[] = [
@@ -272,6 +277,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 				"application:created",
 				"application:moved",
 				"application:withdrawn",
+				"application:deleted",
 				"ai:analysis_started",
 				"ai:analysis_ready",
 				"ai:analysis_failed",

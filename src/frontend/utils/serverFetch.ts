@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { toApplication, type Application, type ApplicationsResponse } from "@/utils/applications";
+import { resolveRejectedStages, toApplication, type Application, type ApplicationsResponse } from "@/utils/applications";
 import type { Job } from "@/utils/jobs";
 import { verifyServerJwt, type JwtClaims } from "@/utils/jwt";
 import type { Resume } from "@/utils/resume";
@@ -151,6 +151,7 @@ export async function getServerApplications(): Promise<{ applications: Applicati
 			page++;
 		}
 
+		await resolveRejectedStages(applications, (path) => serverFetch("ats", path));
 		return { applications, error: "" };
 	} catch (err) {
 		if (err && typeof err === "object" && "digest" in err) {

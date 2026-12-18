@@ -23,6 +23,7 @@ import { getResumes, uploadResume, type Resume } from "@/utils/resume";
 
 export default function JobDetails({ job, onClose }: { job: Job; onClose: () => void }) {
 	const router = useRouter();
+	const [skillsError, setSkillsError] = useState("");
 	const [skills, setSkills] = useState<JobSkill[]>([]);
 	const [applying, setApplying] = useState(false);
 	const [resumes, setResumes] = useState<Resume[]>([]);
@@ -38,7 +39,9 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 		let cancelled = false;
 		getJobSkills(job.id)
 			.then((data) => { if (!cancelled) setSkills(data); })
-			.catch(() => {});
+			.catch((err: unknown) => {
+				if (!cancelled) setSkillsError(err instanceof Error ? err.message : "Could not load job skills.");
+			});
 		return () => { cancelled = true; };
 	}, [job.id]);
 
@@ -112,6 +115,7 @@ export default function JobDetails({ job, onClose }: { job: Job; onClose: () => 
 				{job.deadline ? new Date(job.deadline).toLocaleDateString() : "No deadline"}
 			</p>
 
+			<FeedbackMessage>{skillsError}</FeedbackMessage>
 			{skills.length > 0 && (
 				<div className="mt-5">
 					<h3 className="text-sm font-semibold">Skills</h3>

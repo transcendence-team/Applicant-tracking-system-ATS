@@ -190,10 +190,16 @@ function KanbanPipelineContent() {
 	const [analyzingId, setAnalyzingId] = useState<number | null>(null);
 	const deepLinkHandledRef = useRef(false);
 	const drawerIdRef = useRef<number | null>(null);
+	const drawerRequest = useRef(0);
 
-	useEffect(() => {
-		drawerIdRef.current = drawerDetail?.id ?? null;
-	}, [drawerDetail]);
+	const closeDrawer = useCallback(() => {
+		drawerIdRef.current = null;
+		drawerRequest.current++;
+		setDrawerDetail(null);
+		setDrawerLoading(false);
+		setDrawerComment("");
+		setDrawerTargetStatusId("");
+	}, []);
 
 	const ensureProfiles = useCallback((userIds: string[]) => {
 		const missing = [...new Set(userIds)].filter(
@@ -298,14 +304,21 @@ function KanbanPipelineContent() {
 		};
 	}, [authLoading, hasTextSearch, isStaff, loadBoard]);
 
-	const openDrawer = useCallback(
-		async (applicationId: number) => {
+	const loadDrawer = useCallback(
+		async (applicationId: number, refresh = false) => {
+			if (refresh && drawerIdRef.current !== applicationId) return;
+			const request = ++drawerRequest.current;
+			drawerIdRef.current = applicationId;
+			if (!refresh) {
+				setDrawerDetail(null);
+				setDrawerComment("");
+				setDrawerTargetStatusId("");
+			}
 			setDrawerLoading(true);
 			try {
 				const detail = await fetchApplicationById(applicationId);
+				if (request !== drawerRequest.current) return;
 				setDrawerDetail(detail);
-				setDrawerTargetStatusId(detail.statusId);
-				setDrawerComment("");
 				const idsToFetch = [
 					detail.userId,
 					...detail.history
@@ -314,6 +327,8 @@ function KanbanPipelineContent() {
 				];
 				ensureProfiles(idsToFetch);
 			} catch (err) {
+				if (request !== drawerRequest.current) return;
+				if (!refresh || (err instanceof ApiError && err.status === 404)) closeDrawer();
 				setFeedback({
 					kind: "error",
 					message:
@@ -322,10 +337,10 @@ function KanbanPipelineContent() {
 							: "Could not load application details.",
 				});
 			} finally {
-				setDrawerLoading(false);
+				if (request === drawerRequest.current) setDrawerLoading(false);
 			}
 		},
-		[ensureProfiles]
+		[closeDrawer, ensureProfiles]
 	);
 
 	useEffect(() => {
@@ -338,9 +353,9 @@ function KanbanPipelineContent() {
 			const qs = nextParams.toString();
 			router.replace(qs ? `/dashboard/applications?${qs}` : "/dashboard/applications");
 			const id = Number(appIdParam);
-			void Promise.resolve().then(() => openDrawer(id));
+			void Promise.resolve().then(() => loadDrawer(id));
 		}
-	}, [authLoading, isStaff, searchParams, router, openDrawer]);
+	}, [authLoading, isStaff, searchParams, router, loadDrawer]);
 
 	useEffect(() => {
 		if (!isStaff) return;
@@ -350,18 +365,21 @@ function KanbanPipelineContent() {
 			void loadBoard(() => true, false);
 		});
 
-		const offMoved = onSocketEvent("application:moved", (payload) => {
+		const refreshApplication = ({ applicationId }: { applicationId: number }) => {
 			void loadBoard(() => true, false);
-			if (drawerIdRef.current === payload.applicationId) {
-				void openDrawer(payload.applicationId);
-			}
-		});
-
-		const offWithdrawn = onSocketEvent("application:withdrawn", (payload) => {
+			void loadDrawer(applicationId, true);
+		};
+		const offMoved = onSocketEvent("application:moved", refreshApplication);
+		const offWithdrawn = onSocketEvent("application:withdrawn", refreshApplication);
+		const offDeleted = onSocketEvent("application:deleted", ({ applicationId, userId }) => {
+			if (drawerIdRef.current === applicationId) closeDrawer();
+			setApplications((prev) => prev.filter((item) => item.id !== applicationId));
+			setProfiles((prev) => {
+				const next = { ...prev };
+				delete next[userId];
+				return next;
+			});
 			void loadBoard(() => true, false);
-			if (drawerIdRef.current === payload.applicationId) {
-				void openDrawer(payload.applicationId);
-			}
 		});
 
 		const applyAiEvent = (payload: AiAnalysisEventPayload) => {
@@ -389,11 +407,12 @@ function KanbanPipelineContent() {
 			offCreated();
 			offMoved();
 			offWithdrawn();
+			offDeleted();
 			offAiStarted();
 			offAiReady();
 			offAiFailed();
 		};
-	}, [isStaff, onSocketEvent, selectedJobId, loadBoard, openDrawer]);
+	}, [isStaff, onSocketEvent, selectedJobId, loadBoard, loadDrawer, closeDrawer]);
 
 	async function performMove(
 		app: ApplicationItem,
@@ -434,8 +453,10 @@ function KanbanPipelineContent() {
 						: item
 				)
 			);
-			if (drawerDetail?.id === app.id) {
-				void openDrawer(app.id);
+			if (drawerIdRef.current === app.id) {
+				setDrawerComment((draft) => draft === comment ? "" : draft);
+				setDrawerTargetStatusId("");
+				void loadDrawer(app.id, true);
 			}
 			void loadBoard(() => true, false);
 			setFeedback({
@@ -445,9 +466,7 @@ function KanbanPipelineContent() {
 		} catch (err) {
 			if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
 				await loadBoard(() => true, false);
-				if (drawerDetail?.id === app.id) {
-					void openDrawer(app.id);
-				}
+				void loadDrawer(app.id, true);
 				setFeedback({
 					kind: "error",
 					message: "This application was updated by another recruiter. The board has been refreshed.",
@@ -522,7 +541,7 @@ function KanbanPipelineContent() {
 				err instanceof ApiError &&
 				(err.code === "ALREADY_ANALYZED" || err.code === "ANALYSIS_IN_PROGRESS")
 			) {
-				void openDrawer(appId);
+				void loadDrawer(appId, true);
 				void loadBoard(() => true, false);
 			}
 			setFeedback({
@@ -731,7 +750,7 @@ function KanbanPipelineContent() {
 														} cursor-grab active:cursor-grabbing`}
 													>
 														<div
-															onClick={() => void openDrawer(app.id)}
+															onClick={() => void loadDrawer(app.id)}
 															className="cursor-pointer"
 														>
 															<div className="flex items-start justify-between gap-2">
@@ -757,7 +776,7 @@ function KanbanPipelineContent() {
 
 														{/* AI Evaluation Pill */}
 														<div
-															onClick={() => void openDrawer(app.id)}
+															onClick={() => void loadDrawer(app.id)}
 															className="rounded-[10px] bg-white px-3 py-2 cursor-pointer"
 														>
 															{!ai ? (
@@ -789,7 +808,7 @@ function KanbanPipelineContent() {
 														<div className="flex items-center justify-between gap-2 pt-1 border-t border-primary/15">
 															<button
 																type="button"
-																onClick={() => void openDrawer(app.id)}
+																onClick={() => void loadDrawer(app.id)}
 																className="text-xs font-semibold text-primary hover:underline cursor-pointer"
 															>
 																Details
@@ -831,7 +850,7 @@ function KanbanPipelineContent() {
 				<Modal
 					variant="drawer"
 					title={profile ? userDisplayName(profile) : `Applicant ${drawerDetail.userId.slice(0, 8)}`}
-					onClose={() => setDrawerDetail(null)}
+					onClose={closeDrawer}
 				>
 					<div className="mt-2 space-y-5 [overflow-wrap:anywhere]">
 						<div>
@@ -1007,8 +1026,9 @@ function KanbanPipelineContent() {
 								<div className="flex flex-wrap gap-2">
 									<Select
 										aria-label="Target stage"
+										disabled={movingId === drawerDetail.id}
 										options={stageOptions}
-										value={drawerTargetStatusId}
+										value={drawerTargetStatusId || drawerDetail.statusId}
 										onChange={(e) => setDrawerTargetStatusId(Number(e.target.value))}
 										className={filterControl + " flex-1"}
 									/>
@@ -1027,6 +1047,10 @@ function KanbanPipelineContent() {
 									onChange={(e) => setDrawerComment(e.target.value)}
 								/>
 							</form>
+						)}
+
+						{drawerDetail.status.name === "Withdrawn" && drawerComment && (
+							<Textarea compact readOnly label="Unsaved note — application withdrawn" value={drawerComment} />
 						)}
 
 						{/* History Timeline */}

@@ -22,9 +22,8 @@ import { FilterField, filterControl } from "@/components/ui/FilterBar";
 import JobFilterBar, { arrangementOptions, employmentOptions, setJobFilter } from "@/components/dashboard/JobFilterBar";
 import { buildCleanSearchParams } from "@/utils/pagination";
 import {
-	addJobSkill,
+	saveJobSkills,
 	createJob,
-	createSkill,
 	deleteJob,
 	formatEmploymentType,
 	formatSalary,
@@ -32,12 +31,12 @@ import {
 	getJobSkills,
 	getSkills,
 	JOB_STATUSES,
-	removeJobSkill,
 	updateJob,
 	workArrangementLabels,
 	type EmploymentType,
 	type Job,
 	type JobPayload,
+	type DraftSkill,
 	type JobSkill,
 	type Skill,
 } from "@/utils/jobs";
@@ -163,12 +162,13 @@ function ManageJobsPage() {
 	const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
 
 	const [skillCatalog, setSkillCatalog] = useState<Skill[]>([]);
-	const [jobSkills, setJobSkills] = useState<JobSkill[]>([]);
+	const [originalSkills, setOriginalSkills] = useState<JobSkill[]>([]);
+	const [jobSkills, setJobSkills] = useState<DraftSkill[]>([]);
 	const [skillsLoading, setSkillsLoading] = useState(false);
-	const [selectedSkillId, setSelectedSkillId] = useState("");
+	const [selectedSkillName, setSelectedSkillName] = useState("");
 	const [selectedSkillRequired, setSelectedSkillRequired] = useState(true);
 	const [newSkillName, setNewSkillName] = useState("");
-	const [skillActionBusy, setSkillActionBusy] = useState(false);
+	const [skillLoadError, setSkillLoadError] = useState("");
 	const [skillError, setSkillError] = useState("");
 
 	const [busyJobId, setBusyJobId] = useState<number | null>(null);
@@ -237,86 +237,53 @@ function ManageJobsPage() {
 		};
 	}, [isStaff, onSocketEvent, refreshJobs]);
 
-	async function loadSkillCatalog(): Promise<void> {
-		try {
-			const catalog = await getSkills();
-			setSkillCatalog(catalog);
-		} catch {
-			// Catalog will remain empty; error shown only on user action
-		}
-	}
-
 	function openEditor(job: Job | null) {
 		setEditingJob(job);
 		setForm(job ? formFromJob(job) : EMPTY_FORM);
 		setFormError("");
 		setAiBusy(false);
+		setOriginalSkills([]);
 		setJobSkills([]);
-		setSelectedSkillId("");
+		setSkillCatalog([]);
+		setSkillLoadError("");
+		setSelectedSkillName("");
 		setSelectedSkillRequired(true);
 		setNewSkillName("");
 		setSkillError("");
 		setModalOpen(true);
-		void loadSkillCatalog();
-		setSkillsLoading(Boolean(job));
+		setSkillsLoading(true);
 	}
 
 	useEffect(() => {
-		if (!modalOpen || !editingJob) return;
+		if (!modalOpen || !skillsLoading) return;
 		let current = true;
-		void getJobSkills(editingJob.id)
-			.then((skills) => { if (current) setJobSkills(skills); })
-			.catch(() => { if (current) setSkillError("Could not load attached skills."); })
+		Promise.all([getSkills(), editingJob ? getJobSkills(editingJob.id) : []])
+			.then(([catalog, attached]) => {
+				if (!current) return;
+				setSkillCatalog(catalog);
+				setOriginalSkills(attached);
+				setJobSkills(attached.map(({ skill, isRequired }) => ({ name: skill.name, isRequired })));
+			})
+			.catch((err: unknown) => {
+				if (current) setSkillLoadError(err instanceof Error ? err.message : "Could not load skills.");
+			})
 			.finally(() => { if (current) setSkillsLoading(false); });
 		return () => { current = false; };
-	}, [modalOpen, editingJob]);
+	}, [modalOpen, editingJob, skillsLoading]);
 
-	async function applyAiSuggestedSkills(suggested: NonNullable<JobDraftFieldsPayload["skills"]>): Promise<number> {
-		let catalog = skillCatalog;
-		if (catalog.length === 0) {
-			catalog = await getSkills().catch(() => []);
-			if (catalog.length > 0) setSkillCatalog(catalog);
-		}
-		const byName = new Map(catalog.map((s) => [s.name.toLowerCase(), s]));
-		const attached = new Set(jobSkills.map((item) => item.skill.name.toLowerCase()));
-		let added = 0;
-
-		for (const { name, isRequired } of suggested) {
+	function stageSkills(suggestions: DraftSkill[]) {
+		const catalog = new Map(skillCatalog.map((skill) => [skill.name.toLowerCase(), skill.name]));
+		const attached = new Set(jobSkills.map((item) => item.name.toLowerCase()));
+		const additions: DraftSkill[] = [];
+		for (const { name, isRequired } of suggestions) {
 			const key = name.trim().toLowerCase();
 			if (!key || attached.has(key)) continue;
-
-			let skill = byName.get(key);
-			if (!skill) {
-				try {
-					const created = await createSkill(name.trim().slice(0, 100));
-					skill = created;
-					byName.set(created.name.toLowerCase(), created);
-					setSkillCatalog((prev) =>
-						prev.some((s) => s.id === created.id) ? prev : [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
-					);
-				} catch (err) {
-					if (err instanceof ApiError && err.code === "SKILL_EXISTS") {
-						const latest = await getSkills().catch(() => []);
-						setSkillCatalog(latest);
-						latest.forEach((s) => byName.set(s.name.toLowerCase(), s));
-						skill = byName.get(key);
-					}
-				}
-			}
-			if (!skill) continue;
-
-			try {
-				const entry: JobSkill = editingJob
-					? await addJobSkill(editingJob.id, { skillId: skill.id, isRequired })
-					: { jobId: 0, skillId: skill.id, isRequired, importance: null, skill };
-				attached.add(key);
-				setJobSkills((prev) => (prev.some((item) => item.skillId === entry.skillId) ? prev : [...prev, entry]));
-				added += 1;
-			} catch {
-				// Best-effort skill attach
-			}
+			attached.add(key);
+			additions.push({ name: catalog.get(key) ?? name.trim(), isRequired });
 		}
-		return added;
+		setSkillError("");
+		if (additions.length) setJobSkills((prev) => [...prev, ...additions]);
+		return additions.length;
 	}
 
 	async function handleApplyAiFields(fields: JobDraftFieldsPayload): Promise<string[]> {
@@ -339,7 +306,7 @@ function ManageJobsPage() {
 		if (Object.keys(patch).length > 0) setForm((prev) => ({ ...prev, ...patch }));
 
 		if (fields.skills?.length) {
-			const count = await applyAiSuggestedSkills(fields.skills);
+			const count = stageSkills(fields.skills);
 			if (count > 0) applied.push(`${count} skill${count === 1 ? "" : "s"}`);
 		}
 		return applied;
@@ -357,97 +324,18 @@ function ManageJobsPage() {
 		});
 	}, []);
 
-	async function handleAttachSelectedSkill() {
-		const skillId = Number(selectedSkillId);
-		if (!Number.isInteger(skillId) || skillId <= 0) return;
-		const skill = skillCatalog.find((s) => s.id === skillId);
-		if (!skill) return;
-		if (jobSkills.some((item) => item.skillId === skillId)) {
+	function attachSkill(name: string) {
+		if (!stageSkills([{ name, isRequired: selectedSkillRequired }])) {
 			setSkillError("This skill is already attached.");
 			return;
 		}
-		setSkillError("");
-
-		if (!editingJob) {
-			setJobSkills((prev) => [
-				...prev,
-				{ jobId: 0, skillId: skill.id, isRequired: selectedSkillRequired, importance: null, skill },
-			]);
-			setSelectedSkillId("");
-			return;
-		}
-
-		setSkillActionBusy(true);
-		try {
-			const added = await addJobSkill(editingJob.id, {
-				skillId: skill.id,
-				isRequired: selectedSkillRequired,
-			});
-			setJobSkills((prev) => [...prev, added]);
-			setSelectedSkillId("");
-		} catch (err) {
-			setSkillError(err instanceof ApiError ? err.message : "Could not attach skill.");
-		} finally {
-			setSkillActionBusy(false);
-		}
-	}
-
-	async function handleCreateAndAttachSkill() {
-		const name = newSkillName.trim();
-		if (!name) return;
-		setSkillError("");
-		setSkillActionBusy(true);
-		try {
-			const created = await createSkill(name);
-			setSkillCatalog((prev) =>
-				[...prev, created].sort((a, b) => a.name.localeCompare(b.name))
-			);
-			setNewSkillName("");
-
-			if (!editingJob) {
-				setJobSkills((prev) => [
-					...prev,
-					{
-						jobId: 0,
-						skillId: created.id,
-						isRequired: selectedSkillRequired,
-						importance: null,
-						skill: created,
-					},
-				]);
-			} else {
-				const added = await addJobSkill(editingJob.id, {
-					skillId: created.id,
-					isRequired: selectedSkillRequired,
-				});
-				setJobSkills((prev) => [...prev, added]);
-			}
-		} catch (err) {
-			setSkillError(err instanceof ApiError ? err.message : "Could not create skill.");
-		} finally {
-			setSkillActionBusy(false);
-		}
-	}
-
-	async function handleRemoveSkill(skillId: number) {
-		setSkillError("");
-		if (!editingJob) {
-			setJobSkills((prev) => prev.filter((item) => item.skillId !== skillId));
-			return;
-		}
-		setSkillActionBusy(true);
-		try {
-			await removeJobSkill(editingJob.id, skillId);
-			setJobSkills((prev) => prev.filter((item) => item.skillId !== skillId));
-		} catch (err) {
-			setSkillError(err instanceof ApiError ? err.message : "Could not remove skill.");
-		} finally {
-			setSkillActionBusy(false);
-		}
+		if (name === selectedSkillName) setSelectedSkillName("");
+		if (name === newSkillName) setNewSkillName("");
 	}
 
 	async function handleSubmit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
+		if (saving || aiBusy || skillsLoading || skillLoadError) return;
 		setFormError("");
 
 		const title = form.title.trim();
@@ -510,29 +398,19 @@ function ManageJobsPage() {
 
 		setSaving(true);
 		try {
-			if (editingJob) {
-				const updated = await updateJob(editingJob.id, payload);
-				void refreshJobs(() => true, false);
+			const saved = editingJob ? await updateJob(editingJob.id, payload) : await createJob(payload);
+			void refreshJobs(() => true, false);
+			try {
+				await saveJobSkills(saved.id, originalSkills, jobSkills, skillCatalog);
 				setFeedback({
 					kind: "success",
-					message: `Updated job "${updated.title}".`,
+					message: `${editingJob ? "Updated" : "Created"} job "${saved.title}".`,
 				});
-			} else {
-				const created = await createJob(payload);
-				if (jobSkills.length > 0) {
-					await Promise.allSettled(
-						jobSkills.map((item) =>
-							addJobSkill(created.id, {
-								skillId: item.skillId,
-								isRequired: item.isRequired,
-							})
-						)
-					);
-				}
-				void refreshJobs(() => true, false);
+			} catch (err) {
+				const reason = err instanceof Error ? err.message : "Skill update failed.";
 				setFeedback({
-					kind: "success",
-					message: `Created job "${created.title}".`,
+					kind: "error",
+					message: `Job "${saved.title}" was saved, but not all skills were saved. ${reason} Edit the posting to retry.`,
 				});
 			}
 			setModalOpen(false);
@@ -634,7 +512,7 @@ function ManageJobsPage() {
 	}
 
 	const archiveTarget = jobs.find((job) => job.id === archivePromptJobId);
-	const skillsDisabled = saving || skillActionBusy || skillsLoading || aiBusy;
+	const skillsDisabled = saving || skillsLoading || Boolean(skillLoadError) || aiBusy;
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
@@ -773,7 +651,7 @@ function ManageJobsPage() {
 			)}
 
 			{modalOpen && (
-				<Modal title={editingJob ? "Edit job posting" : "Create job posting"} locked={saving || skillActionBusy} onClose={() => setModalOpen(false)}>
+				<Modal title={editingJob ? "Edit job posting" : "Create job posting"} locked={saving} onClose={() => setModalOpen(false)}>
 					<AiJobAssistant
 						currentJob={{
 							title: form.title,
@@ -784,10 +662,10 @@ function ManageJobsPage() {
 							salaryMin: form.salaryMin,
 							salaryMax: form.salaryMax,
 							deadline: form.deadline,
-							skills: jobSkills.map((item) => item.skill.name),
+							skills: jobSkills.map((item) => item.name),
 						}}
 						availableSkills={skillCatalog.map((skill) => skill.name)}
-						disabled={saving || skillActionBusy || skillsLoading}
+						disabled={saving || skillsLoading || Boolean(skillLoadError)}
 						onApplyFields={handleApplyAiFields}
 						onDescriptionChunk={handleAiDescriptionChunk}
 						onBusyChange={setAiBusy}
@@ -825,6 +703,7 @@ function ManageJobsPage() {
 								<label className="inline-flex items-center gap-1.5 text-xs text-primary-dark/75 cursor-pointer">
 									<input
 										type="checkbox"
+										disabled={skillsDisabled}
 										checked={selectedSkillRequired}
 										onChange={(e) => setSelectedSkillRequired(e.target.checked)}
 										className="accent-primary cursor-pointer"
@@ -833,23 +712,36 @@ function ManageJobsPage() {
 								</label>
 							</div>
 
-							{skillsLoading ? (
+							{skillLoadError ? (
+								<div className="flex flex-wrap items-center gap-2">
+									<FeedbackMessage>{skillLoadError}</FeedbackMessage>
+									<Button type="button" size="xs" variant="outline" onClick={() => {
+										setSkillLoadError("");
+										setSkillsLoading(true);
+									}}>
+										Retry loading skills
+									</Button>
+								</div>
+							) : skillsLoading ? (
 								<p className="text-xs text-primary-dark/70">Loading skills...</p>
 							) : jobSkills.length === 0 ? (
 								<p className="text-xs text-primary-dark/70">No skills attached yet.</p>
 							) : (
 								<div className="flex flex-wrap gap-2">
 									{jobSkills.map((item) => (
-										<Badge key={item.skillId} tone={item.isRequired ? "primary" : "outline"}>
-											<span className="min-w-0 [overflow-wrap:anywhere]">{item.skill.name}</span>
+										<Badge key={item.name} tone={item.isRequired ? "primary" : "outline"}>
+											<span className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
 											<span className="opacity-70 text-[10px]">
 												{item.isRequired ? "Req" : "Pref"}
 											</span>
 											<button
 												type="button"
 												disabled={skillsDisabled}
-												onClick={() => void handleRemoveSkill(item.skillId)}
-												aria-label={`Remove ${item.skill.name}`}
+												onClick={() => {
+													setSkillError("");
+													setJobSkills((prev) => prev.filter((entry) => entry !== item));
+												}}
+												aria-label={`Remove ${item.name}`}
 												className="ml-0.5 hover:opacity-75 disabled:opacity-40 cursor-pointer"
 											>
 												✕
@@ -864,20 +756,20 @@ function ManageJobsPage() {
 									aria-label="Skill from catalog"
 									placeholder="Select skill from catalog..."
 									className={filterControl}
-									value={selectedSkillId}
-									onChange={(e) => setSelectedSkillId(e.target.value)}
+									value={selectedSkillName}
+									onChange={(e) => setSelectedSkillName(e.target.value)}
 									disabled={skillsDisabled}
 									options={skillCatalog
-										.filter((skill) => !jobSkills.some((item) => item.skillId === skill.id))
-										.map((skill) => ({ value: skill.id, label: skill.name }))}
+										.filter((skill) => !jobSkills.some((item) => item.name.toLowerCase() === skill.name.toLowerCase()))
+										.map((skill) => ({ value: skill.name, label: skill.name }))}
 								/>
-								<Button type="button" size="sm" disabled={!selectedSkillId || skillsDisabled} onClick={() => void handleAttachSelectedSkill()}>
+								<Button type="button" size="sm" disabled={!selectedSkillName || skillsDisabled} onClick={() => attachSkill(selectedSkillName)}>
 									+ Attach
 								</Button>
-								<Input compact label="New skill" maxLength={100} value={newSkillName}
+								<Input compact label="New skill" disabled={skillsDisabled} maxLength={100} value={newSkillName}
 									onChange={(e) => setNewSkillName(e.target.value)} placeholder="New skill (e.g. Kubernetes)" />
 								<Button type="button" size="sm" variant="outline" disabled={!newSkillName.trim() || skillsDisabled}
-									onClick={() => void handleCreateAndAttachSkill()}>
+									onClick={() => attachSkill(newSkillName)}>
 									+ Create &amp; attach
 								</Button>
 							</div>
@@ -885,8 +777,8 @@ function ManageJobsPage() {
 						</div>
 						<FeedbackMessage>{formError}</FeedbackMessage>
 						<div className="flex flex-wrap justify-end gap-2 pt-2">
-							<Button type="button" size="sm" variant="secondary" disabled={saving || skillActionBusy} onClick={() => setModalOpen(false)}>Cancel</Button>
-							<Button type="submit" size="sm" disabled={saving || aiBusy || skillActionBusy}>
+							<Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => setModalOpen(false)}>Cancel</Button>
+							<Button type="submit" size="sm" disabled={skillsDisabled}>
 								{saving ? "Saving..." : editingJob ? "Save changes" : "Create posting"}
 							</Button>
 						</div>
