@@ -79,6 +79,15 @@ const staffAiAnalysisInclude = {
     },
 } satisfies Prisma.ApplicationInclude;
 
+const applicantHistoryInclude = {
+    history: {
+        orderBy: [{ changedAt: 'asc' }, { id: 'asc' }],
+        select: {
+            toStatus: { select: { name: true } },
+        },
+    },
+} satisfies Prisma.ApplicationInclude;
+
 function applicationInclude(staff: boolean): Prisma.ApplicationInclude {
     return staff ? { ...applicationRelations, ...staffAiAnalysisInclude } : applicationRelations;
 }
@@ -204,8 +213,11 @@ applicationsRouter.get('/', async (req: AuthRequest, res) => {
             where.id = { in: matches.map(row => row.application_id) };
         }
         const found = await tx.application.findMany({
-            where, include: applicationInclude(staff), orderBy,
-            skip: (page - 1) * limit, take: limit,
+            where,
+            include: staff ? applicationInclude(true) : { ...applicationInclude(false), ...applicantHistoryInclude },
+            orderBy,
+            skip: (page - 1) * limit,
+            take: limit,
         });
         const count = await tx.application.count({ where });
         return [found, count] as const;
